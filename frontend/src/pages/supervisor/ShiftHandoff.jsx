@@ -5,7 +5,7 @@ import { Card } from "../../components/common/Card";
 import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
-import { Users, Send, ShieldCheck, Lock, Zap, Box } from "lucide-react";
+import { Users, Send, ShieldCheck, Lock } from "lucide-react";
 import { dashboardService } from "../../services/dashboardService";
 
 export function ShiftHandoff() {
@@ -15,7 +15,7 @@ export function ShiftHandoff() {
   const [stage, setStage] = useState("PROCESSING"); // PROCESSING | PACKAGING | UNIFIED
   const [shiftFrom, setShiftFrom] = useState("Shift A (Day)");
   const [shiftTo, setShiftTo] = useState("Shift B (Evening)");
-  const [incomingSuper, setIncomingSuper] = useState("Thomas Sterling");
+  const [incomingSuper, setIncomingSuper] = useState("");
   const [notes, setNotes] = useState("");
 
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
@@ -94,73 +94,23 @@ export function ShiftHandoff() {
       <form onSubmit={handleOpenSignModal} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
           
-          {/* Stage Selector Bar */}
-          <div>
-            <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "8px" }}>
-              Manufacturing Stage Focus
-            </label>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => setStage("PROCESSING")}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "8px 14px",
-                  borderRadius: "6px",
-                  border: "none",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  backgroundColor: stage === "PROCESSING" ? "#8B5CF6" : "var(--bg-card-subtle)",
-                  color: stage === "PROCESSING" ? "#FFFFFF" : "var(--text-secondary)"
-                }}
-              >
-                <Zap size={14} /> Processing Stage (Vessels & Tanks)
-              </button>
-              <button
-                type="button"
-                onClick={() => setStage("PACKAGING")}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "8px 14px",
-                  borderRadius: "6px",
-                  border: "none",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  backgroundColor: stage === "PACKAGING" ? "#0EA5E9" : "var(--bg-card-subtle)",
-                  color: stage === "PACKAGING" ? "#FFFFFF" : "var(--text-secondary)"
-                }}
-              >
-                <Box size={14} /> Packaging Stage (Lines & Cartoning)
-              </button>
-              <button
-                type="button"
-                onClick={() => setStage("UNIFIED")}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "8px 14px",
-                  borderRadius: "6px",
-                  border: "none",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  backgroundColor: stage === "UNIFIED" ? "var(--accent-primary)" : "var(--bg-card-subtle)",
-                  color: stage === "UNIFIED" ? "#FFFFFF" : "var(--text-secondary)"
-                }}
-              >
-                🌐 Complete Unified Shift Handoff
-              </button>
-            </div>
-          </div>
-
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px" }}>
+            <div>
+              <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "6px" }}>
+                Stage Focus
+              </label>
+              <select
+                value={stage}
+                onChange={(e) => setStage(e.target.value)}
+                className="input-field"
+                style={{ width: "100%" }}
+              >
+                <option value="PROCESSING">Processing Stage</option>
+                <option value="PACKAGING">Packaging Stage (Vacuum Pack &amp; Boxing)</option>
+                <option value="UNIFIED">Complete Unified Shift Handoff</option>
+              </select>
+            </div>
+
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "6px" }}>
                 My Outgoing Shift
@@ -201,6 +151,7 @@ export function ShiftHandoff() {
                 onChange={(e) => setIncomingSuper(e.target.value)}
                 className="input-field"
                 style={{ width: "100%" }}
+                placeholder="Enter incoming supervisor name"
                 required
               />
             </div>
@@ -216,18 +167,18 @@ export function ShiftHandoff() {
               className="input-field"
               style={{ width: "100%", minHeight: "90px" }}
               placeholder={
-                stage === "PROCESSING"
-                  ? "Record vessel tank volumes, active batch mixing status, CIP cleaning cycles, and raw ingredient Brix levels..."
-                  : "Record line output summary, filler speed BPM, scrap units, open P1 breakdown escalations, and WIP lot transfer..."
+                "Record grinder/smokehouse status, core temperatures, sanitation clearance, and packaging line progress..."
               }
               required
             />
           </div>
-        </Card>
 
-        <Button type="submit" variant="primary" icon={Lock}>
-          Sign & Lock {stage} Stage Handoff
-        </Button>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Button type="submit" variant="primary" icon={Lock}>
+              Sign & Lock {stage} Stage Handoff
+            </Button>
+          </div>
+        </Card>
       </form>
 
       {/* Handoff logs list */}

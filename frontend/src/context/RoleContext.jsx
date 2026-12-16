@@ -213,7 +213,7 @@ export const NAVIGATION_CONFIG = {
     { label: "Dashboard", path: "/supervisor/dashboard", icon: "LayoutDashboard" },
     { label: "Shift & Labour Allocation", path: "/supervisor/labour/staffing", icon: "CalendarRange" },
     {
-      group: "Production Monitoring / Sign-off",
+      group: "Production & Sign-off",
       items: [
         { label: "Production Monitoring", path: "/supervisor/production/performance", icon: "LineChart" },
         { label: "Approvals & Sign-off", path: "/supervisor/approvals", icon: "FileCheck" }

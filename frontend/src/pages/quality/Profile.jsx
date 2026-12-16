@@ -125,9 +125,6 @@ export function Profile() {
           >
             Update Signature PIN
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={loadProfile} loading={loading}>
-            Refresh
-          </Button>
         </div>
       </div>
 

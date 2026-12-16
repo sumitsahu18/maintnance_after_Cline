@@ -122,9 +122,6 @@ Verification Hash: ${release.verificationHash || release.hash || '—'}
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export Archive
           </Button>
-          <Button variant="primary" icon={RefreshCw} onClick={fetchApproved}>
-            Refresh
-          </Button>
         </div>
       </div>
 

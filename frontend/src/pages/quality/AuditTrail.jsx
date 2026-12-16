@@ -103,9 +103,6 @@ export function AuditTrail() {
           <Button variant="outline" icon={Download} onClick={handleExportCSV}>
             Export CSV
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={loadAuditTrail} loading={loading}>
-            Refresh
-          </Button>
         </div>
       </div>
 

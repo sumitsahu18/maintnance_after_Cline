@@ -95,9 +95,6 @@ export function BlockedBatches() {
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export Logs
           </Button>
-          <Button variant="primary" icon={RefreshCw} onClick={fetchBlocked}>
-            Refresh
-          </Button>
         </div>
       </div>
 

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ShieldCheck,
   AlertOctagon,
   SearchCode,
   ClipboardCheck,
@@ -93,31 +92,13 @@ export function QualityDashboard() {
             <span>{lastUpdated ? `Inspection data refreshed ${lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Current inspection period"}</span>
           </div>
         </div>
-        <button
-          onClick={() => { fetchSummary(); fetchPendingReleaseQueue(); }}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 14px",
-            backgroundColor: "var(--bg-secondary, #f4f4f5)",
-            border: "1px solid var(--border-color, #e4e4e7)",
-            borderRadius: "8px",
-            fontSize: "13px",
-            fontWeight: 600,
-            color: "var(--text-secondary, #52525b)",
-            cursor: "pointer"
-          }}
-        >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-        </button>
       </div>
 
       {/* KPI Stats — all live from DB */}
       {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertOctagon size={15} /><span>{loadError}</span></div>}
 
       <h2 style={{ margin: 0, color: "var(--text-primary)", fontSize: "16px", fontWeight: 800 }}>Quality Summary</h2>
-      <div className="kpi-grid-responsive grid-4">
+      <div className="kpi-grid-responsive grid-3">
         <div onClick={() => navigate("/quality/checks/product")} style={{ cursor: "pointer" }}>
           <StatCard
             title="Pending Checks"
@@ -148,15 +129,6 @@ export function QualityDashboard() {
           />
         </div>
 
-        <div onClick={() => navigate("/quality/release/queue")} style={{ cursor: "pointer" }}>
-          <StatCard
-            title="Pending QA releases"
-            value={summary.pendingReleases}
-            description={summary.pendingReleases > 0 ? "Batches awaiting review" : "All batches reviewed"}
-            icon={ShieldCheck}
-            color={summary.pendingReleases > 0 ? "#C89547" : "#059669"}
-          />
-        </div>
       </div>
 
       {/* Operational Modules */}

@@ -174,9 +174,6 @@ export function QualityHolds() {
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export CSV
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={fetchHolds}>
-            Refresh
-          </Button>
           <Button variant="primary" icon={Plus} onClick={() => setShowCreateModal(true)}>
             + Add Hold
           </Button>

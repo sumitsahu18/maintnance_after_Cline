@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { 
   CheckCircle2, 
-  Save, 
   XCircle, 
   Play, 
   CheckSquare, 
   ShieldCheck, 
   AlertTriangle, 
-  RotateCcw,
   Factory,
   Layers,
   Thermometer,
@@ -117,33 +115,6 @@ export function PreOpChecklist() {
     }
   };
 
-  const handleMarkAllPass = async () => {
-    if (items.length === 0) return;
-    const updated = items.map(item => ({ ...item, passed: true, notes: item.notes || "Inspected and verified - Pass" }));
-    setItems(updated);
-    try {
-      await qualityService.markAllPreOpPass();
-      addToast("All pre-op checklist items marked as Passed in database.", "success");
-    } catch (e) {
-      console.warn("Save preop error:", e);
-      addToast("Failed to mark items: " + e.message, "error");
-    }
-  };
-
-  const handleResetChecklist = async () => {
-    if (items.length === 0) return;
-    if (!window.confirm("Are you sure you want to reset all checkpoints for this line?")) return;
-    const resetItems = items.map(item => ({ ...item, passed: null, notes: "" }));
-    setItems(resetItems);
-    try {
-      await qualityService.resetPreOpChecklist();
-      addToast("Pre-op checklist reset to clean state in database.", "info");
-    } catch (e) {
-      console.warn("Reset preop error:", e);
-      addToast("Failed to reset: " + e.message, "error");
-    }
-  };
-
   const handleDeleteItem = async (id) => {
     if (!window.confirm("Are you sure you want to delete this inspection checkpoint?")) return;
     try {
@@ -194,16 +165,6 @@ export function PreOpChecklist() {
     } catch (err) {
       console.warn("Add standard checkpoints error:", err);
       addToast("Failed to add standard checkpoints: " + err.message, "error");
-    }
-  };
-
-  const handleSaveProgress = async () => {
-    try {
-      await qualityService.savePreOpProgress({ items, line: selectedLine, batch: selectedBatch, inspector: inspectorName });
-      addToast(`Pre-Op progress saved to database (${passedCount}/${totalCount} items verified).`, "success");
-    } catch (e) {
-      console.warn("Save preop error:", e);
-      addToast(`Failed to save Pre-Op progress (${passedCount}/${totalCount} items verified).`, "error");
     }
   };
 
@@ -286,27 +247,6 @@ export function PreOpChecklist() {
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
           <button
             type="button"
-            onClick={fetchPreOp}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#6B5B4E",
-              cursor: "pointer",
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <RotateCcw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowAddModal(true)}
             style={{
               display: "flex",
@@ -324,52 +264,6 @@ export function PreOpChecklist() {
             }}
           >
             <Plus size={15} /> Add Checkpoint
-          </button>
-
-          <button
-            type="button"
-            onClick={handleMarkAllPass}
-            disabled={items.length === 0}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#8B6914",
-              cursor: items.length === 0 ? "not-allowed" : "pointer",
-              opacity: items.length === 0 ? 0.6 : 1,
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <Check size={15} color="#B27E33" /> Mark All Pass
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSaveProgress}
-            disabled={items.length === 0}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#261603",
-              cursor: items.length === 0 ? "not-allowed" : "pointer",
-              opacity: items.length === 0 ? 0.6 : 1,
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <Save size={15} color="#B27E33" /> Save Progress
           </button>
 
           <button
@@ -531,27 +425,6 @@ export function PreOpChecklist() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleResetChecklist}
-          disabled={items.length === 0}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 14px",
-            backgroundColor: "#FFFFFF",
-            border: "1px solid #E8DDCF",
-            borderRadius: "8px",
-            fontSize: "12px",
-            fontWeight: 750,
-            color: "#6B5B4E",
-            cursor: items.length === 0 ? "not-allowed" : "pointer",
-            opacity: items.length === 0 ? 0.6 : 1
-          }}
-        >
-          <RotateCcw size={14} /> Reset
-        </button>
       </div>
 
       {/* Structured Pre-Op Verification Table */}

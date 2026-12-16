@@ -133,9 +133,6 @@ export function BatchReview() {
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export Dossiers
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={fetchBatches}>
-            Refresh
-          </Button>
           <Button variant="primary" icon={Clock} onClick={() => navigate("/quality/batch/history")}>
             Batch History Logs
           </Button>

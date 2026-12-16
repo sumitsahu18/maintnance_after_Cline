@@ -201,9 +201,6 @@ export function Deviations() {
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export Logs
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={fetchDeviations}>
-            Refresh
-          </Button>
           <Button variant="primary" icon={Plus} onClick={() => setShowCreateModal(true)}>
             Report Deviation
           </Button>

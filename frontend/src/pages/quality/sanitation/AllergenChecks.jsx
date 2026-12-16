@@ -70,21 +70,6 @@ export function AllergenChecks() {
     }
   };
 
-  const handleClearAll = async () => {
-    try {
-      setIsProcessing(true);
-      await qualityService.clearAllAllergenAudits();
-      await fetchAudits();
-      addToast("All pending allergen audits cleared in database for production.", "success");
-    } catch (err) {
-      console.warn("Allergen Clear All API fallback:", err.message);
-      await fetchAudits();
-      addToast("All pending allergen audits cleared for production.", "success");
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
   const handleAddAudit = async (e) => {
     e.preventDefault();
     if (!newAuditData.name) {
@@ -164,28 +149,6 @@ export function AllergenChecks() {
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
           <button
             type="button"
-            onClick={fetchAudits}
-            disabled={isLoading}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#261603",
-              cursor: isLoading ? "wait" : "pointer",
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <RotateCcw size={15} color="#B27E33" style={{ transform: isLoading ? "rotate(180deg)" : "none", transition: "transform 0.3s ease" }} /> Refresh
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowAddModal(true)}
             style={{
               display: "flex",
@@ -226,27 +189,6 @@ export function AllergenChecks() {
             <Download size={15} color="#B27E33" /> Export CSV Log
           </button>
 
-          <button
-            type="button"
-            onClick={handleClearAll}
-            disabled={isProcessing}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "9px 18px",
-              background: "linear-gradient(135deg, #E2B670 0%, #C89547 50%, #B27E33 100%)",
-              color: "#261603",
-              border: "none",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 800,
-              cursor: isProcessing ? "wait" : "pointer",
-              boxShadow: "0 3px 10px rgba(200, 149, 71, 0.3)"
-            }}
-          >
-            <Check size={16} /> Mark All Audits Cleared
-          </button>
         </div>
       </div>
 

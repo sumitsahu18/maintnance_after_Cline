@@ -261,9 +261,7 @@ export const NAVIGATION_CONFIG = {
       items: [
         { label: "Pre-Op Checklist", path: "/quality/sanitation/preop", icon: "CheckSquare" },
         { label: "Sanitation Checklist", path: "/quality/sanitation/checklist", icon: "FileText" },
-        { label: "Allergen Checks", path: "/quality/sanitation/allergen", icon: "ShieldCheck" },
-        { label: "Line Readiness", path: "/quality/sanitation/readiness", icon: "CalendarRange" },
-        { label: "Cleaning Verification", path: "/quality/sanitation/verification", icon: "FileCheck" }
+        { label: "Allergen Checks", path: "/quality/sanitation/allergen", icon: "ShieldCheck" }
       ]
     },
     {
@@ -280,39 +278,26 @@ export const NAVIGATION_CONFIG = {
       items: [
         { label: "Deviations", path: "/quality/events/deviations", icon: "AlertTriangle" },
         { label: "Non-Conformance", path: "/quality/events/nonconformance", icon: "ShieldAlert" },
-        { label: "Quality Holds", path: "/quality/events/holds", icon: "AlertOctagon" },
-        { label: "Investigations", path: "/quality/events/investigations", icon: "SearchCode" }
+        { label: "Quality Holds", path: "/quality/events/holds", icon: "AlertOctagon" }
       ]
     },
     {
       group: "Batch Quality",
       items: [
         { label: "Batch Review", path: "/quality/batch/review", icon: "FileText" },
-        { label: "Batch History", path: "/quality/batch/history", icon: "Clock" },
-        { label: "Quality Records", path: "/quality/batch/records", icon: "FileSpreadsheet" }
+        { label: "Batch History", path: "/quality/batch/history", icon: "Clock" }
       ]
     },
     {
       group: "QA Release",
       items: [
         { label: "Release Queue", path: "/quality/release/queue", icon: "Clock" },
-        { label: "Release Review", path: "/quality/release/review", icon: "FileCheck" },
         { label: "Approved Releases", path: "/quality/release/approved", icon: "ShieldCheck" },
-        { label: "Blocked Batches", path: "/quality/release/blocked", icon: "ShieldAlert" }
-      ]
-    },
-    {
-      group: "Disposition",
-      items: [
-        { label: "Release", path: "/quality/disposition/release", icon: "CheckCircle" },
-        { label: "Rework", path: "/quality/disposition/rework", icon: "RefreshCw" },
-        { label: "Reject", path: "/quality/disposition/reject", icon: "X" },
-        { label: "Downgrade", path: "/quality/disposition/downgrade", icon: "ArrowDown" }
+        { label: "Blocked / HOLD Batches", path: "/quality/release/blocked", icon: "ShieldAlert" }
       ]
     },
     { label: "RCA / CAPA", path: "/quality/rca-capa", icon: "SearchCode" },
     { label: "Audit Trail", path: "/quality/audit-trail", icon: "Clock" },
-    { label: "Reports", path: "/quality/reports", icon: "FileSpreadsheet" },
     { label: "Notifications", path: "/quality/notifications", icon: "Bell" },
     { label: "Profile", path: "/quality/profile", icon: "User" }
   ],

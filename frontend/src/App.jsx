@@ -996,8 +996,6 @@ export function AppContent() {
           <Route path="/supervisor/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
           <Route path="/planner/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />
           <Route path="/planner/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
-          <Route path="/quality/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />
-          <Route path="/quality/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
           <Route path="/costing/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />
           <Route path="/costing/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
           <Route path="/executive/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />

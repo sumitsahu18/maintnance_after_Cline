@@ -19,14 +19,12 @@ import {
 import { Card } from "../../components/common/Card";
 import { Button } from "../../components/common/Button";
 import { useApp } from "../../context/AppContext";
-import { useQualityStore } from "./utils/useQualityStore";
 import { useNavigate } from "react-router-dom";
 import qualityService from "../../services/qualityService";
 
 export function RCACAPA() {
   const { addToast } = useApp();
   const navigate = useNavigate();
-  const qualityState = useQualityStore();
 
   const [selectedInvId, setSelectedInvId] = useState("");
   const [rootCause, setRootCause] = useState("");
@@ -40,6 +38,7 @@ export function RCACAPA() {
   const [selectedCapaDetail, setSelectedCapaDetail] = useState(null);
 
   const [capaRecords, setCapaRecords] = useState([]);
+  const [investigations, setInvestigations] = useState([]);
 
   const loadCapas = async () => {
     try {
@@ -58,11 +57,23 @@ export function RCACAPA() {
     }
   };
 
+  const loadInvestigations = async () => {
+    try {
+      const res = await qualityService.getInvestigations();
+      const data = res?.data?.data ?? res?.data ?? res;
+      setInvestigations(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.warn("Failed to load investigations:", err);
+      setInvestigations([]);
+    }
+  };
+
   useEffect(() => {
     loadCapas();
+    loadInvestigations();
   }, []);
 
-  const pendingInvestigations = qualityState?.investigations?.filter(i => i.status !== "Completed") || [];
+  const pendingInvestigations = investigations.filter(i => i.status !== "Completed");
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -87,16 +98,7 @@ export function RCACAPA() {
 
       const res = await qualityService.saveCapaRecord(payload);
       
-      await loadCapas();
-
-      if (qualityState?.updateInvestigation) {
-        qualityState.updateInvestigation(selectedInvId, {
-          capaRootCause: rootCause,
-          capaCorrective: corrective,
-          capaPreventive: preventive,
-          status: "In Progress (CAPA Added)"
-        });
-      }
+      await Promise.all([loadCapas(), loadInvestigations()]);
 
       addToast(res?.data?.message || `RCA & CAPA record saved and linked to ${selectedInvId}!`, "success");
       

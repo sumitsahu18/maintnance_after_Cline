@@ -3784,7 +3784,7 @@ export class QualityService {
         badgeTitle: "QA SIGNATORY AUTHORITY",
         subBadge: "CCP AUDITOR",
         initials: "QA",
-        stats: { batchesReviewed: 0, holdsIssued: 0, approvedReleases: 0, complianceScore: "100%" },
+        stats: { batchesReviewed: 0, holdsIssued: 0, approvedReleases: 0, complianceScore: "—" },
         certifications: []
       };
     }
@@ -3826,6 +3826,22 @@ export class QualityService {
       const batchesRes = await client.query(`SELECT count(*)::int as count FROM public.batches WHERE tenant_id = $1;`, [tenantId]);
       const holdsRes = await client.query(`SELECT count(*)::int as count FROM public.quality_holds WHERE tenant_id = $1;`, [tenantId]);
       const releaseRes = await client.query(`SELECT count(*)::int as count FROM public.qa_releases WHERE tenant_id = $1 AND disposition = 'RELEASED';`, [tenantId]);
+      const ccpRes = await client.query(`
+        SELECT count(*)::int as total,
+               count(*) FILTER (WHERE UPPER(COALESCE(status, '')) IN ('PASS', 'PASSED', 'CLEARED'))::int as passed
+        FROM public.ccp_checks WHERE tenant_id = $1;
+      `, [tenantId]);
+
+      const batchesReviewed = batchesRes.rows[0]?.count || 0;
+      const holdsIssued = holdsRes.rows[0]?.count || 0;
+      const approvedReleases = releaseRes.rows[0]?.count || 0;
+      const ccpTotal = ccpRes.rows[0]?.total || 0;
+      const ccpPassed = ccpRes.rows[0]?.passed || 0;
+      const complianceScore = ccpTotal > 0
+        ? `${Math.round((ccpPassed / ccpTotal) * 100)}%`
+        : batchesReviewed > 0
+          ? `${Math.round((approvedReleases / batchesReviewed) * 100)}%`
+          : "—";
 
       const certRows = await client.query(`
         SELECT id, name, issuer, valid_until as "validUntil", status FROM public.qa_certifications WHERE tenant_id = $1;
@@ -3838,10 +3854,10 @@ export class QualityService {
         subBadge: "CCP AUDITOR",
         initials,
         stats: {
-          batchesReviewed: batchesRes.rows[0]?.count || 0,
-          holdsIssued: holdsRes.rows[0]?.count || 0,
-          approvedReleases: releaseRes.rows[0]?.count || 0,
-          complianceScore: "100%"
+          batchesReviewed,
+          holdsIssued,
+          approvedReleases,
+          complianceScore
         },
         certifications: certRows.rows
       };

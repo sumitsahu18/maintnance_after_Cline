@@ -2,19 +2,14 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ShieldCheck,
-  CheckCircle,
   AlertOctagon,
   SearchCode,
   ClipboardCheck,
-  Activity,
-  Play,
   RefreshCw,
-  Package,
-  Clock
+  Package
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { StatCard } from "../../components/common/StatCard";
-import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import qualityService from "../../services/qualityService";
 import { useApp } from "../../context/AppContext";
@@ -161,33 +156,6 @@ export function QualityDashboard() {
             icon={ShieldCheck}
             color={summary.pendingReleases > 0 ? "#C89547" : "#059669"}
           />
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div>
-        <h2 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "16px" }}>
-          Quick Actions
-        </h2>
-        <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-          <Button variant="primary" icon={Play} onClick={() => navigate("/quality/checks/product")}>
-            Start Quality Check
-          </Button>
-          <Button variant="secondary" icon={Activity} onClick={() => navigate("/quality/checks/ccp")}>
-            Record CCP Check
-          </Button>
-          <Button variant="secondary" icon={CheckCircle} onClick={() => navigate("/quality/sanitation/preop")}>
-            Start Pre-Op
-          </Button>
-          <Button variant="outline" icon={AlertOctagon} onClick={() => navigate("/quality/events/holds")}>
-            Create Quality Hold
-          </Button>
-          <Button variant="outline" icon={SearchCode} onClick={() => navigate("/quality/events/deviations")}>
-            Report Deviation
-          </Button>
-          <Button variant="primary" icon={ShieldCheck} onClick={() => navigate("/quality/release/queue")}>
-            Review QA Release
-          </Button>
         </div>
       </div>
 

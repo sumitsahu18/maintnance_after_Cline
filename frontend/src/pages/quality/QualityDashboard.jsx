@@ -1,20 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ShieldCheck,
-  CheckCircle,
   AlertOctagon,
   SearchCode,
   ClipboardCheck,
-  Activity,
-  Play,
   RefreshCw,
-  Package,
-  Clock
+  Package
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { StatCard } from "../../components/common/StatCard";
-import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import qualityService from "../../services/qualityService";
 
@@ -88,31 +82,13 @@ export function QualityDashboard() {
             Quality Overview
           </h1>
         </div>
-        <button
-          onClick={() => { fetchSummary(); fetchPendingReleaseQueue(); }}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 14px",
-            backgroundColor: "var(--bg-secondary, #f4f4f5)",
-            border: "1px solid var(--border-color, #e4e4e7)",
-            borderRadius: "8px",
-            fontSize: "13px",
-            fontWeight: 600,
-            color: "var(--text-secondary, #52525b)",
-            cursor: "pointer"
-          }}
-        >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-        </button>
       </div>
 
       {/* KPI Stats — all live from DB */}
       {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertOctagon size={15} /><span>{loadError}</span></div>}
 
       <h2 style={{ margin: 0, color: "var(--text-primary)", fontSize: "16px", fontWeight: 800 }}>Quality Summary</h2>
-      <div className="kpi-grid-responsive grid-4">
+      <div className="kpi-grid-responsive grid-3">
         <div onClick={() => navigate("/quality/checks/product")} style={{ cursor: "pointer" }}>
           <StatCard
             title="Pending Checks"
@@ -143,42 +119,6 @@ export function QualityDashboard() {
           />
         </div>
 
-        <div onClick={() => navigate("/quality/release/queue")} style={{ cursor: "pointer" }}>
-          <StatCard
-            title="Pending QA releases"
-            value={summary.pendingReleases}
-            description={summary.pendingReleases > 0 ? "Batches awaiting review" : "All batches reviewed"}
-            icon={ShieldCheck}
-            color={summary.pendingReleases > 0 ? "#C89547" : "#059669"}
-          />
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div>
-        <h2 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "16px" }}>
-          Quick Actions
-        </h2>
-        <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-          <Button variant="primary" icon={Play} onClick={() => navigate("/quality/checks/product")}>
-            Start Quality Check
-          </Button>
-          <Button variant="secondary" icon={Activity} onClick={() => navigate("/quality/checks/ccp")}>
-            Record CCP Check
-          </Button>
-          <Button variant="secondary" icon={CheckCircle} onClick={() => navigate("/quality/sanitation/preop")}>
-            Start Pre-Op
-          </Button>
-          <Button variant="outline" icon={AlertOctagon} onClick={() => navigate("/quality/events/holds")}>
-            Create Quality Hold
-          </Button>
-          <Button variant="outline" icon={SearchCode} onClick={() => navigate("/quality/events/deviations")}>
-            Report Deviation
-          </Button>
-          <Button variant="primary" icon={ShieldCheck} onClick={() => navigate("/quality/release/queue")}>
-            Review QA Release
-          </Button>
-        </div>
       </div>
 
       {/* Operational Modules */}

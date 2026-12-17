@@ -154,9 +154,6 @@ export function Notifications() {
           >
             Clear All
           </Button>
-          <Button variant="outline" size="sm" icon={RefreshCw} onClick={loadNotifications} loading={loading}>
-            Refresh
-          </Button>
         </div>
       </div>
 

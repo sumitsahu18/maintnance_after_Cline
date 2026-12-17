@@ -22,14 +22,7 @@ export function Escalations() {
   const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
   const [evidenceNote, setEvidenceNote] = useState("Photo attachment: Photo_Nozzle_Leak_1420.jpg");
   const [selectedFile, setSelectedFile] = useState(null);
-  const [attachedFiles, setAttachedFiles] = useState(() => {
-    try {
-      const saved = localStorage.getItem("mx_escalation_evidence");
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [attachedFiles, setAttachedFiles] = useState({});
   const [activeEsc, setActiveEsc] = useState(null);
 
   // Loading states
@@ -116,7 +109,6 @@ export function Escalations() {
       setAttachedFiles((prev) => {
         const next = { ...prev };
         delete next[id];
-        try { localStorage.setItem("mx_escalation_evidence", JSON.stringify(next)); } catch {}
         return next;
       });
       addToast(`Escalation #${id} deleted successfully.`, "success");
@@ -131,7 +123,6 @@ export function Escalations() {
       const updatedList = (prev[escalationId] || []).filter((_, i) => i !== index);
       const next = { ...prev, [escalationId]: updatedList };
       if (updatedList.length === 0) delete next[escalationId];
-      try { localStorage.setItem("mx_escalation_evidence", JSON.stringify(next)); } catch {}
       return next;
     });
     addToast("Attached evidence removed.", "info");
@@ -170,23 +161,15 @@ export function Escalations() {
         fileType: selectedFile?.type,
         fileSize: selectedFile?.size,
       });
-      setAttachedFiles((prev) => {
-        const next = { ...prev, [activeEsc.id]: [...(prev[activeEsc.id] || []), attachmentRecord] };
-        try { localStorage.setItem("mx_escalation_evidence", JSON.stringify(next)); } catch {}
-        return next;
-      });
+      setAttachedFiles((prev) => ({
+        ...prev,
+        [activeEsc.id]: [...(prev[activeEsc.id] || []), attachmentRecord],
+      }));
       addToast(res?.message || `RCA 2.0 Evidence file attached to Escalation #${activeEsc?.id}.`, "success");
       setSelectedFile(null);
       setIsEvidenceModalOpen(false);
     } catch (err) {
-      setAttachedFiles((prev) => {
-        const next = { ...prev, [activeEsc.id]: [...(prev[activeEsc.id] || []), attachmentRecord] };
-        try { localStorage.setItem("mx_escalation_evidence", JSON.stringify(next)); } catch {}
-        return next;
-      });
-      addToast(`RCA 2.0 Evidence file attached to Escalation #${activeEsc?.id}.`, "success");
-      setSelectedFile(null);
-      setIsEvidenceModalOpen(false);
+      addToast(err?.response?.data?.message || "Failed to attach evidence to backend.", "error");
     } finally {
       setUploadingEvidence(false);
     }

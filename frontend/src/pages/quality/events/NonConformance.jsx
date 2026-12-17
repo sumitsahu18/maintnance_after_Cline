@@ -163,9 +163,6 @@ export function NonConformance() {
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export NCRs
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={fetchNcrs}>
-            Refresh
-          </Button>
           <Button variant="primary" icon={Plus} onClick={() => setShowCreateModal(true)}>
             Report NCR
           </Button>

@@ -107,16 +107,7 @@ export function MasterAdminProvider({ children }) {
   const [activityLogs, setActivityLogs] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [supportTickets, setSupportTickets] = useState([]);
-  const [plans, setPlans] = useState(() => {
-    try {
-      const saved = localStorage.getItem("master_plans");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return DEFAULT_PLANS;
-  });
+  const [plans, setPlans] = useState(DEFAULT_PLANS);
   const [payments, setPayments] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
   const [settings, setSettings] = useState(null);
@@ -173,7 +164,6 @@ export function MasterAdminProvider({ children }) {
       const data = await masterAdminService.getPlans();
       if (Array.isArray(data) && data.length > 0) {
         setPlans(data);
-        try { localStorage.setItem("master_plans", JSON.stringify(data)); } catch (e) {}
       }
       return data;
     } catch (err) {
@@ -296,7 +286,6 @@ export function MasterAdminProvider({ children }) {
 
       if (plansRes.status === "fulfilled" && Array.isArray(plansRes.value) && plansRes.value.length > 0) {
         setPlans(plansRes.value);
-        try { localStorage.setItem("master_plans", JSON.stringify(plansRes.value)); } catch (e) {}
       }
 
       if (paymentsRes.status === "fulfilled" && paymentsRes.value?.payments) {
@@ -547,11 +536,7 @@ export function MasterAdminProvider({ children }) {
       currency: planDetails.currency || "CAD",
       features: Array.isArray(planDetails.features) ? planDetails.features : []
     };
-    setPlans((prev) => {
-      const updated = [...prev, newPlan];
-      try { localStorage.setItem("master_plans", JSON.stringify(updated)); } catch (e) {}
-      return updated;
-    });
+    setPlans((prev) => [...prev, newPlan]);
 
     try {
       await masterAdminService.createPlan(planDetails);
@@ -562,17 +547,15 @@ export function MasterAdminProvider({ children }) {
   };
 
   const editPlan = async (planId, updatedData) => {
-    // 1. Immediately update local state and localStorage
-    setPlans((prev) => {
-      const updated = prev.map((p) => {
+    // 1. Immediately update local state
+    setPlans((prev) =>
+      prev.map((p) => {
         if (p.id === planId || (updatedData.name && p.name?.toLowerCase() === updatedData.name?.toLowerCase())) {
           return { ...p, ...updatedData, updatedAt: new Date().toISOString() };
         }
         return p;
-      });
-      try { localStorage.setItem("master_plans", JSON.stringify(updated)); } catch (e) {}
-      return updated;
-    });
+      })
+    );
 
     // 2. Sync to Backend API
     try {
@@ -584,16 +567,14 @@ export function MasterAdminProvider({ children }) {
   };
 
   const updatePlanStatus = async (planId, newStatus) => {
-    setPlans((prev) => {
-      const updated = prev.map((p) => {
+    setPlans((prev) =>
+      prev.map((p) => {
         if (p.id === planId) {
           return { ...p, status: newStatus, updatedAt: new Date().toISOString() };
         }
         return p;
-      });
-      try { localStorage.setItem("master_plans", JSON.stringify(updated)); } catch (e) {}
-      return updated;
-    });
+      })
+    );
 
     try {
       await masterAdminService.updatePlanStatus(planId, newStatus);
@@ -603,11 +584,7 @@ export function MasterAdminProvider({ children }) {
   };
 
   const removePlan = async (planId) => {
-    setPlans((prev) => {
-      const updated = prev.filter((p) => p.id !== planId);
-      try { localStorage.setItem("master_plans", JSON.stringify(updated)); } catch (e) {}
-      return updated;
-    });
+    setPlans((prev) => prev.filter((p) => p.id !== planId));
 
     try {
       await masterAdminService.deletePlan(planId);

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { CLIENT_BRANDING } from "../../config/branding";
 import { 
   Activity, 
   Gauge, 
@@ -281,31 +282,33 @@ export function LandingPage() {
       {/* --------------------------------------------------------- */}
       <nav className="landing-nav">
         <div className="landing-nav-container">
-          {/* MaintenX OS & The Great Canadian Meat Co. Logo */}
+          {/* Client Branding Logo */}
           <div 
             className="landing-brand-logo" 
             onClick={() => handleNavClick("/", "home")}
             style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", minWidth: 0 }}
           >
-            <div
-              style={{
-                height: "36px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0
-              }}
-            >
-              <img
-                src="/great_canadian_meat_logo.png"
-                alt="The Great Canadian Meat Company"
+            {CLIENT_BRANDING.logoUrl ? (
+              <div
                 style={{
-                  height: "30px",
-                  maxWidth: "50px",
-                  objectFit: "contain"
+                  height: "36px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0
                 }}
-              />
-            </div>
+              >
+                <img
+                  src={CLIENT_BRANDING.logoUrl}
+                  alt={CLIENT_BRANDING.companyName}
+                  style={{
+                    height: "32px",
+                    maxWidth: "58px",
+                    objectFit: "contain"
+                  }}
+                />
+              </div>
+            ) : null}
             <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0 }}>
               <span
                 className="landing-brand-title"
@@ -316,7 +319,7 @@ export function LandingPage() {
                   lineHeight: 1.1
                 }}
               >
-                The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
+                {CLIENT_BRANDING.primaryName} <span style={{ color: "#B27E33" }}>{CLIENT_BRANDING.accentName}</span>
               </span>
               <span
                 className="landing-brand-sub"
@@ -330,7 +333,7 @@ export function LandingPage() {
                   marginTop: "2px"
                 }}
               >
-                THE GREAT CANADIAN MEAT CO.
+                {CLIENT_BRANDING.tagline.toUpperCase()}
               </span>
             </div>
           </div>
@@ -418,7 +421,7 @@ export function LandingPage() {
             </div>
 
             <h1 className="saas-hero-title">
-              The Great Canadian Meat Company —
+              {CLIENT_BRANDING.companyName} —
               <span className="saas-hero-gradient-text"> Manufacturing Operating System</span>
             </h1>
 
@@ -797,29 +800,31 @@ export function LandingPage() {
             {/* Column 1: Brand Info */}
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center"
-                  }}
-                >
-                  <img
-                    src="/great_canadian_meat_logo.png"
-                    alt="The Great Canadian Meat Company"
+                {CLIENT_BRANDING.logoUrl ? (
+                  <div
                     style={{
-                      height: "28px",
-                      maxWidth: "50px",
-                      objectFit: "contain"
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
                     }}
-                  />
-                </div>
+                  >
+                    <img
+                      src={CLIENT_BRANDING.logoUrl}
+                      alt={CLIENT_BRANDING.companyName}
+                      style={{
+                        height: "28px",
+                        maxWidth: "50px",
+                        objectFit: "contain"
+                      }}
+                    />
+                  </div>
+                ) : null}
                 <span style={{ fontSize: "16px", fontWeight: 900, color: "#261603" }}>
-                  The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
+                  {CLIENT_BRANDING.primaryName} <span style={{ color: "#B27E33" }}>{CLIENT_BRANDING.accentName}</span>
                 </span>
               </div>
               <p style={{ fontSize: "13px", color: "var(--text-secondary, #6B5B4E)", lineHeight: 1.6, marginBottom: "18px" }}>
-                Enterprise Manufacturing Execution System & SCADA Industrial Cloud for The Great Canadian Meat Company Inc.
+                Enterprise Manufacturing Execution System & SCADA Industrial Cloud for {CLIENT_BRANDING.companyName}.
               </p>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <span style={{ fontSize: "10px", fontWeight: 750, color: "#B27E33", background: "rgba(200, 149, 71, 0.1)", border: "1px solid rgba(200, 149, 71, 0.25)", padding: "2px 8px", borderRadius: "4px" }}>

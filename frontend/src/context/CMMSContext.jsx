@@ -586,13 +586,6 @@ export function CMMSProvider({ children }) {
     };
   }, []);
 
-  // Persist workOrders state across dashboards only for offline mock mode
-  useEffect(() => {
-    if (!isTenantActive && workOrders && workOrders.length > 0) {
-      localStorage.setItem("flowstate_work_orders", JSON.stringify(workOrders));
-    }
-  }, [workOrders, isTenantActive]);
-
   // Dynamic MTTR / MTBF recalculation based on actual Breakdowns
   useEffect(() => {
     const resolvedBDs = breakdowns.filter(b => b.status === "Resolved" || b.status === "Closed");
@@ -627,103 +620,6 @@ export function CMMSProvider({ children }) {
       }))
     );
   }, [breakdowns]);
-
-  // Sync to local storage only in offline mock demo mode (never for registered multi-tenant sessions)
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_assets", JSON.stringify(assets));
-    }
-  }, [assets, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_work_orders", JSON.stringify(workOrders));
-    }
-  }, [workOrders, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_pm_plans", JSON.stringify(pmPlans));
-    }
-  }, [pmPlans, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_pm_schedules", JSON.stringify(pmSchedules));
-    }
-  }, [pmSchedules, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_checklists_v2", JSON.stringify(checklistTemplates));
-    }
-  }, [checklistTemplates, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_checklist_history", JSON.stringify(checklistHistory));
-    }
-  }, [checklistHistory, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_breakdowns", JSON.stringify(breakdowns));
-    }
-  }, [breakdowns, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_solutions", JSON.stringify(solutions));
-    }
-  }, [solutions, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_spare_parts", JSON.stringify(spareParts));
-    }
-  }, [spareParts, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_parts_requests", JSON.stringify(partsRequests));
-    }
-  }, [partsRequests, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_calibrations", JSON.stringify(calibrations));
-    }
-  }, [calibrations, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_calibration_history", JSON.stringify(calibrationHistory));
-    }
-  }, [calibrationHistory, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_failure_codes", JSON.stringify(failureCodes));
-    }
-  }, [failureCodes, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_employees", JSON.stringify(employees));
-    }
-  }, [employees, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_notifications", JSON.stringify(notifications));
-    }
-  }, [notifications, isTenantActive]);
-
-  useEffect(() => {
-    if (!isTenantActive) {
-      localStorage.setItem("flowstate_user_profile", JSON.stringify(userProfile));
-    }
-  }, [userProfile, isTenantActive]);
 
   // Live telemetry comes strictly from SSE /iot/telemetry/stream (no fake simulation)
 

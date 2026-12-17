@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import { 
   ShieldCheck, 
   Save, 
-  ArrowLeft, 
   Search, 
   Filter, 
   Activity, 
@@ -19,14 +18,10 @@ import {
 import { Card } from "../../components/common/Card";
 import { Button } from "../../components/common/Button";
 import { useApp } from "../../context/AppContext";
-import { useQualityStore } from "./utils/useQualityStore";
-import { useNavigate } from "react-router-dom";
 import qualityService from "../../services/qualityService";
 
 export function RCACAPA() {
   const { addToast } = useApp();
-  const navigate = useNavigate();
-  const qualityState = useQualityStore();
 
   const [selectedInvId, setSelectedInvId] = useState("");
   const [rootCause, setRootCause] = useState("");
@@ -40,6 +35,7 @@ export function RCACAPA() {
   const [selectedCapaDetail, setSelectedCapaDetail] = useState(null);
 
   const [capaRecords, setCapaRecords] = useState([]);
+  const [investigations, setInvestigations] = useState([]);
 
   const loadCapas = async () => {
     try {
@@ -58,11 +54,23 @@ export function RCACAPA() {
     }
   };
 
+  const loadInvestigations = async () => {
+    try {
+      const res = await qualityService.getInvestigations();
+      const data = res?.data?.data ?? res?.data ?? res;
+      setInvestigations(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.warn("Failed to load investigations:", err);
+      setInvestigations([]);
+    }
+  };
+
   useEffect(() => {
     loadCapas();
+    loadInvestigations();
   }, []);
 
-  const pendingInvestigations = qualityState?.investigations?.filter(i => i.status !== "Completed") || [];
+  const pendingInvestigations = investigations.filter(i => i.status !== "Completed");
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -87,16 +95,7 @@ export function RCACAPA() {
 
       const res = await qualityService.saveCapaRecord(payload);
       
-      await loadCapas();
-
-      if (qualityState?.updateInvestigation) {
-        qualityState.updateInvestigation(selectedInvId, {
-          capaRootCause: rootCause,
-          capaCorrective: corrective,
-          capaPreventive: preventive,
-          status: "In Progress (CAPA Added)"
-        });
-      }
+      await Promise.all([loadCapas(), loadInvestigations()]);
 
       addToast(res?.data?.message || `RCA & CAPA record saved and linked to ${selectedInvId}!`, "success");
       
@@ -142,14 +141,6 @@ export function RCACAPA() {
           <p style={{ margin: "4px 0 0 0", fontSize: "14px", color: "var(--text-secondary)" }}>
             Document 5-Why root cause evaluations, immediate corrective actions, and systemic preventative measures.
           </p>
-        </div>
-        <div style={{ display: "flex", gap: "12px" }}>
-          <Button variant="outline" icon={ArrowLeft} onClick={() => navigate(-1)}>
-            Back
-          </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={loadCapas} loading={loading}>
-            Refresh
-          </Button>
         </div>
       </div>
 

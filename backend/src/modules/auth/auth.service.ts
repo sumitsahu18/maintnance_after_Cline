@@ -277,6 +277,22 @@ export class AuthService {
     };
   }
 
+  /**
+   * Lets the signed-in user set (or change) their own 21 CFR Part 11 e-signature PIN.
+   * Provisioning stores a random PIN nobody knows, so without this no user could ever sign.
+   */
+  async setDigitalSignaturePin(userId: string, tenantId: string, currentPassword: string, pin: string): Promise<void> {
+    if (!/^\d{4,8}$/.test(String(pin || ""))) {
+      throw new UnauthorizedError("Signature PIN must be 4 to 8 digits.", "INVALID_PIN_FORMAT");
+    }
+    const [user] = await db.select().from(users).where(and(eq(users.id, userId), eq(users.tenantId, tenantId))).limit(1);
+    if (!user) throw new NotFoundError("User");
+    const passwordOk = user.passwordHash ? await bcrypt.compare(String(currentPassword || ""), user.passwordHash) : false;
+    if (!passwordOk) throw new UnauthorizedError("Current password is incorrect.", "INVALID_PASSWORD");
+    const pinHash = await bcrypt.hash(String(pin), 10);
+    await db.update(users).set({ digitalSignaturePinHash: pinHash, updatedAt: new Date() }).where(eq(users.id, userId));
+  }
+
   async verifyDigitalSignaturePin(userId: string, pin: string): Promise<boolean> {
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user || !user.digitalSignaturePinHash) return false;

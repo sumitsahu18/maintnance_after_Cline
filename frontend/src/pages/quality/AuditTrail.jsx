@@ -77,8 +77,8 @@ export function AuditTrail() {
       item.entityId?.toLowerCase().includes(searchQuery.toLowerCase());
     
     if (filterType === "ALL") return matchesSearch;
-    if (filterType === "RELEASE") return matchesSearch && (item.entityType?.includes("RELEASE") || item.action.toLowerCase().includes("release"));
-    if (filterType === "HOLD") return matchesSearch && (item.entityType?.includes("HOLD") || item.action.toLowerCase().includes("block") || item.action.toLowerCase().includes("hold"));
+    if (filterType === "RELEASE") return matchesSearch && (item.entityType?.includes("RELEASE") || (item.action || "").toLowerCase().includes("release"));
+    if (filterType === "HOLD") return matchesSearch && (item.entityType?.includes("HOLD") || (item.action || "").toLowerCase().includes("block") || (item.action || "").toLowerCase().includes("hold"));
     return matchesSearch;
   });
 
@@ -102,9 +102,6 @@ export function AuditTrail() {
         <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
           <Button variant="outline" icon={Download} onClick={handleExportCSV}>
             Export CSV
-          </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={loadAuditTrail} loading={loading}>
-            Refresh
           </Button>
         </div>
       </div>

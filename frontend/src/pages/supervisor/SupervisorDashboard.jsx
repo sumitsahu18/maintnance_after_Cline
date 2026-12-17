@@ -16,9 +16,7 @@ import {
   Link,
   Zap,
   Box,
-  CheckCircle2,
-  RefreshCw,
-  Activity
+  CheckCircle2
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { StatCard } from "../../components/common/StatCard";
@@ -45,7 +43,6 @@ export function SupervisorDashboard() {
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [shiftName, setShiftName] = useState("Shift A (Day - 06:00 to 14:00)");
   const [authorizingShift, setAuthorizingShift] = useState(false);
-  const [floorTab, setFloorTab] = useState("ALL"); // ALL | PROCESSING | PACKAGING
   const [loadError, setLoadError] = useState("");
 
   const [telemetry, setTelemetry] = useState({
@@ -136,9 +133,6 @@ export function SupervisorDashboard() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           {telemetry.loading && <Badge variant="cyan">LOADING</Badge>}
-          <Button variant="secondary" icon={RefreshCw} onClick={fetchTelemetry} disabled={telemetry.loading} style={{ fontSize: "12px", padding: "7px 12px" }}>
-            {telemetry.loading ? "Refreshing..." : "Refresh Data"}
-          </Button>
           <Button variant="primary" icon={Play} onClick={() => setIsShiftModalOpen(true)} style={{ fontSize: "12px", padding: "7px 12px" }}>
             Authorize Shift
           </Button>
@@ -148,7 +142,7 @@ export function SupervisorDashboard() {
       {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
 
       {/* KPI Stats Grid */}
-      <div className="grid-4">
+      <div className="grid-3">
         <StatCard
           title="Machine / line status"
           value={`${telemetry.activeLines} / ${telemetry.totalLines} Lines`}
@@ -164,13 +158,6 @@ export function SupervisorDashboard() {
           color={telemetry.criticalAlarmsP1 > 0 ? "#EF4444" : "#10B981"}
         />
         <StatCard
-          title="Shift workforce"
-          value={`${telemetry.laborStageAllocation?.processingCrewCount ?? 0} Proc / ${telemetry.laborStageAllocation?.packagingCrewCount ?? 0} Pkg`}
-          description={`Total Shift Crew: ${telemetry.laborStageAllocation?.totalCrewCount ?? 0} Staff Members`}
-          icon={Users}
-          color="#8B5CF6"
-        />
-        <StatCard
           title="Quality holds & tasks"
           value={`${telemetry.activeHolds} Holds / ${telemetry.pendingApprovals} Appr`}
           description={telemetry.pendingApprovals > 0 ? "PM check sign-offs & rework releases" : "All CCP checks cleared"}
@@ -179,68 +166,10 @@ export function SupervisorDashboard() {
         />
       </div>
 
-      <SectionHeading eyebrow="Production summary" title="Unified shop-floor view" description="Follow processing batches through packaging lines." />
-      {/* Unified Floor View Header & Tab Bar */}
+      {/* Processing-to-packaging traceability */}
+      {telemetry.processingBatches.length > 0 && (
       <Card style={{ padding: "16px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Activity size={18} color="#0284C7" />
-            <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
-              UNIFIED SHOP FLOOR VIEW
-            </span>
-          </div>
-
-          <div style={{ display: "flex", gap: "6px" }}>
-            <button
-              onClick={() => setFloorTab("ALL")}
-              style={{
-                padding: "6px 14px",
-                borderRadius: "6px",
-                border: "none",
-                fontSize: "12px",
-                fontWeight: 700,
-                cursor: "pointer",
-                backgroundColor: floorTab === "ALL" ? "var(--accent-primary)" : "var(--bg-card-subtle)",
-                color: floorTab === "ALL" ? "#FFFFFF" : "var(--text-secondary)"
-              }}
-            >
-              🌐 Unified Floor ({telemetry.processingBatches.length + telemetry.packagingRuns.length})
-            </button>
-            <button
-              onClick={() => setFloorTab("PROCESSING")}
-              style={{
-                padding: "6px 14px",
-                borderRadius: "6px",
-                border: "none",
-                fontSize: "12px",
-                fontWeight: 700,
-                cursor: "pointer",
-                backgroundColor: floorTab === "PROCESSING" ? "#8B5CF6" : "var(--bg-card-subtle)",
-                color: floorTab === "PROCESSING" ? "#FFFFFF" : "var(--text-secondary)"
-              }}
-            >
-              ⚡ Processing Hall ({telemetry.processingBatches.length})
-            </button>
-            <button
-              onClick={() => setFloorTab("PACKAGING")}
-              style={{
-                padding: "6px 14px",
-                borderRadius: "6px",
-                border: "none",
-                fontSize: "12px",
-                fontWeight: 700,
-                cursor: "pointer",
-                backgroundColor: floorTab === "PACKAGING" ? "#0EA5E9" : "var(--bg-card-subtle)",
-                color: floorTab === "PACKAGING" ? "#FFFFFF" : "var(--text-secondary)"
-              }}
-            >
-              📦 Packaging Lines ({telemetry.packagingRuns.length})
-            </button>
-          </div>
-        </div>
-
         {/* 1 Processing Batch -> Multiple Packaging Lines Backbone Link Visualizer */}
-        {telemetry.processingBatches.length > 0 && (
           <div style={{ marginTop: "16px", padding: "12px 16px", backgroundColor: "#F8FAFC", borderRadius: "8px", border: "1px solid #E2E8F0" }}>
             <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
               <Link size={14} color="#8B5CF6" /> 1-TO-MANY BACKBONE TRACKER: PROCESSING BATCH ➔ PACKAGING LINES
@@ -286,22 +215,18 @@ export function SupervisorDashboard() {
               })}
             </div>
           </div>
-        )}
       </Card>
+      )}
 
       <SectionHeading eyebrow="Line & machine status" title="Production execution" description="Review active batches, runs, and line schedules." />
       {/* Unified Floor Content Grid */}
       <div className="grid-2">
         {/* Processing Hall View */}
-        {(floorTab === "ALL" || floorTab === "PROCESSING") && (
-          <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
+        <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
                 <Zap size={16} color="#8B5CF6" /> Processing Hall (Vessels, Tanks & Mixers)
               </h3>
-              <Button variant="ghost" size="sm" onClick={() => navigate("/supervisor/production/batches")}>
-                View All Batches
-              </Button>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -331,19 +256,14 @@ export function SupervisorDashboard() {
                 <div style={{ color: "var(--text-secondary)", fontSize: "13px" }}>No active processing vessel batches.</div>
               )}
             </div>
-          </Card>
-        )}
+        </Card>
 
         {/* Packaging Lines View */}
-        {(floorTab === "ALL" || floorTab === "PACKAGING") && (
-          <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
+        <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
-                <Box size={16} color="#0284C7" /> Packaging Lines (Bottling, Canning & Cartoning)
+                <Box size={16} color="#0284C7" /> Packaging Lines (Vacuum Pack & Boxing)
               </h3>
-              <Button variant="ghost" size="sm" onClick={() => navigate("/supervisor/dept-schedule")}>
-                Line Schedules
-              </Button>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -372,8 +292,7 @@ export function SupervisorDashboard() {
                 <div style={{ color: "var(--text-secondary)", fontSize: "13px" }}>No active packaging line runs.</div>
               )}
             </div>
-          </Card>
-        )}
+        </Card>
       </div>
 
       <SectionHeading eyebrow="Recent activities" title="People, handoffs and exceptions" description="Keep staffing and unresolved issues visible." />
@@ -391,7 +310,7 @@ export function SupervisorDashboard() {
               <div style={{ fontSize: "20px", fontWeight: 800, color: "#581C87", marginTop: "4px" }}>
                 {telemetry.laborStageAllocation?.processingCrewCount ?? 0} Staff
               </div>
-              <div style={{ fontSize: "11px", color: "#7E22CE", marginTop: "2px" }}>Vessel Operators, Batch Chemists</div>
+              <div style={{ fontSize: "11px", color: "#7E22CE", marginTop: "2px" }}>Grinder, Mixer &amp; Smokehouse Ops</div>
             </div>
 
             <div style={{ flex: 1, padding: "12px", borderRadius: "8px", backgroundColor: "#F0F9FF", border: "1px solid #BAE6FD" }}>
@@ -399,7 +318,7 @@ export function SupervisorDashboard() {
               <div style={{ fontSize: "20px", fontWeight: 800, color: "#0C4A6E", marginTop: "4px" }}>
                 {telemetry.laborStageAllocation?.packagingCrewCount ?? 0} Staff
               </div>
-              <div style={{ fontSize: "11px", color: "#0369A1", marginTop: "2px" }}>Line Technicians, Cartoner Ops</div>
+              <div style={{ fontSize: "11px", color: "#0369A1", marginTop: "2px" }}>Vacuum Pack &amp; Boxing Crew</div>
             </div>
           </div>
 
@@ -443,7 +362,7 @@ export function SupervisorDashboard() {
         isOpen={isShiftModalOpen}
         onClose={() => setIsShiftModalOpen(false)}
         title="Authorize Department Shift Start"
-        subtitle="Department: Beverage & Bottling Operations"
+        subtitle="Department: Meat Processing & Packaging"
         maxWidth="500px"
         footer={
           <>

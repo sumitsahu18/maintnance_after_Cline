@@ -60,9 +60,8 @@ export function CleaningVerification() {
       }
       addToast("CIP cleanup verification signed off by Quality QA.", "success");
     } catch (err) {
-      console.warn("Cleaning verification fallback:", err.message);
-      setVerified(true);
-      addToast("CIP cleanup verification signed off by Quality QA.", "success");
+      console.error("Cleaning verification failed:", err);
+      addToast("Failed to save CIP cleanup verification to backend.", "error");
     } finally {
       setIsSubmitting(false);
     }

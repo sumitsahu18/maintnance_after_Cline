@@ -641,7 +641,7 @@ export function ReleaseReview() {
                 </label>
                 <input 
                   type="password"
-                  placeholder="Enter PIN (e.g. 1234)"
+                  placeholder="Enter PIN"
                   value={signaturePin}
                   onChange={(e) => setSignaturePin(e.target.value)}
                   style={{ width: "100%", padding: "10px 14px", borderRadius: "8px", border: "1px solid #E8DDCF", fontSize: "14px", color: "#2B1D11", outline: "none", boxSizing: "border-box" }}

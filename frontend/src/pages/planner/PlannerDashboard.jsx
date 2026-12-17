@@ -83,14 +83,33 @@ export function PlannerDashboard() {
     fetchDashboardData(false);
   }, [fetchDashboardData]);
 
-  const metrics = apiData?.metrics || {};
+  const dashboard = apiData || {};
+  const metrics = dashboard?.metrics || {};
+  const customerDemandSummary = Array.isArray(dashboard?.customerDemandSummary) ? dashboard.customerDemandSummary : [];
+  const materialShortageAlerts = Array.isArray(dashboard?.materialShortageAlerts) ? dashboard.materialShortageAlerts : [];
+  const scheduleLines = Array.isArray(dashboard?.productionScheduleOverview?.lines) ? dashboard.productionScheduleOverview.lines : [];
+  const scheduleRuns = Array.isArray(dashboard?.productionScheduleOverview?.schedules) ? dashboard.productionScheduleOverview.schedules : [];
+  const productionOrderStatus = Array.isArray(dashboard?.productionOrderStatus) ? dashboard.productionOrderStatus : [];
+  const shipmentStatus = Array.isArray(dashboard?.shipmentStatus) ? dashboard.shipmentStatus : [];
   const openOrdersFallback = demandOrders.filter((d) => !["Cancelled", "Fulfilled"].includes(d.status));
   const openDemandVolume = Number(metrics.openDemandVolume) || openOrdersFallback.reduce((sum, d) => sum + (Number(d.quantity) || 0), 0);
   const openOrdersCount = metrics.openOrdersCount != null ? Number(metrics.openOrdersCount) : openOrdersFallback.length;
-  const activeRequisitionsCount = openOrdersCount;
+  const activeRequisitionsCount = metrics.activeRequisitionsCount ?? openOrdersCount;
 
   const shortagesCount = metrics.shortagesCount ?? mrpCalculations.filter((m) => m.shortage > 0).length;
   const conflictsCount = metrics.conflictsCount ?? capacityCalculations.filter((c) => c.hasConflict).length;
+
+  const totalForecastVolume = Number(metrics.totalForecastVolume) || 0;
+  const forecastsCount = Number(metrics.forecastsCount) || 0;
+  const forecastUom = metrics.forecastUom || "Units";
+
+  const mrpCalculations = Array.isArray(planningContext?.mrpCalculations) ? planningContext.mrpCalculations : [];
+  const capacityCalculations = Array.isArray(planningContext?.capacityCalculations) ? planningContext.capacityCalculations : [];
+  const productionOrders = Array.isArray(planningContext?.productionOrders) ? planningContext.productionOrders : [];
+  const schedules = Array.isArray(planningContext?.schedules) ? planningContext.schedules : [];
+  const materialReservations = Array.isArray(planningContext?.materialReservations) ? planningContext.materialReservations : [];
+  const scheduleVersions = Array.isArray(planningContext?.scheduleVersions) ? planningContext.scheduleVersions : [];
+  const validateActiveSchedule = planningContext?.validateActiveSchedule || null;
 
   const avgLineUtil = metrics.avgLineUtil ?? (
     capacityCalculations.length > 0

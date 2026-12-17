@@ -98,7 +98,6 @@ export function AdminProvider({ children }) {
 
       if (backendUsers.status === "fulfilled" && Array.isArray(backendUsers.value)) {
         setUsers(backendUsers.value);
-        localStorage.setItem("admin_users", JSON.stringify(backendUsers.value));
       }
       if (backendInvites.status === "fulfilled" && Array.isArray(backendInvites.value)) {
         setInvitations(backendInvites.value);
@@ -146,13 +145,6 @@ export function AdminProvider({ children }) {
     };
   }, [refreshAll]);
 
-  useEffect(() => {
-    const isTenant = Boolean(localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id"));
-    if (!isTenant && users.length > 0) {
-      localStorage.setItem("admin_users", JSON.stringify(users));
-    }
-  }, [users]);
-
   // User Actions (Wired directly to backend)
   const addUser = async (userData) => {
     const created = await adminService.provisionUser(userData);
@@ -195,12 +187,10 @@ export function AdminProvider({ children }) {
     try {
       await adminService.deleteUser(userId);
       setUsers((prev) => prev.filter((u) => u.id !== userId && u.email !== userId));
-      localStorage.removeItem("admin_users");
       // Live resync with DB
       const liveUsers = await adminService.getUsers();
       if (Array.isArray(liveUsers)) {
         setUsers(liveUsers);
-        localStorage.setItem("admin_users", JSON.stringify(liveUsers));
       }
       adminService.getActivityLogs().then((logs) => Array.isArray(logs) && setActivityLogs(logs)).catch(() => {});
     } catch (err) {

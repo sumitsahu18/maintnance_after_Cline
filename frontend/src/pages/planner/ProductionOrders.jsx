@@ -336,13 +336,9 @@ export function ProductionOrders() {
       );
       await fetchOrders();
     } catch (err) {
-      console.warn("Backend create order fallback:", err.message);
-      setOrders((prev) => [newPO, ...prev]);
-      if (setCtxOrders) setCtxOrders((prev) => [newPO, ...(prev || [])]);
-      addToast(
-        `Production Order ${newPO.orderNumber} saved locally for ${newPO.productName}!`,
-        "success"
-      );
+      // Never show a locally-invented order as saved: the record only exists if the API stored it.
+      const reason = err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Unknown error";
+      addToast(`Production Order ${newPO.orderNumber} was NOT saved: ${reason}`, "error");
     } finally {
       setIsSubmitting(false);
       setIsModalOpen(false);

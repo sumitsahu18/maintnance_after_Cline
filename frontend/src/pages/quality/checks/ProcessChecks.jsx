@@ -21,7 +21,6 @@ export function ProcessChecks() {
   const [processes, setProcesses] = useState([]);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [paramName, setParamName] = useState("");
   const [targetVal, setTargetVal] = useState("");
@@ -70,26 +69,6 @@ export function ProcessChecks() {
       console.warn("Toggle process fallback:", err.message);
       await fetchProcesses();
       addToast(newStatus === "WARNING" ? `${name} marked as WARNING.` : `${name} calibrated as OK.`, "info");
-    }
-  };
-
-  const handleCalibrateAll = async () => {
-    try {
-      setIsProcessing(true);
-      const res = await qualityService.calibrateAllProcessChecks();
-      const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data?.data?.data) ? res.data.data.data : null;
-      if (list) {
-        setProcesses(list);
-      } else {
-        await fetchProcesses();
-      }
-      addToast("All in-process parameters calibrated & verified.", "success");
-    } catch (err) {
-      console.warn("Calibrate all fallback:", err.message);
-      await fetchProcesses();
-      addToast("All in-process parameters calibrated & verified.", "success");
-    } finally {
-      setIsProcessing(false);
     }
   };
 
@@ -160,50 +139,6 @@ export function ProcessChecks() {
         </div>
 
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-          <button
-            type="button"
-            onClick={fetchProcesses}
-            disabled={isLoading}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#261603",
-              cursor: isLoading ? "wait" : "pointer",
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <RotateCcw size={15} color="#B27E33" style={{ transform: isLoading ? "rotate(180deg)" : "none", transition: "transform 0.3s ease" }} /> Refresh
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCalibrateAll}
-            disabled={isProcessing}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#261603",
-              cursor: isProcessing ? "wait" : "pointer",
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <CheckCircle2 size={15} color="#B27E33" /> Calibrate All
-          </button>
-
           <button
             type="button"
             onClick={handleExportCSV}

@@ -95,9 +95,6 @@ export function BatchHistory() {
           <Button variant="outline" icon={FileSpreadsheet} onClick={handleExportCSV}>
             Export Archive
           </Button>
-          <Button variant="outline" icon={RefreshCw} onClick={fetchHistory} disabled={loading}>
-            Refresh
-          </Button>
           <Button variant="primary" icon={FileText} onClick={() => navigate("/quality/batch/review")}>
             Active Batch Review
           </Button>

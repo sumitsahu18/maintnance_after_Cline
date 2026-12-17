@@ -5,7 +5,6 @@ import {
   Sparkles, 
   Check, 
   X, 
-  RotateCcw, 
   Factory, 
   Clock, 
   Thermometer, 
@@ -72,30 +71,6 @@ export function SanitationChecklist() {
     setSteps(prev =>
       prev.map(step => step.id === id ? { ...step, logValue: text } : step)
     );
-  };
-
-  const handleMarkAllComplete = async () => {
-    const updated = steps.map(step => ({ ...step, completed: true, logValue: step.logValue || "Sanitation step validated and compliant" }));
-    setSteps(updated);
-    try {
-      await qualityService.saveSanitationProgress({ steps: updated, loop: selectedLoop, protocol: sanitationType });
-      addToast("All sanitation CIP steps marked as Completed.", "success");
-    } catch (e) {
-      console.warn("Save sanitation error:", e);
-      addToast("All sanitation CIP steps marked as Completed.", "success");
-    }
-  };
-
-  const handleReset = async () => {
-    const resetSteps = steps.map(step => ({ ...step, completed: null, logValue: "" }));
-    setSteps(resetSteps);
-    try {
-      await qualityService.saveSanitationProgress({ steps: resetSteps, loop: selectedLoop, protocol: sanitationType });
-      addToast("Sanitation checklist reset.", "info");
-    } catch (e) {
-      console.warn("Reset sanitation error:", e);
-      addToast("Sanitation checklist reset.", "info");
-    }
   };
 
   const handleSaveLogs = async (e) => {
@@ -176,27 +151,6 @@ export function SanitationChecklist() {
             }}
           >
             <Download size={15} color="#B27E33" /> Export CSV Log
-          </button>
-
-          <button
-            type="button"
-            onClick={handleMarkAllComplete}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "9px 15px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid var(--border-subtle, #E8DDCF)",
-              borderRadius: "8px",
-              fontSize: "13px",
-              fontWeight: 750,
-              color: "#8B6914",
-              cursor: "pointer",
-              boxShadow: "0 2px 6px rgba(40, 25, 10, 0.03)"
-            }}
-          >
-            <Check size={15} color="#B27E33" /> Mark All Complete
           </button>
 
           <button
@@ -361,25 +315,6 @@ export function SanitationChecklist() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleReset}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 14px",
-            backgroundColor: "#FFFFFF",
-            border: "1px solid #E8DDCF",
-            borderRadius: "8px",
-            fontSize: "12px",
-            fontWeight: 750,
-            color: "#6B5B4E",
-            cursor: "pointer"
-          }}
-        >
-          <RotateCcw size={14} /> Reset
-        </button>
       </div>
 
       {/* Structured Sanitation Table */}

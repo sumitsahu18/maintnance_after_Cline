@@ -693,11 +693,13 @@ export class AdminService {
       await db.delete(userRoles).where(eq(userRoles.userId, targetUser.id)).catch(() => {});
       await db.execute(sql`DELETE FROM user_roles WHERE "userId" = ${targetUser.id} OR user_id = ${targetUser.id}`).catch(() => {});
 
-      // 2. Nullify or clear all potential foreign key dependencies
-      await db.execute(sql`DELETE FROM digital_signatures WHERE user_id = ${targetUser.id}`).catch(() => {});
+      // 2. Preserve 21 CFR Part 11 digital signatures and audit logs (never erase compliance history)
+      const sigCheck = await db.execute(sql`SELECT 1 FROM digital_signatures WHERE user_id = ${targetUser.id} LIMIT 1`).catch(() => ({ rows: [] as any[] }));
+      if ((sigCheck as any).rows?.length > 0) {
+        throw new ValidationError("User has signed 21 CFR Part 11 records and cannot be hard-deleted. Deactivate the user instead.");
+      }
       await db.execute(sql`DELETE FROM notifications WHERE user_id = ${targetUser.id}`).catch(() => {});
       await db.execute(sql`UPDATE qa_releases SET disposition_by = NULL WHERE disposition_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE audit_logs SET user_id = NULL WHERE user_id = ${targetUser.id}`).catch(() => {});
       await db.execute(sql`UPDATE batch_steps SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
       await db.execute(sql`UPDATE batch_steps SET verified_by = NULL WHERE verified_by = ${targetUser.id}`).catch(() => {});
       await db.execute(sql`UPDATE capa_records SET assigned_to = NULL WHERE assigned_to = ${targetUser.id}`).catch(() => {});
@@ -1935,18 +1937,36 @@ export class AdminService {
     await this.ensurePermissionsSeeded();
 
     try {
-      const activeTenantId = isUuidString(tenantId) ? tenantId.trim() : null;
-      const scopedRoles = await this.selectTenantScopedRoles(activeTenantId);
+      const scopedRoles = isUuidString(tenantId)
+        ? await db.select().from(roles).where(eq(roles.tenantId, tenantId))
+        : await db.select().from(roles);
       let allPerms = await db.select().from(permissions);
 
-      const matchedRoles = scopedRoles.filter(
-        (r) =>
-          r.code === input.roleKey ||
-          r.id === input.roleKey ||
-          (input.roleKey === "qa_manager" && (r.code === "quality" || r.code === "qa_manager")) ||
-          (input.roleKey === "quality" && (r.code === "qa_manager" || r.code === "quality")) ||
-          (input.roleKey === "admin" && (r.code === "admin" || r.code === "master_admin"))
-      );
+      const matchesRole = (r: any) =>
+        r.code === input.roleKey ||
+        r.id === input.roleKey ||
+        (input.roleKey === "qa_manager" && (r.code === "quality" || r.code === "qa_manager")) ||
+        (input.roleKey === "quality" && (r.code === "qa_manager" || r.code === "quality"));
+
+      let matchedRoles = scopedRoles.filter(matchesRole);
+
+      if (matchedRoles.length === 0 && isUuidString(tenantId)) {
+        // Clone tenant-local copy from system template instead of mutating shared/other-tenant roles
+        const templateRoles = (await db.select().from(roles).where(isNull(roles.tenantId))).filter(matchesRole);
+        for (const tpl of templateRoles) {
+          const [cloned] = await db
+            .insert(roles)
+            .values({
+              tenantId,
+              name: tpl.name,
+              code: tpl.code,
+              description: tpl.description,
+              isSystem: false,
+            })
+            .returning();
+          if (cloned) matchedRoles.push(cloned);
+        }
+      }
 
       if (matchedRoles.length === 0 && isUuidString(input.roleKey)) {
         const [directRole] = await db.select().from(roles).where(eq(roles.id, input.roleKey)).limit(1);
@@ -2107,16 +2127,19 @@ export class AdminService {
   }
 
   async updateUserRoleMapping(tenantId: string | undefined, userId: string, roleNameOrCode: string) {
-    // Find target user
-    let [targetUser] = await db
+    if (!isUuidString(tenantId)) {
+      throw new ValidationError("Authenticated organization is required to update user role mapping.");
+    }
+
+    // Find target user strictly within the authenticated tenant
+    const [targetUser] = await db
       .select()
       .from(users)
-      .where(sql`${users.id}::text = ${userId} OR ${users.email} = ${userId}`)
+      .where(and(eq(users.tenantId, tenantId), or(sql`${users.id}::text = ${userId}`, eq(users.email, userId))))
       .limit(1);
 
     if (!targetUser) {
-      const all = await db.select().from(users);
-      targetUser = all.find((u) => u.id === userId || u.email.toLowerCase() === userId.toLowerCase())!;
+      throw new NotFoundError(`User ${userId} not found in the authenticated organization.`);
     }
 
     if (!targetUser) {
@@ -2128,14 +2151,29 @@ export class AdminService {
       : isUuidString(tenantId)
         ? tenantId.trim()
         : null;
+    const roleTenantId = scopedTenantId || tenantId;
+
+    // Find role within tenant (or shared template if tenant role doesn't exist yet)
     const roleKey = roleNameOrCode.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
-    let matchedRole = await this.resolveTargetRoleForTenant(roleNameOrCode, scopedTenantId);
+    if (roleKey === "master_admin") {
+      throw new ValidationError("Cannot assign platform Master Admin role from company admin.");
+    }
+    let [matchedRole] = await db
+      .select()
+      .from(roles)
+      .where(and(eq(roles.tenantId, roleTenantId), or(sql`LOWER(${roles.name}) = ${roleNameOrCode.toLowerCase().trim()}`, eq(roles.code, roleKey))))
+      .limit(1);
 
     if (!matchedRole) {
-      const scopedRoles = await this.selectTenantScopedRoles(scopedTenantId);
-      matchedRole =
-        scopedRoles.find((r) => r.code === roleKey || r.name.toLowerCase() === roleNameOrCode.toLowerCase().trim()) ||
-        scopedRoles[0];
+      [matchedRole] = await db
+        .select()
+        .from(roles)
+        .where(and(isNull(roles.tenantId), or(sql`LOWER(${roles.name}) = ${roleNameOrCode.toLowerCase().trim()}`, eq(roles.code, roleKey))))
+        .limit(1);
+    }
+
+    if (!matchedRole) {
+      throw new NotFoundError(`Role "${roleNameOrCode}" not found.`);
     }
 
     const [defaultPlant] = scopedTenantId
@@ -2161,15 +2199,13 @@ export class AdminService {
 
     // Audit log
     try {
-      let activeTenantId = tenantId || targetUser.tenantId;
       await db.insert(auditLogs).values({
-        tenantId: activeTenantId,
+        tenantId,
         userId: targetUser.id,
         action: "REASSIGN_USER_ROLE",
         entityType: "UserRoleMapping",
         entityId: targetUser.id,
         newValues: { role: matchedRole?.name || roleNameOrCode, roleCode: matchedRole?.code || roleKey },
-        ipAddress: "192.168.1.10",
       });
     } catch (e) {
       // non-blocking
@@ -2258,7 +2294,8 @@ export class AdminService {
   }
 
   async deleteApprovalRule(tenantId: string | undefined, id: string) {
-    await db.delete(approvalRules).where(eq(approvalRules.id, id));
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    await db.delete(approvalRules).where(and(eq(approvalRules.id, id), eq(approvalRules.tenantId, tenantId)));
     return { success: true, message: `Approval Rule "${id}" deleted successfully.` };
   }
 

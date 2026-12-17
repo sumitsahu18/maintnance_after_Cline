@@ -93,9 +93,9 @@ export function Reports() {
   };
 
   const filteredReports = reports.filter(r => 
-    r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    r.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    r.id.toLowerCase().includes(searchQuery.toLowerCase())
+    (r.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (r.category || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (r.id || "").toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (

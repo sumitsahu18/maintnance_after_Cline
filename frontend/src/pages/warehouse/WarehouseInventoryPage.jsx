@@ -49,7 +49,7 @@ export function WarehouseInventoryPage() {
     quantity: 1000,
     unit: "kg",
     location: "Cold Storage Zone A",
-    supplier: "Great Canadian Meat Suppliers",
+    supplier: "",
     costPerUnitUSD: 4.50
   });
 

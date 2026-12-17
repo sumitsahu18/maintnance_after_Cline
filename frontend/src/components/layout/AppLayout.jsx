@@ -61,28 +61,28 @@ export function AppLayout() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", width: "100%", maxWidth: "100vw", backgroundColor: "var(--bg-main)", overflow: "hidden", position: "relative" }}>
+    <div className="app-shell-root">
       {/* Global Header - Full Width */}
       <ErrorBoundary>
         <Header />
       </ErrorBoundary>
       {isSubscriptionExpired && <TrialExpiredLockout />}
 
-      <div className="app-container" style={{ display: "flex", flex: 1, minHeight: 0, width: "100%", maxWidth: "100vw", position: "relative", overflow: "hidden" }}>
+      <div className="app-container">
         {/* Global Sidebar */}
         <ErrorBoundary>
           <Sidebar />
         </ErrorBoundary>
 
         {/* Content area beside Sidebar with Trial Banner */}
-        <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, height: "100%", overflow: "hidden" }}>
+        <div className="app-main-column">
           <ErrorBoundary>
             <TrialBanner />
           </ErrorBoundary>
 
           {/* Dynamic Page Content wrapper */}
-          <main className="page-content-wrapper" style={{ flex: 1, minWidth: 0, width: "100%", height: "100%", overflowY: "auto", overflowX: "hidden" }}>
-            <ErrorBoundary>
+          <main className="page-content-wrapper">
+            <ErrorBoundary resetKey={location.pathname}>
               <Outlet />
             </ErrorBoundary>
           </main>
@@ -95,19 +95,7 @@ export function AppLayout() {
       <QuickActionDrawer />
 
       {/* Toast Notification Stack */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: "20px",
-          right: "20px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "8px",
-          zIndex: 120,
-          maxWidth: "360px",
-          width: "calc(100vw - 40px)"
-        }}
-      >
+      <div className="toast-stack">
         {toasts.map((t) => {
           const isError = t.type === "error" || t.type === "danger";
           const isWarn = t.type === "warning";

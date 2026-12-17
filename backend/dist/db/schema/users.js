@@ -15,7 +15,10 @@ exports.users = (0, pg_core_1.pgTable)("users", {
     digitalSignaturePinHash: (0, pg_core_1.varchar)("digital_signature_pin_hash", { length: 255 }),
     isMasterAdmin: (0, pg_core_1.boolean)("is_master_admin").default(false).notNull(),
     department: (0, pg_core_1.varchar)("department", { length: 255 }),
+    departmentId: (0, pg_core_1.uuid)("department_id"),
     plantLocation: (0, pg_core_1.varchar)("plant_location", { length: 255 }),
+    plantId: (0, pg_core_1.uuid)("plant_id").references(() => tenants_1.plants.id, { onDelete: "set null" }),
+    roleId: (0, pg_core_1.uuid)("role_id"),
     shift: (0, pg_core_1.varchar)("shift", { length: 100 }),
     status: (0, pg_core_1.varchar)("status", { length: 50 }).default("ACTIVE").notNull(),
     lastLoginAt: (0, pg_core_1.timestamp)("last_login_at"),
@@ -57,8 +60,11 @@ exports.userInvitations = (0, pg_core_1.pgTable)("user_invitations", {
     id: (0, pg_core_1.varchar)("id", { length: 50 }).primaryKey(), // e.g. "INV-101"
     tenantId: (0, pg_core_1.uuid)("tenant_id").references(() => tenants_1.tenants.id, { onDelete: "cascade" }),
     email: (0, pg_core_1.varchar)("email", { length: 255 }).notNull(),
-    role: (0, pg_core_1.varchar)("role", { length: 255 }).notNull().default("Quality Analyst"),
+    role: (0, pg_core_1.varchar)("role", { length: 255 }).notNull().default("Quality / QA"),
+    roleId: (0, pg_core_1.uuid)("role_id"),
     department: (0, pg_core_1.varchar)("department", { length: 255 }).default("Quality"),
+    departmentId: (0, pg_core_1.uuid)("department_id"),
+    plantId: (0, pg_core_1.uuid)("plant_id").references(() => tenants_1.plants.id, { onDelete: "set null" }),
     invitedBy: (0, pg_core_1.varchar)("invited_by", { length: 255 }).default("Sarah Jenkins"),
     sentDate: (0, pg_core_1.varchar)("sent_date", { length: 20 }).notNull(), // ISO date string YYYY-MM-DD
     status: (0, pg_core_1.varchar)("status", { length: 50 }).default("Pending").notNull(), // "Pending" | "Accepted" | "Revoked"

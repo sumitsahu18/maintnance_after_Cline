@@ -194,7 +194,7 @@ export function BinsRacks() {
       </div>
 
       {/* Top Storage Capacity Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <div style={{ backgroundColor: "#FFFFFF", padding: "18px 20px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary, #6B5B4E)" }}>TOTAL WAREHOUSE BINS</span>
@@ -239,7 +239,7 @@ export function BinsRacks() {
       {/* VIEW 1: ACTIVE PUT-AWAY WORK QUEUE */}
       {activeTab === "QUEUE" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
             <h2 style={{ fontSize: "17px", fontWeight: 800, color: "#2B1D11", margin: 0 }}>
               Active Put-Away Work Queue ({stagedLots.length} Lots Pending Storage)
             </h2>
@@ -391,7 +391,7 @@ export function BinsRacks() {
                           fontSize: "13px",
                           fontWeight: 700,
                           outline: "none",
-                          minWidth: "280px"
+                          minWidth: "min(100%, 280px)"
                         }}
                         value={selectedBin}
                         onChange={(e) => handleSelectBin(s.lotNumber, e.target.value)}
@@ -444,7 +444,7 @@ export function BinsRacks() {
       {/* VIEW 2: COMPLETED PUT-AWAY AUDIT LOGS */}
       {activeTab === "HISTORY" && (
         <div style={{ backgroundColor: "#FFFFFF", borderRadius: "16px", border: "1px solid var(--border-subtle, #E8DDCF)", overflow: "hidden", padding: "20px 24px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "16px", fontWeight: 850, color: "#2B1D11", margin: 0 }}>
                 Recent Put-Away Operations Log
@@ -494,7 +494,7 @@ export function BinsRacks() {
           Facility Warehouse Zones & Storage Capacity
         </h2>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px" }}>
           {zones.map((z) => {
             const pct = Math.round((z.occupied / z.capacity) * 100);
             const isHigh = pct >= 80;

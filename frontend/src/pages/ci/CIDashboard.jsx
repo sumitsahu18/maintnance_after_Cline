@@ -14,7 +14,9 @@ import {
   Clock,
   AlertTriangle,
   Trash2,
-  Wrench
+  Wrench,
+  CheckCircle,
+  FileCheck
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { StatCard } from "../../components/common/StatCard";
@@ -41,14 +43,14 @@ export function CIDashboard() {
   const { addToast } = useApp();
   const { currentPlant } = useMasterData();
 
-  const [selectedStage] = useState("ALL"); // "ALL" | "PROCESSING" | "PACKAGING"
+  const [selectedStage, setSelectedStage] = useState("ALL"); // "ALL" | "PROCESSING" | "PACKAGING"
   const [summaryData, setSummaryData] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [liveBreakdowns, setLiveBreakdowns] = useState([]);
 
-  // Trigger live GET /api/v1/ci/dashboard/summary, GET /api/v1/ci/projects, and live maintenance breakdowns
+  // Trigger live GET /api/v1/ci/dashboard/summary on plant/stage change
   React.useEffect(() => {
     setLoading(true);
     const plantId = currentPlant?.id || "PLT-01";
@@ -63,26 +65,29 @@ export function CIDashboard() {
         setLoadError("Live CI summary could not be loaded. Showing available improvement data.");
       })
       .finally(() => setLoading(false));
+  }, [currentPlant, selectedStage]);
 
-    ciService.getProjects(plantId).catch((err) => console.warn("Live CI projects fetch:", err.message));
-
+  // Trigger live maintenance breakdowns feed
+  React.useEffect(() => {
     maintenanceService.getBreakdowns()
       .then((res) => {
         const list = res?.data?.data !== undefined ? res.data.data : (res?.data || res);
         if (Array.isArray(list)) setLiveBreakdowns(list);
       })
       .catch((err) => console.warn("Live breakdowns fetch:", err.message));
-  }, [currentPlant, selectedStage]);
+  }, [currentPlant]);
 
   const {
-    fleetMTBF,
-    fleetMTTR,
-    realizedSavingsTotal,
-    projectedSavingsTotal,
-    badActorsCount,
-    openRcaCount,
+    fleetMTBF = 0,
+    fleetMTTR = 0,
+    realizedSavingsTotal = 0,
+    projectedSavingsTotal = 0,
+    badActorsCount = 0,
+    openRcaCount = 0,
     activeProjectsCount,
-    overdueCapaCount,
+    overdueCapaCount = 0,
+    pendingBenefitsCount = 0,
+    ciProjects = [],
     capaActions = [],
     investigations = [],
     lossRecords = [],
@@ -139,8 +144,23 @@ export function CIDashboard() {
       return;
     }
 
-    const selectedAsset = availableAssets.find((a) => a.id === rcaForm.assetId || a.assetCode === rcaForm.assetId) || availableAssets[0] || {};
-    const selectedLine = availableLines.find((l) => l.id === rcaForm.lineId || l.code === rcaForm.lineId) || availableLines[0] || {};
+    const selectedAsset = rcaForm.assetId
+      ? availableAssets.find(
+          (a) =>
+            a.id === rcaForm.assetId ||
+            a.assetCode === rcaForm.assetId ||
+            a.asset_code === rcaForm.assetId ||
+            a.assetId === rcaForm.assetId
+        ) || {}
+      : {};
+    const selectedLine = rcaForm.lineId
+      ? availableLines.find(
+          (l) =>
+            l.id === rcaForm.lineId ||
+            l.code === rcaForm.lineId ||
+            l.name === rcaForm.lineId
+        ) || {}
+      : {};
 
     await initiateRCA({
       title: rcaForm.title.trim(),
@@ -176,8 +196,23 @@ export function CIDashboard() {
       addToast("Please provide a loss event description.", "warning");
       return;
     }
-    const selectedAsset = availableAssets.find((a) => a.id === lossForm.assetId || a.assetCode === lossForm.assetId) || {};
-    const selectedLine = availableLines.find((l) => l.id === lossForm.lineId || l.code === lossForm.lineId) || {};
+    const selectedAsset = lossForm.assetId
+      ? availableAssets.find(
+          (a) =>
+            a.id === lossForm.assetId ||
+            a.assetCode === lossForm.assetId ||
+            a.asset_code === lossForm.assetId ||
+            a.assetId === lossForm.assetId
+        ) || {}
+      : {};
+    const selectedLine = lossForm.lineId
+      ? availableLines.find(
+          (l) =>
+            l.id === lossForm.lineId ||
+            l.code === lossForm.lineId ||
+            l.name === lossForm.lineId
+        ) || {}
+      : {};
 
     await createLoss({
       eventName: lossForm.eventName.trim(),
@@ -283,16 +318,11 @@ export function CIDashboard() {
     <div className="ci-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Top Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>CI & Engineering</div>
           <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px", lineHeight: 1.15, margin: 0 }}>
             Continuous Improvement Overview
           </h1>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
-            <span>{currentPlant?.name || "Selected plant"}</span>
-            <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span>{selectedStage === "ALL" ? "All plant operations" : `${selectedStage.toLowerCase()} reporting period`}</span>
-          </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -368,7 +398,7 @@ export function CIDashboard() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -376,7 +406,7 @@ export function CIDashboard() {
       >
         <StatCard
           title="Active improvement projects"
-          value={activeProjectsCount || ciProjects.length}
+          value={activeProjectsCount ?? ciProjects.length}
           unit="Projects"
           trend={{ value: `${openRcaCount} RCA reviews open`, isPositive: openRcaCount === 0, text: "" }}
           icon={Briefcase}
@@ -436,7 +466,7 @@ export function CIDashboard() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
           gap: "14px",
           width: "100%",
           minWidth: 0
@@ -445,7 +475,7 @@ export function CIDashboard() {
         {/* Module 1: RCA Investigations */}
         <Card style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "16px", minWidth: 0, justifyContent: "space-between" }}>
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
               <h3 style={{ fontSize: "12px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                 Active RCA Investigations ({selectedStage})
               </h3>
@@ -520,7 +550,7 @@ export function CIDashboard() {
         {/* Module 2: Loss Analysis */}
         <Card style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "16px", minWidth: 0, justifyContent: "space-between" }}>
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
               <h3 style={{ fontSize: "12px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                 Stage Loss Tracking ({selectedStage})
               </h3>
@@ -782,7 +812,7 @@ export function CIDashboard() {
       {isCreateRcaOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateRcaOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "540px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <SearchCode size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -822,7 +852,7 @@ export function CIDashboard() {
                 </select>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Production Line</label>
                   <select
@@ -904,7 +934,7 @@ export function CIDashboard() {
       {isCreateLossOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateLossOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "540px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <TrendingDown size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -930,7 +960,7 @@ export function CIDashboard() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Operational Stage *</label>
                   <select
@@ -960,7 +990,7 @@ export function CIDashboard() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Process Line</label>
                   <select
@@ -999,7 +1029,7 @@ export function CIDashboard() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "10px" }}>
                 <div>
                   <label className="form-label">Lost Time (Hrs)</label>
                   <input

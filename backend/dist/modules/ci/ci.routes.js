@@ -65,4 +65,6 @@ async function ciRoutes(fastify) {
     // 11. Reliability & Bad Actors
     fastify.get("/reliability", { schema: { tags: ["Reliability"], summary: "List Reliability & Bad Actor Records" } }, ci_controller_js_1.ciController.getReliabilityRecords.bind(ci_controller_js_1.ciController));
     fastify.post("/reliability/:assetId/launch-rca", { schema: { tags: ["Reliability"], summary: "Launch Systematic RCA from Bad Actor Asset" } }, ci_controller_js_1.ciController.launchRcaFromBadActor.bind(ci_controller_js_1.ciController));
+    // 12. Responsible Users Directory (Scoped for CAPA Assignment)
+    fastify.get("/users", { schema: { tags: ["CAPA"], summary: "List Active Users for Action Assignment" } }, ci_controller_js_1.ciController.getResponsibleUsers.bind(ci_controller_js_1.ciController));
 }

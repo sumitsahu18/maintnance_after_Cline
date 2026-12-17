@@ -105,7 +105,7 @@ export function Reject() {
             <span>Warning: Authorizing rejection marks this entire lot as scrap. This action generates a financial write-off entry.</span>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "16px" }}>
             <div>
               <label style={{ fontSize: "12px", color: "#2B1D11", fontWeight: 700, display: "block", marginBottom: "6px" }}>
                 Target Batch

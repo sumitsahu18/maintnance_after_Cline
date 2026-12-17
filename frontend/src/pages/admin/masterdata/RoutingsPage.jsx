@@ -298,7 +298,7 @@ export function RoutingsPage() {
       </div>
 
       {/* KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "16px" }}>
         <StatCard title="Total Routings" value={routings.length.toString()} unit="Revisions" icon={GitCommit} colorVariant="cyan" />
         <StatCard title="Approved Routings" value={approvedCount.toString()} unit="Active" icon={CheckCircle2} colorVariant="emerald" />
         <StatCard title="Draft Routings" value={draftCount.toString()} unit="Pending" icon={Workflow} colorVariant="amber" />
@@ -307,7 +307,7 @@ export function RoutingsPage() {
       {/* Table */}
       <Card style={{ padding: "20px", borderRadius: "16px", background: "white", border: "1px solid #E8DDCF" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-          <div style={{ position: "relative", minWidth: "250px", flex: 1, maxWidth: "380px" }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 250px)", flex: 1, maxWidth: "380px" }}>
             <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input
               type="text"
@@ -416,14 +416,14 @@ export function RoutingsPage() {
       {isModalOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
           <form onSubmit={handleSaveRouting} style={{ background: "white", borderRadius: "16px", width: "100%", maxWidth: "840px", maxHeight: "90vh", overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>
                 {editingRouting ? `Edit Draft Routing — ${editingRouting.routingCode}` : "Create Production Routing"}
               </h2>
               <button type="button" onClick={() => setIsModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={20} /></button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Finished Product *</label>
                 <select
@@ -545,7 +545,7 @@ export function RoutingsPage() {
 
             {/* Ordered Production Steps */}
             <div style={{ borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                 <h3 style={{ fontSize: "14px", fontWeight: 700, margin: 0 }}>Ordered Production Steps</h3>
                 <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={handleAddStep}>
                   Add Step
@@ -554,7 +554,7 @@ export function RoutingsPage() {
 
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 {formState.steps.map((step, idx) => (
-                  <div key={idx} style={{ display: "grid", gridTemplateColumns: "52px 1.6fr 1.3fr 90px 1.4fr auto", gap: "8px", alignItems: "center" }}>
+                  <div key={idx} className="responsive-routing-row">
                     <div style={{ fontSize: "12px", fontWeight: 800, textAlign: "center", background: "#FAF8F5", padding: "7px", borderRadius: "6px" }}>
                       #{idx + 1}
                     </div>
@@ -640,7 +640,7 @@ export function RoutingsPage() {
       {viewingRouting && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
           <div style={{ background: "white", borderRadius: "16px", width: "100%", maxWidth: "680px", padding: "24px", display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>
                 {viewingRouting.routingCode} ({viewingRouting.revision}) — {viewingRouting.skuName}
               </h2>
@@ -656,7 +656,7 @@ export function RoutingsPage() {
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               {(viewingRouting.steps || []).map((s, idx) => (
-                <div key={s.id || idx} style={{ padding: "10px 12px", border: "1px solid #E8DDCF", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div key={s.id || idx} style={{ padding: "10px 12px", border: "1px solid #E8DDCF", borderRadius: "8px", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: "13px" }}>Step {idx + 1}: {s.operationName}</div>
                     {s.instructions && <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>{s.instructions}</div>}

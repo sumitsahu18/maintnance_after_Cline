@@ -73,7 +73,7 @@ export function Reports() {
           <div 
             key={idx} 
             style={{ 
-                display: "flex", 
+                display: "flex", flexWrap: "wrap", gap: "8px", 
                 justifyContent: "space-between", 
                 alignItems: "center",
                 backgroundColor: "#ffffff",

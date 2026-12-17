@@ -335,7 +335,7 @@ export function ExceptionControlTower() {
 
       {/* Filter and Search Bar */}
       <Card style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", padding: "14px 20px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, minWidth: "280px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, minWidth: "min(100%, 280px)" }}>
           <div style={{ position: "relative", width: "100%", maxWidth: "340px" }}>
             <Search size={15} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input

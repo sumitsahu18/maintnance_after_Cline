@@ -203,14 +203,13 @@ export function MachineCost() {
       >
         <form onSubmit={handleConfirmAudit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {/* Summary Banner */}
-          <div
+          <div className="responsive-split-2"
             style={{
               padding: "12px 14px",
               borderRadius: "8px",
               backgroundColor: "rgba(178, 126, 51, 0.08)",
               border: "1px solid rgba(178, 126, 51, 0.2)",
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              display: "grid", 
               gap: "10px",
               fontSize: "12px"
             }}
@@ -222,7 +221,7 @@ export function MachineCost() {
           </div>
 
           {/* Form Inputs Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Machine Line / Focus Group *
@@ -272,7 +271,7 @@ export function MachineCost() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Engineering Lead / Officer *
@@ -324,7 +323,7 @@ export function MachineCost() {
             <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
               Monitored Utility Subsystems
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "8px" }}>
               {[
                 { key: "motors", label: "Electric Drive Motors & Agitator Load" },
                 { key: "pneumatics", label: "Pneumatic Air Compressors (Line 1 & 2)" },

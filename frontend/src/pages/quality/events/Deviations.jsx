@@ -211,7 +211,7 @@ export function Deviations() {
       </div>
 
       {/* KPI Overview Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <Card interactive onClick={() => { setSeverityFilter("ALL"); document.getElementById("qa-dev-table")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} style={{ padding: "18px 20px", borderRadius: "14px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: "13px", color: "#6B5B4E", fontWeight: 600 }}>Total Deviations</span>
@@ -272,7 +272,7 @@ export function Deviations() {
 
       {/* Search & Filter Bar */}
       <Card style={{ padding: "16px 20px", borderRadius: "14px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, minWidth: "260px", maxWidth: "450px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF", borderRadius: "10px", padding: "8px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, minWidth: "min(100%, 260px)", maxWidth: "450px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF", borderRadius: "10px", padding: "8px 14px" }}>
           <Search size={18} color="#6B5B4E" />
           <input 
             type="text" 
@@ -309,7 +309,7 @@ export function Deviations() {
 
       {/* Structured Table Card */}
       <Card style={{ padding: "0", borderRadius: "16px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF", overflow: "hidden" }}>
-        <div style={{ padding: "18px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ padding: "18px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h3 style={{ fontSize: "16px", fontWeight: 700, color: "#2B1D11", margin: 0 }}>
               Logged Deviation Records ({filteredDeviations.length})
@@ -475,7 +475,7 @@ export function Deviations() {
             boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
             overflow: "hidden"
           }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <div style={{ width: "32px", height: "32px", borderRadius: "8px", backgroundColor: "rgba(200, 149, 71, 0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <AlertTriangle size={18} color="#C89547" />
@@ -507,9 +507,9 @@ export function Deviations() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                     <label style={{ fontSize: "12px", fontWeight: 700, color: "#2B1D11" }}>
                       Category
                     </label>
@@ -632,7 +632,7 @@ export function Deviations() {
             boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
             overflow: "hidden"
           }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <div style={{ width: "32px", height: "32px", borderRadius: "8px", backgroundColor: "rgba(200, 149, 71, 0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <Info size={18} color="#C89547" />
@@ -663,7 +663,7 @@ export function Deviations() {
                 </p>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid #E8DDCF" }}>
                   <span style={{ fontSize: "11px", color: "#6B5B4E", display: "block" }}>Category</span>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: "#2B1D11" }}>{selectedDeviation.category || "PROCESS_DEVIATION"}</span>
@@ -734,7 +734,7 @@ export function Deviations() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "16px 20px", borderBottom: "1px solid #E8DDCF", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF7F2" }}>
+            <div style={{ padding: "16px 20px", borderBottom: "1px solid #E8DDCF", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF7F2" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <AlertTriangle size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "15px", fontWeight: 800, color: "#2B1D11", margin: 0 }}>

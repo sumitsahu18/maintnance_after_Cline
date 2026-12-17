@@ -114,7 +114,7 @@ export function DataTable({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "14px", width: "100%" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px", width: "100%", minWidth: 0 }}>
       {/* Table Header / Controls Bar */}
       <div className="data-table-toolbar">
         <div className="data-table-toolbar-left">
@@ -265,7 +265,7 @@ export function DataTable({
           Showing {(currentPage - 1) * pageSize + (paginatedData.length ? 1 : 0)} - {Math.min(currentPage * pageSize, sortedData.length)} of {sortedData.length} entries
         </span>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", justifyContent: "center" }}>
           <Button
             variant="secondary"
             size="sm"

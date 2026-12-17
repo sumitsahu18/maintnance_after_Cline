@@ -101,7 +101,7 @@ export function ManageSubscriptions() {
         {/* Toolbar */}
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
           {/* Search */}
-          <div style={{ width: "240px", minWidth: "160px", position: "relative" }}>
+          <div style={{ width: "min(100%, 240px)", minWidth: "160px", position: "relative" }}>
             <Search size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input
               type="text"
@@ -158,7 +158,7 @@ export function ManageSubscriptions() {
                 <span style={{ color: "var(--text-secondary)" }}>Plan</span>
                 <Badge variant={getPlanVariant(c.subscription)} style={{ fontSize: "9.5px", padding: "2px 5px", textTransform: "none", letterSpacing: "normal" }}>{formatPlanName(c.subscription)}</Badge>
               </div>
-              <div style={{ fontSize: "11px", display: "flex", justifyContent: "space-between" }}>
+              <div style={{ fontSize: "11px", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--text-secondary)" }}>Expiry</span>
                 <span style={{ fontWeight: 600, color: isExpired(c.expiryDate) ? "#EF4444" : "var(--text-primary)" }}>
                   {c.expiryDate || "—"}

@@ -1,6 +1,7 @@
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { checkDatabaseConnection } from "./config/database.js";
+import { runCoreAuthMigration } from "./db/migrate-core-auth.js";
 import { migrateIntegrations } from "./migrate-integrations.js";
 import { runQualitySanitationMigration } from "./db/migrate-quality-sanitation.js";
 import { runQualityChecksMigration } from "./db/migrate-quality-checks.js";
@@ -18,6 +19,29 @@ async function start() {
 
   // Check database connection
   await checkDatabaseConnection();
+
+  // Ensure Core Auth, Users, Plants, Departments & Master Admin DB schema are verified
+  try {
+    await runCoreAuthMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Core Auth auto-migration check warning:", err.message);
+  }
+
+  // Ensure Master Data DB tables & columns exist before Planning and Production Orders
+  try {
+    const { runMasterDataMigration } = await import("./db/migrate-master-execution.js");
+    await runMasterDataMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Master Data auto-migration check warning:", err.message);
+  }
+
+  // Ensure Planning DB tables & columns exist before Production Orders
+  try {
+    const { runPlanningMigration } = await import("./db/migrate-warehouse-planning.js");
+    await runPlanningMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Planning auto-migration check warning:", err.message);
+  }
 
   // Ensure Production Orders DB schema is verified
   try {
@@ -94,6 +118,22 @@ async function start() {
     await runQaGovernanceMigration();
   } catch (err: any) {
     console.warn("⚠️ QA Governance auto-migration check warning:", err.message);
+  }
+
+  // Ensure Warehouse, Procurement, Lot Traceability & Inventory DB tables are verified
+  try {
+    const { runWarehouseMigration } = await import("./db/migrate-warehouse-planning.js");
+    await runWarehouseMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Warehouse auto-migration check warning:", err.message);
+  }
+
+  // Ensure Production Execution, CI, Plant Manager & Remaining Module DB tables are verified
+  try {
+    const { runExecutionAndModulesMigration } = await import("./db/migrate-master-execution.js");
+    await runExecutionAndModulesMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Execution & Modules auto-migration check warning:", err.message);
   }
 
   try {

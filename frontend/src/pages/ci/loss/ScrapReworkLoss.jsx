@@ -218,7 +218,7 @@ export function ScrapReworkLoss() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2, margin: 0 }}>
             Scrap & Reprocessing
           </h1>
@@ -263,7 +263,7 @@ export function ScrapReworkLoss() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -300,7 +300,7 @@ export function ScrapReworkLoss() {
           </h2>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <div style={{ position: "relative", minWidth: "220px" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 220px)" }}>
               <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
               <input
                 type="text"
@@ -429,7 +429,7 @@ export function ScrapReworkLoss() {
       {isCreateModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "560px", margin: "16px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Trash2 size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -442,7 +442,7 @@ export function ScrapReworkLoss() {
             </div>
 
             <form onSubmit={handleCreateSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "82vh", overflowY: "auto" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Record Type *</label>
                   <select
@@ -470,7 +470,7 @@ export function ScrapReworkLoss() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Machine / Equipment</label>
                   <select
@@ -526,7 +526,7 @@ export function ScrapReworkLoss() {
                 {formErrors.materialName && <div style={{ color: "#DC2626", fontSize: "11px", marginTop: "4px" }}>{formErrors.materialName}</div>}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Rejected Quantity</label>
                   <input

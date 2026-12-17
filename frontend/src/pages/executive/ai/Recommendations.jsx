@@ -41,7 +41,7 @@ export function Recommendations() {
             border: "1px solid var(--border-subtle)",
             borderLeft: r.status === "Applied" ? "4px solid #059669" : "4px solid #7C3AED"
           }}>
-            <div style={{ flex: 1, minWidth: "220px" }}>
+            <div style={{ flex: 1, minWidth: "min(100%, 220px)" }}>
               <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                 <Cpu size={16} color={r.status === "Applied" ? "#059669" : "#7C3AED"} style={{ flexShrink: 0 }} />
                 <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>{r.id}: {r.title}</span>

@@ -121,7 +121,7 @@ export function CalibrationRecordsPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Active Certified Instruments"
           value={calibrations.filter((c) => c.status === "Valid").length.toString()}
@@ -151,7 +151,7 @@ export function CalibrationRecordsPage() {
       {/* Table Card */}
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: 1 }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"
@@ -238,7 +238,7 @@ export function CalibrationRecordsPage() {
       {isTestModalOpen && targetCal && (
         <div className="modal-backdrop">
           <div className="modal-content" style={{ maxWidth: "540px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <div>
                 <h2 style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)" }}>
                   Record Metrology Calibration Result
@@ -253,7 +253,7 @@ export function CalibrationRecordsPage() {
             </div>
 
             <form onSubmit={handleTestSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Select Instrument</label>
                   <select
@@ -281,7 +281,7 @@ export function CalibrationRecordsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">As-Found Error</label>
                   <input
@@ -307,7 +307,7 @@ export function CalibrationRecordsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Primary Test Standard Used</label>
                   <input

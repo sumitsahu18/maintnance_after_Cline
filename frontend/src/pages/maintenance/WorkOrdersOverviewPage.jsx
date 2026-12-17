@@ -56,7 +56,7 @@ export function WorkOrdersOverviewPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Active Work Orders"
           value={workOrders.filter((w) => w.status !== "Closed" && w.status !== "Completed").length.toString()}
@@ -85,7 +85,7 @@ export function WorkOrdersOverviewPage() {
       {/* Table Card */}
       <Card>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", marginBottom: "16px", justifyContent: "space-between" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: 1 }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"

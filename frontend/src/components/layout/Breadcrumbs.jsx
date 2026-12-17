@@ -14,7 +14,7 @@ export function Breadcrumbs() {
   };
 
   return (
-    <nav style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "var(--text-muted)" }}>
+    <nav style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "12px", color: "var(--text-muted)", minWidth: 0, maxWidth: "100%" }}>
       <Link to="/" style={{ color: "var(--text-muted)", display: "flex", alignItems: "center", textDecoration: "none" }}>
         <Home size={13} />
       </Link>

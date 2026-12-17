@@ -116,7 +116,7 @@ export function Profile() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "100%" }}>
       
-      <div className="mobile-flex-col" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px" }}>
+      <div className="mobile-flex-col" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "16px" }}>
         <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
           <h1 style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
             User Profile & Account Settings
@@ -165,7 +165,7 @@ export function Profile() {
         
         <div style={{ height: "1px", backgroundColor: "var(--border-subtle)", width: "100%" }}></div>
         
-        <div style={{ padding: "20px 24px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "20px" }}>
+        <div style={{ padding: "20px 24px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "20px" }}>
           <div>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>Email Address</span>
             <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.email || "—"}</span>
@@ -206,7 +206,7 @@ export function Profile() {
                 key={idx}
                 className="mobile-flex-col"
                 style={{
-                  display: "flex",
+                  display: "flex", flexWrap: "wrap",
                   justifyContent: "space-between",
                   alignItems: "center",
                   padding: "12px 16px",
@@ -290,7 +290,7 @@ export function Profile() {
               onChange={(e) => setNewCert(prev => ({ ...prev, desc: e.target.value }))}
             />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "6px" }}>
                 Proficiency / Grade Level

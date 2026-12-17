@@ -692,7 +692,7 @@ export function Asset360() {
                 <ArrowLeft size={14} /> Back to Asset Directory
               </button>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", flex: 1, minWidth: "220px", maxWidth: "100%" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 220px)", maxWidth: "100%" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 600, whiteSpace: "nowrap" }}>SWITCH ASSET:</span>
                 <select
                   className="form-select asset-360-switch-select"
@@ -871,7 +871,7 @@ export function Asset360() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
               <div style={{ padding: "14px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: 600 }}>Bearing Vibration</span>
                 <div style={{ fontSize: "20px", fontWeight: 800, color: Number(assetTelemetry?.vibration ?? asset.vibration ?? 0) > 3.0 ? "#EF4444" : "#10B981", marginTop: "4px", fontFamily: "var(--font-mono)" }}>
@@ -907,7 +907,7 @@ export function Asset360() {
           </Card>
 
           {/* Consolidated Section Navigation Cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "14px" }}>
             <Card style={{ cursor: "pointer" }} onClick={() => setActiveTab("INFO")}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>Asset Information</span>
@@ -1046,7 +1046,7 @@ export function Asset360() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
               <div style={{ padding: "14px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: 600 }}>Operational State</span>
                 <div style={{ fontSize: "18px", fontWeight: 800, color: asset.status === "Operational" ? "#10B981" : "#EF4444", marginTop: "4px" }}>
@@ -1127,7 +1127,7 @@ export function Asset360() {
                   <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#38BDF8", textTransform: "uppercase", marginBottom: "12px" }}>
                     1. Basic Information & Criticality
                   </h4>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div className="form-group">
                       <label className="form-label">Machine Name</label>
                       <input
@@ -1173,7 +1173,7 @@ export function Asset360() {
                   <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#38BDF8", textTransform: "uppercase", marginBottom: "12px" }}>
                     2. Hierarchy & Plant Placement
                   </h4>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div className="form-group">
                       <label className="form-label">Plant</label>
                       <input
@@ -1217,7 +1217,7 @@ export function Asset360() {
                   <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#38BDF8", textTransform: "uppercase", marginBottom: "12px" }}>
                     3. Technical & Engineering Details
                   </h4>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div className="form-group">
                       <label className="form-label">Manufacturer / OEM</label>
                       <input
@@ -1590,7 +1590,7 @@ export function Asset360() {
                     <span style={{ color: "var(--text-muted)" }}>Target Quantity:</span>
                     <strong style={{ color: "var(--text-primary)" }}>{activeProdOrder.targetQuantity ? `${Number(activeProdOrder.targetQuantity).toLocaleString()} units` : "As per schedule"}</strong>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 0" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", padding: "8px 0" }}>
                     <span style={{ color: "var(--text-muted)" }}>Status:</span>
                     <strong style={{ color: "#10B981" }}>{activeProdOrder.status || "In Progress"}</strong>
                   </div>
@@ -1610,7 +1610,7 @@ export function Asset360() {
                 Live Production Metrics & Telemetry
               </h3>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: "12px" }}>
                 <div style={{ padding: "14px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Current Speed</div>
                   <div style={{ fontSize: "20px", fontWeight: 800, fontFamily: "var(--font-mono)", color: asset.status === "Breakdown" || asset.status === "DOWN" ? "#EF4444" : "#10B981", marginTop: "4px" }}>
@@ -2400,7 +2400,7 @@ export function Asset360() {
                     {linkedBDs.reduce((acc, b) => acc + Number(b.lostUnits ?? b.productionLossUnits ?? 0), 0).toLocaleString()} units
                   </strong>
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 0" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", padding: "8px 0" }}>
                   <span style={{ color: "var(--text-muted)" }}>Recorded Financial Loss:</span>
                   <strong style={{ color: "var(--text-primary)" }}>
                     ${linkedBDs.reduce((acc, b) => acc + Number(b.financialLossUSD ?? b.financialLoss ?? 0), 0).toLocaleString()} USD

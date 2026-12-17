@@ -83,7 +83,7 @@ Authorized Signatory: Plant Quality & Metrology Superintendent
 
       {/* Drift Trend Chart */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Instrument Error Drift Stability Index
@@ -113,7 +113,7 @@ Authorized Signatory: Plant Quality & Metrology Superintendent
       {/* Historical Records Table */}
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: 1 }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"

@@ -14,13 +14,13 @@ export function TraceabilityNodeGraph({ stages = [] }) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "100%", minWidth: 0 }}>
       {/* Interactive Traceability Flow Columns */}
       <div
+        className="scroll-x-touch"
         style={{
           display: "flex",
           gap: "16px",
-          overflowX: "auto",
           paddingBottom: "16px",
           alignItems: "stretch"
         }}
@@ -32,8 +32,8 @@ export function TraceabilityNodeGraph({ stages = [] }) {
             <React.Fragment key={sIdx}>
               <div
                 style={{
-                  minWidth: "250px",
-                  maxWidth: "280px",
+                  minWidth: "min(78vw, 250px)",
+                  maxWidth: "min(85vw, 280px)",
                   backgroundColor: "var(--bg-card)",
                   border: "1px solid var(--border-subtle)",
                   borderRadius: "12px",
@@ -122,10 +122,10 @@ export function TraceabilityNodeGraph({ stages = [] }) {
       {/* Selected Node Inspector Drawer / Card */}
       {selectedNode && (
         <div style={{ padding: "16px 20px", borderRadius: "10px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-highlight)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <CheckCircle2 size={18} color="#10B981" />
-              <span style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
+          <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <CheckCircle2 size={18} color="#10B981" style={{ flexShrink: 0 }} />
+              <span style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)", wordBreak: "break-word" }}>
                 Selected Trace Node: {selectedNode.id} - {selectedNode.label}
               </span>
               <Badge variant="emerald">Verified 100% Chain-of-Custody</Badge>

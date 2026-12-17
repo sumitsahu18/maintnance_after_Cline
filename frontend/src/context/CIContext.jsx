@@ -4,13 +4,30 @@ import { useCMMS } from "./CMMSContext";
 import { useRole } from "./RoleContext";
 import { useApp } from "./AppContext";
 import { ciService } from "../services/ciService";
+import apiClient from "../services/apiClient";
+
+const CI_ROLES = [
+  "ci_engineer",
+  "executive",
+  "plant_manager",
+  "maintenance",
+  "supervisor",
+  "admin",
+  "company_admin",
+  "system_admin",
+  "super_admin",
+  "master_admin",
+];
 
 const CIContext = createContext();
 
 export function CIProvider({ children }) {
   const { currentPlant, logAuditEvent, masterAssets = [], assets = [], lines = [] } = useMasterData();
-  const { currentRole } = useRole();
+  const { currentRole, isAuthenticated, authReady, authenticatedRoleId } = useRole();
   const { addToast } = useApp();
+
+  const activeRole = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+  const canAccessCI = Boolean(authReady && isAuthenticated && apiClient.getToken() && CI_ROLES.includes(activeRole));
 
   const currentUser = currentRole?.user?.name || currentRole?.name || "Lead CI Engineer";
   const activePlantId = currentPlant?.id || currentPlant || "PLT-01";
@@ -156,6 +173,9 @@ export function CIProvider({ children }) {
   }, []);
 
   const refreshAll = useCallback(async () => {
+    if (!canAccessCI) {
+      return;
+    }
     setIsLoading(true);
     await Promise.allSettled([
       refreshReliability(),
@@ -173,6 +193,7 @@ export function CIProvider({ children }) {
     ]);
     setIsLoading(false);
   }, [
+    canAccessCI,
     refreshReliability,
     refreshInvestigations,
     refreshEvidence,
@@ -188,7 +209,42 @@ export function CIProvider({ children }) {
   ]);
 
   useEffect(() => {
-    refreshAll();
+    if (canAccessCI) {
+      refreshAll();
+    } else if (authReady) {
+      setReliabilityRecords([]);
+      setInvestigations([]);
+      setEvidenceList([]);
+      setHypotheses([]);
+      setCapaActions([]);
+      setCiProjects([]);
+      setLossRecords([]);
+      setStandards([]);
+      setVerifiedSolutions([]);
+      setCapexProjects([]);
+      setResponsibleUsers([]);
+      setDashboardSummary(null);
+    }
+  }, [authReady, canAccessCI, refreshAll]);
+
+  useEffect(() => {
+    const handleTenantChanged = () => {
+      setReliabilityRecords([]);
+      setInvestigations([]);
+      setEvidenceList([]);
+      setHypotheses([]);
+      setCapaActions([]);
+      setCiProjects([]);
+      setLossRecords([]);
+      setStandards([]);
+      setVerifiedSolutions([]);
+      setCapexProjects([]);
+      setResponsibleUsers([]);
+      setDashboardSummary(null);
+      refreshAll();
+    };
+    window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
+    return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
   }, [refreshAll]);
 
   // Helper to match plant ID flexibly (supports default PLT-01, ALL, and DB UUIDs)

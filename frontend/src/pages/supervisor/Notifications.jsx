@@ -401,7 +401,7 @@ export function Notifications() {
             {/* Modal Header */}
             <div
               style={{
-                display: "flex",
+                display: "flex", flexWrap: "wrap", gap: "8px",
                 justifyContent: "space-between",
                 alignItems: "center",
                 padding: "16px 20px",
@@ -454,7 +454,7 @@ export function Notifications() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                     Severity Level *

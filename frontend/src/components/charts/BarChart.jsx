@@ -22,8 +22,9 @@ export function BarChart({
   const maxVal = Math.max(...data.map((d) => Math.max(d.actual ?? d.value ?? 0, d.target || 0))) * 1.15 || 100;
 
   return (
-    <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "10px" }}>
-      <div style={{ display: "flex", alignItems: "flex-end", height: `${height}px`, gap: "12px", paddingBottom: "24px", position: "relative", borderBottom: "1px solid var(--border-subtle)" }}>
+    <div style={{ width: "100%", maxWidth: "100%", minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
+      <div className="scroll-x-touch" style={{ paddingBottom: "4px" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", height: `${height}px`, minWidth: data.length > 6 ? `${data.length * 46}px` : "100%", gap: "clamp(4px, 1.5vw, 12px)", paddingBottom: "24px", position: "relative", borderBottom: "1px solid var(--border-subtle)" }}>
         {/* Background grid lines */}
         <div style={{ position: "absolute", inset: "0 0 24px 0", display: "flex", flexDirection: "column", justifyContent: "space-between", pointerEvents: "none", opacity: 0.25 }}>
           <div style={{ borderTop: "1px dashed var(--border-subtle)", width: "100%" }} />
@@ -53,6 +54,7 @@ export function BarChart({
               }}
               onMouseEnter={() => setHoveredIdx(idx)}
               onMouseLeave={() => setHoveredIdx(null)}
+              onClick={() => setHoveredIdx(isHovered ? null : idx)}
             >
               {/* Tooltip */}
               {isHovered && (
@@ -60,6 +62,9 @@ export function BarChart({
                   style={{
                     position: "absolute",
                     bottom: `${Math.max(actualHeight, targetHeight) + 12}px`,
+                    left: idx === 0 ? "0" : idx === data.length - 1 ? "auto" : "50%",
+                    right: idx === data.length - 1 ? "0" : "auto",
+                    transform: idx === 0 || idx === data.length - 1 ? "none" : "translateX(-50%)",
                     backgroundColor: "#FFFFFF",
                     border: "1px solid #E2D9CC",
                     borderRadius: "8px",
@@ -159,6 +164,7 @@ export function BarChart({
             </div>
           );
         })}
+      </div>
       </div>
 
       {showLegend && (

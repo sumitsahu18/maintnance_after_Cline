@@ -156,7 +156,7 @@ export function ScrapReworkCost() {
                   gap: "14px"
                 }}
               >
-                <div style={{ flex: 1, minWidth: "200px" }}>
+                <div style={{ flex: 1, minWidth: "min(100%, 200px)" }}>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                     <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                       {ev.id} ({ev.batch})
@@ -201,14 +201,14 @@ export function ScrapReworkCost() {
         }
       >
         <form onSubmit={handleConfirmAudit} style={{ display: "flex", flexDirection: "column", gap: "14px", fontSize: "13px" }}>
-          <div style={{ padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+          <div className="responsive-split-2" style={{ padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "grid",  gap: "8px" }}>
             <div>Financial Loss: <strong style={{ color: "#DC2626", fontFamily: "var(--font-mono)" }}>{selectedEvent?.cost}</strong></div>
             <div>Original Dept: <strong>{selectedEvent?.department}</strong></div>
             <div>Logged By: <strong>{selectedEvent?.loggedBy}</strong></div>
             <div>Current Status: <strong>{selectedEvent?.status}</strong></div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Audit Disposition Action *

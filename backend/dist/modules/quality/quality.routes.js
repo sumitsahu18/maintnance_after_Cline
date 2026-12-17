@@ -3,8 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.qualityRoutes = qualityRoutes;
 const quality_controller_js_1 = require("./quality.controller.js");
 const authenticate_js_1 = require("../../middleware/authenticate.js");
+const authorize_js_1 = require("../../middleware/authorize.js");
 async function qualityRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
+    fastify.addHook("preHandler", (0, authorize_js_1.authorizeRoles)([
+        "quality", "supervisor", "line_lead", "operator", "plant_manager",
+        "admin", "company_admin", "system_admin", "super_admin", "master_admin",
+    ]));
     fastify.get("/summary", { schema: { tags: ["Quality & QMS"], summary: "Quality Control Dashboard KPI Summary" } }, quality_controller_js_1.qualityController.getQualitySummary.bind(quality_controller_js_1.qualityController));
     fastify.get("/dashboard", { schema: { tags: ["Quality & QMS"], summary: "Quality Control Dashboard KPI Summary (Alias)" } }, quality_controller_js_1.qualityController.getQualitySummary.bind(quality_controller_js_1.qualityController));
     fastify.get("/ccp", { schema: { tags: ["Quality & QMS"], summary: "List Critical Control Point Checks" } }, quality_controller_js_1.qualityController.getCcpChecks.bind(quality_controller_js_1.qualityController));

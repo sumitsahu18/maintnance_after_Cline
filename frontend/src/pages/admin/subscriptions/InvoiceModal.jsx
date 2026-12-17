@@ -68,8 +68,8 @@ export function InvoiceModal({ isOpen, onClose, invoice = null, onDownload, onMa
           </div>
 
           {/* Line Items */}
-          <div style={{ padding: "0" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <div className="scroll-x-touch" style={{ padding: "0" }}>
+            <table style={{ width: "100%", minWidth: "380px", borderCollapse: "collapse" }}>
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                   <th style={{ padding: "12px 20px", textAlign: "left", fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Description</th>
@@ -92,15 +92,15 @@ export function InvoiceModal({ isOpen, onClose, invoice = null, onDownload, onMa
 
           {/* Totals */}
           <div style={{ padding: "20px", backgroundColor: "var(--bg-main)", display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-end" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", width: "200px", fontSize: "14px", color: "var(--text-secondary)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", width: "min(200px, 100%)", fontSize: "14px", color: "var(--text-secondary)" }}>
               <span>Subtotal:</span>
               <span>${invoice.amount.toLocaleString()}</span>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", width: "200px", fontSize: "14px", color: "var(--text-secondary)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", width: "min(200px, 100%)", fontSize: "14px", color: "var(--text-secondary)" }}>
               <span>Tax (0%):</span>
               <span>$0</span>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", width: "200px", fontSize: "18px", fontWeight: 800, color: "var(--text-primary)", paddingTop: "8px", borderTop: "1px solid var(--border-color)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", width: "min(200px, 100%)", fontSize: "18px", fontWeight: 800, color: "var(--text-primary)", paddingTop: "8px", borderTop: "1px solid var(--border-color)" }}>
               <span>Total:</span>
               <span>${invoice.amount.toLocaleString()}</span>
             </div>

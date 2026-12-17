@@ -204,7 +204,7 @@ export function LineLeadDashboard() {
       </div>
 
       {/* Top KPI Scorecards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
         <StatCard
           title="Shift Output"
           value={`${actual.toLocaleString()} / ${target.toLocaleString()}`}
@@ -238,10 +238,10 @@ export function LineLeadDashboard() {
             </h2>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "16px" }}>
             {/* Active Vessel Batch & Recipe Steps */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Active Batch: {activeBatch.batchNumber || "None"}
@@ -307,7 +307,7 @@ export function LineLeadDashboard() {
 
             {/* Batch Weighing & Ingredient Tolerance */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Raw Ingredient Batch Weighing & Tolerance
@@ -342,7 +342,7 @@ export function LineLeadDashboard() {
 
             {/* CCP Live Telemetry */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Critical Control Point (CCP) Telemetry
@@ -389,10 +389,10 @@ export function LineLeadDashboard() {
             <Badge variant="emerald">Packaging Stage</Badge>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "16px" }}>
             {/* Active Packaging Run Execution */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Packaging Run: {activeRun.orderNumber || "ORD-2026-9920"}
@@ -404,7 +404,7 @@ export function LineLeadDashboard() {
                 <Badge variant="emerald">{activeRun.status || "RUNNING"}</Badge>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", background: "var(--bg-secondary)", padding: "10px", borderRadius: "6px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "8px", background: "var(--bg-secondary)", padding: "10px", borderRadius: "6px" }}>
                 <div>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>Produced / Target</span>
                   <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
@@ -422,7 +422,7 @@ export function LineLeadDashboard() {
 
             {/* Line Setup & Electronic Line Clearance */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Electronic Line Clearance Audit
@@ -452,7 +452,7 @@ export function LineLeadDashboard() {
 
             {/* Seal & Label Verification */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Seal Integrity & Barcode Verification
@@ -473,7 +473,7 @@ export function LineLeadDashboard() {
                   <span>Induction Seal:</span>
                   <strong style={{ color: "#10B981" }}>INTACT & SEALED</strong>
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", fontSize: "12px" }}>
                   <span>Barcode Scan:</span>
                   <strong style={{ color: "#10B981" }}>VERIFIED MATCH (PASS)</strong>
                 </div>
@@ -482,7 +482,7 @@ export function LineLeadDashboard() {
 
             {/* WIP Tank Draw & Consumption Tracker */}
             <Card style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     WIP Batch Tank Volume Consumption
@@ -524,7 +524,7 @@ export function LineLeadDashboard() {
                 required
               />
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "10px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Target Weight (kg)</label>
                 <input
@@ -570,7 +570,7 @@ export function LineLeadDashboard() {
                 required
               />
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+            <div className="responsive-split-3" style={{ display: "grid",  gap: "10px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Target</label>
                 <input

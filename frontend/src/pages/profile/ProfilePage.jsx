@@ -153,7 +153,7 @@ export function ProfilePage() {
             {profile.avatar || "MV"}
           </div>
 
-          <div style={{ flex: 1, minWidth: "260px" }}>
+          <div style={{ flex: 1, minWidth: "min(100%, 260px)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <h2 style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-primary, #2B1D11)" }}>
                 {profile.name}
@@ -183,7 +183,7 @@ export function ProfilePage() {
       </Card>
 
       {/* KPI Stats */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="ASSIGNED WORK ORDERS"
           value={(userProfile?.activeWorkOrdersCount ?? activeWOs.length).toString()}
@@ -208,11 +208,11 @@ export function ProfilePage() {
       </div>
 
       {/* Certifications & Skills Grid */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Certifications */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Accredited Certifications & Licenses
             </h3>
@@ -247,7 +247,7 @@ export function ProfilePage() {
 
         {/* Skills Proficiency */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Technical Proficiencies & Skills
             </h3>
@@ -364,7 +364,7 @@ export function ProfilePage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
                 <div className="form-group" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                   <label className="form-label" style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                     Email Address *
@@ -393,7 +393,7 @@ export function ProfilePage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
                 <div className="form-group" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                   <label className="form-label" style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
                     Facility Plant

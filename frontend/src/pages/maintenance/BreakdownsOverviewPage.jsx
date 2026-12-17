@@ -55,7 +55,7 @@ export function BreakdownsOverviewPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Active Breakdowns"
           value={activeBDs.length.toString()}
@@ -87,7 +87,7 @@ export function BreakdownsOverviewPage() {
 
       {/* Table Card */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
             Breakdown Incident Logs
           </h3>

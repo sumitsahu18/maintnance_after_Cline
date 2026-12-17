@@ -240,7 +240,7 @@ export function OperatorDashboard() {
 
           {/* Job Control Bar */}
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "12px", borderTop: "1px solid var(--border-subtle)", paddingTop: "10px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", fontSize: "11px" }}>
               <span style={{ color: "var(--text-muted)", fontWeight: 700 }}>Sanitation Check (QA):</span>
               <Badge variant="emerald">{activeOrder.qaSanitationStatus || "APPROVED & CLEARED"}</Badge>
             </div>
@@ -298,7 +298,7 @@ export function OperatorDashboard() {
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", textAlign: "center", padding: "8px 0" }}>
+          <div className="responsive-split-3" style={{ display: "grid",  gap: "8px", textAlign: "center", padding: "8px 0" }}>
             <div style={{ backgroundColor: "rgba(16, 185, 129, 0.08)", borderRadius: "8px", padding: "8px 4px" }}>
               <div style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: 700 }}>PRODUCED</div>
               <div style={{ fontSize: "16px", fontWeight: 800, color: "#059669", fontFamily: "var(--font-mono)" }}>
@@ -319,7 +319,7 @@ export function OperatorDashboard() {
             </div>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11px", color: "var(--text-secondary)" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", fontSize: "11px", color: "var(--text-secondary)" }}>
             <span>Unit: <strong>{activeOrder.unit || "Units"}</strong></span>
             <button
               type="button"
@@ -337,7 +337,7 @@ export function OperatorDashboard() {
           </span>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "12px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ color: "var(--text-secondary)" }}>SOP Sign-off:</span>
               {!activeOrder.id ? (
                 <Badge variant="slate">No Active Job</Badge>

@@ -78,7 +78,7 @@ export function ConstraintsPage() {
 
       {/* Constraints Table */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
             Active Planning Constraints Matrix
           </h3>
@@ -136,7 +136,7 @@ export function ConstraintsPage() {
       {isModalOpen && (
         <div className="modal-backdrop">
           <div className="modal-content" style={{ maxWidth: "520px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)" }}>
                 Add Planning Constraint Lock
               </h2>
@@ -173,7 +173,7 @@ export function ConstraintsPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Affected Line</label>
                   <select

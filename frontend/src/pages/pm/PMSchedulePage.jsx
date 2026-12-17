@@ -122,7 +122,7 @@ export function PMSchedulePage() {
           gap: "14px"
         }}
       >
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1
               style={{
@@ -164,7 +164,7 @@ export function PMSchedulePage() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px"
         }}
       >
@@ -210,7 +210,7 @@ export function PMSchedulePage() {
           }}
         >
           {/* Search */}
-          <div style={{ position: "relative", minWidth: "220px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 220px)", flex: 1 }}>
             <Search
               size={15}
               color="var(--text-muted)"
@@ -407,7 +407,7 @@ export function PMSchedulePage() {
           >
             <div
               style={{
-                display: "flex",
+                display: "flex", flexWrap: "wrap", gap: "8px",
                 justifyContent: "space-between",
                 alignItems: "center",
                 padding: "16px 20px",
@@ -453,7 +453,7 @@ export function PMSchedulePage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Target Asset *</label>
                   <select
@@ -488,7 +488,7 @@ export function PMSchedulePage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Checklist Template</label>
                   <select

@@ -40,7 +40,7 @@ function SectionHeading({ eyebrow, title, description }) {
 
 export function SupervisorDashboard() {
   const navigate = useNavigate();
-  const { addToast, selectedPlant } = useApp();
+  const { addToast } = useApp();
 
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [shiftName, setShiftName] = useState("Shift A (Day - 06:00 to 14:00)");
@@ -129,18 +129,10 @@ export function SupervisorDashboard() {
     <div className="supervisor-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
-          <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Operations Supervisor</div>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", lineHeight: 1.15, margin: 0, fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px" }}>
             Operations Overview
           </h1>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
-            <span>{selectedPlant?.name || "Selected plant"}</span>
-            <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span>{telemetry.activeLines} of {telemetry.totalLines} lines active</span>
-            <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span>{shiftName}</span>
-          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           {telemetry.loading && <Badge variant="cyan">LOADING</Badge>}
@@ -260,7 +252,7 @@ export function SupervisorDashboard() {
                 return (
                   <div key={batch.id} style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", fontSize: "12px", padding: "8px", borderRadius: "6px", backgroundColor: "#FFFFFF", border: "1px solid #CBD5E1" }}>
                     {/* Processing Source */}
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "220px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "min(100%, 220px)" }}>
                       <Badge variant="purple">⚡ {batch.tankNumber || "—"}</Badge>
                       <div>
                         <span style={{ fontWeight: 800, color: "#0F172A" }}>{batch.batchNumber}</span>
@@ -303,7 +295,7 @@ export function SupervisorDashboard() {
         {/* Processing Hall View */}
         {(floorTab === "ALL" || floorTab === "PROCESSING") && (
           <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
                 <Zap size={16} color="#8B5CF6" /> Processing Hall (Vessels, Tanks & Mixers)
               </h3>
@@ -345,7 +337,7 @@ export function SupervisorDashboard() {
         {/* Packaging Lines View */}
         {(floorTab === "ALL" || floorTab === "PACKAGING") && (
           <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
                 <Box size={16} color="#0284C7" /> Packaging Lines (Bottling, Canning & Cartoning)
               </h3>
@@ -427,7 +419,7 @@ export function SupervisorDashboard() {
               <span style={{ color: "var(--text-secondary)" }}>Shift Handoff Status:</span>
               <Badge variant={telemetry.handoffStatus === "SIGNED OFF" ? "emerald" : "amber"}>{telemetry.handoffStatus}</Badge>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
               <span style={{ color: "var(--text-secondary)" }}>Active Floor Exceptions:</span>
               <Badge variant={telemetry.stageExceptions.length > 0 ? "rose" : "emerald"}>
                 {telemetry.stageExceptions.length} Open Events

@@ -183,7 +183,7 @@ const toStr = (val, fallback = "") => {
       {/* Active Downtime Alarms Banner */}
       {activeBreakdowns.length > 0 && (
         <Card style={{ borderLeft: "4px solid #EF4444", backgroundColor: "#FFF8F8", border: "1px solid #FED7D7", boxShadow: "0 2px 8px rgba(239, 68, 68, 0.06)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <h3 style={{ fontSize: "13px", fontWeight: 800, color: "#DC2626", display: "flex", alignItems: "center", gap: "6px" }}>
               <AlertTriangle size={16} /> Active Line Downtime Events ({activeBreakdowns.length})
             </h3>
@@ -286,7 +286,7 @@ const toStr = (val, fallback = "") => {
           </div>
 
           {/* Grid for selectors */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px" }}>
             {/* Select Asset */}
             <div>
               <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase", display: "block", marginBottom: "6px" }}>

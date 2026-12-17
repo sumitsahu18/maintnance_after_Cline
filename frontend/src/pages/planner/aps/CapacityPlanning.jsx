@@ -170,7 +170,7 @@ export function CapacityPlanning() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -257,7 +257,7 @@ export function CapacityPlanning() {
             </button>
           </div>
 
-          <div style={{ position: "relative", minWidth: "240px" }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)" }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"

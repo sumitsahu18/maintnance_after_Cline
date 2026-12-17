@@ -34,17 +34,20 @@ export function TrialExpiredLockout() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: "20px"
+        padding: "clamp(10px, 3vw, 20px)",
+        overflowY: "auto"
       }}
     >
       <div
         style={{
           width: "100%",
           maxWidth: "520px",
+          maxHeight: "94dvh",
+          overflowY: "auto",
           backgroundColor: "#FFFFFF",
           borderRadius: "20px",
           boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.35)",
-          padding: "36px 30px",
+          padding: "clamp(20px, 4vw, 36px) clamp(16px, 4vw, 30px)",
           textAlign: "center",
           display: "flex",
           flexDirection: "column",
@@ -183,7 +186,7 @@ export function TrialExpiredLockout() {
                 <CreditCard size={16} /> Buy Plan Now
               </button>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <div className="grid-2" style={{ gap: "8px" }}>
                 <button
                   onClick={() => navigate("/pricing")}
                   style={{
@@ -226,7 +229,7 @@ export function TrialExpiredLockout() {
               </div>
             </>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: "8px" }}>
               <button
                 onClick={() => navigate("/support")}
                 style={{

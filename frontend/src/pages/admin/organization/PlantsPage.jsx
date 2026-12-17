@@ -211,7 +211,7 @@ export function PlantsPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Plant Management
@@ -236,7 +236,7 @@ export function PlantsPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -383,7 +383,7 @@ export function PlantsPage() {
       {viewingPlant && (
         <div className="modal-backdrop" onClick={() => setViewingPlant(null)}>
           <div className="modal-content" style={{ maxWidth: "600px", margin: "16px", backgroundColor: "#FFFFFF", borderRadius: "14px", overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Building2 size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -414,7 +414,7 @@ export function PlantsPage() {
               </div>
 
               {/* Detailed DB Fields Grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div style={{ padding: "10px 12px", backgroundColor: "#FAFAFA", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", display: "flex", alignItems: "center", gap: "4px" }}>
                     <MapPin size={11} color="#C89547" /> City
@@ -518,7 +518,7 @@ export function PlantsPage() {
           }}
         >
           <div className="modal-content" style={{ maxWidth: "560px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Building2 size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -542,7 +542,7 @@ export function PlantsPage() {
                   Quick Create Mode: After saving, you will return directly to your previous form with this Plant selected.
                 </div>
               )}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "12px" }}>
+              <div className="responsive-split-1-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Plant Code *</label>
                   <input
@@ -570,7 +570,7 @@ export function PlantsPage() {
               </div>
 
               {/* DB Geographic Fields: City, State, Country */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">City *</label>
                   <input
@@ -607,7 +607,7 @@ export function PlantsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Timezone</label>
                   <input
@@ -661,7 +661,7 @@ export function PlantsPage() {
       {editingPlant && (
         <div className="modal-backdrop" onClick={() => setEditingPlant(null)}>
           <div className="modal-content" style={{ maxWidth: "560px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={16} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -674,7 +674,7 @@ export function PlantsPage() {
             </div>
 
             <form onSubmit={handleEditSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "12px" }}>
+              <div className="responsive-split-1-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Plant Code</label>
                   <input
@@ -699,7 +699,7 @@ export function PlantsPage() {
               </div>
 
               {/* DB Geographic Fields: City, State, Country */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">City *</label>
                   <input
@@ -733,7 +733,7 @@ export function PlantsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Timezone</label>
                   <input

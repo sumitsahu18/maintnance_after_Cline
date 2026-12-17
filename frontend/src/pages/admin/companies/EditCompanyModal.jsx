@@ -147,7 +147,7 @@ export function EditCompanyModal({ isOpen, onClose, company = null }) {
                 disabled={isSubmitting}
               />
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "10px" }}>
               <div>
                 <label style={fieldLabelStyle}>
                   <Mail size={12} style={{ display: "inline", marginRight: "4px" }} />

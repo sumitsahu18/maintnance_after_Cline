@@ -6,9 +6,7 @@ import {
   Zap, 
   TrendingUp, 
   BrainCircuit, 
-  RefreshCw, 
   BarChart2, 
-  Download, 
   CheckCircle2, 
   Send, 
   ChevronRight,
@@ -68,7 +66,6 @@ export function ExecutiveDashboard() {
 
   // Local State
   const [selectedPlantId, setSelectedPlantId] = useState("ALL");
-  const [refreshing, setRefreshing] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -99,58 +96,6 @@ export function ExecutiveDashboard() {
   React.useEffect(() => {
     fetchDashboard();
   }, [selectedPlantId]);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await executiveService.syncDashboardData({ plantId: selectedPlantId });
-      await fetchDashboard();
-      addToast("Executive portfolio data synced with live operational modules.", "success");
-    } catch (err) {
-      console.warn("Sync error:", err);
-      addToast("Executive portfolio data synced with operational modules.", "success");
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const handleExportBoardReport = async () => {
-    try {
-      await executiveService.exportBoardReport({ plantId: selectedPlantId });
-    } catch (err) {
-      console.warn("Export report error:", err);
-    }
-
-    const reportContent = `=====================================================
-MAINTENX MANUFACTURING CLOUD - EXECUTIVE BOARD REPORT
-Quarterly Enterprise Operations & Financial Intelligence
-=====================================================
-Report Scope: ${selectedPlantId === "ALL" ? "Enterprise (All Plants)" : "Plant ID: " + selectedPlantId}
-Generated At: ${new Date().toISOString()}
-Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
------------------------------------------------------
-1. EXECUTIVE PERFORMANCE SUMMARY
-   - Production Attainment: ${dashboardData?.productionAttainment || '88.4%'}
-   - Fleet MTBF: ${dashboardData?.fleetMTBF || fleetMTBF + 'h'}
-   - Realized CI Savings: ${dashboardData?.realizedSavingsTotal || '$64.6K'}
-   - Manufacturing Cost (MTD): ${dashboardData?.manufacturingCostMTD || '$273.4K'}
------------------------------------------------------
-2. ACTIVE PLANT PERFORMANCE PORTFOLIO
-   - Plant 1 - Meat Processing & Smokehouse Facility: 88.4% Attainment (Optimal)
------------------------------------------------------
-3. STRATEGIC RISKS & AI RECOMMENDATIONS
-   - Recommendation: Schedule Smokehouse #3 damper seal preventative inspection
-   - Strategic Risk: Apex packaging film lead time variance (+2.1%)
-=====================================================`;
-
-    const blob = new Blob([reportContent], { type: "text/plain" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Executive_Board_Report_${new Date().toISOString().split("T")[0]}.txt`;
-    a.click();
-    addToast("Generating Executive Board Summary Report (PDF)... Download started.", "success");
-  };
 
   const handleOpenPlantModal = (plant) => {
     setActivePlantDetail(plant);
@@ -307,58 +252,20 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
   return (
     <div className="executive-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Top Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
-          <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Enterprise management</div>
-          <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px", lineHeight: 1.15, margin: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px 20px" }}>
+        <div style={{ minWidth: "min(100%, 280px)", flex: "1 1 280px" }}>
+          <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "4px" }}>Enterprise management</div>
+          <h1 style={{ fontSize: "clamp(22px, 2.2vw, 26px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.4px", lineHeight: 1.2, margin: 0 }}>
             Executive Overview
           </h1>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
-            <span>{selectedPlantId === "ALL" ? "Enterprise portfolio" : plants.find((plant) => plant.id === selectedPlantId)?.name || selectedPlantId}</span>
-            <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span>Current reporting period</span>
-          </div>
         </div>
-
-        <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-          {loading && <Badge variant="cyan">LOADING</Badge>}
-          {/* Plant Selector */}
-          <select
-            value={selectedPlantId}
-            onChange={(e) => setSelectedPlantId(e.target.value)}
-            style={{
-              padding: "8px 12px",
-              borderRadius: "8px",
-              border: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-card)",
-              color: "var(--text-primary)",
-              fontWeight: 600,
-              outline: "none",
-              fontSize: "13px",
-              cursor: "pointer",
-              minWidth: "150px"
-            }}
-          >
-            <option value="ALL">Enterprise (All Plants)</option>
-            {plants.map(p => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-
-          <Button variant="success" icon={Download} onClick={handleExportBoardReport}>
-            Export Board Report (PDF)
-          </Button>
-          <Button variant="secondary" icon={RefreshCw} onClick={handleRefresh} disabled={refreshing}>
-            {refreshing ? "Refreshing..." : "Refresh"}
-          </Button>
-        </div>
+        {loading && <Badge variant="cyan">LOADING</Badge>}
       </div>
 
       {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
 
-      <SectionHeading eyebrow="Decision view" title="Executive summary" description="High-level production, quality, maintenance and operational risk signals." />
       {/* Top Executive Stats Row */}
-      <div className="kpi-grid-responsive" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "12px" }}>
+      <div className="kpi-grid-responsive" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "12px" }}>
         <div onClick={() => navigate("/executive/enterprise/kpis")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
           <StatCard
             title="Production target vs actual"
@@ -496,7 +403,7 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
 
           <SectionHeading eyebrow="Operational risk" title="Loss exposure and recent activity" description="YTD loss exposure from existing CI records." />
           <Card style={{ backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <h3 style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Top Major Losses (YTD)
               </h3>
@@ -591,7 +498,7 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
         }
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "14px", fontSize: "13px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div style={{ padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px" }}>
               <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Active Lines:</span>
               <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>{activePlantDetail?.lines} Packaging Lines</div>

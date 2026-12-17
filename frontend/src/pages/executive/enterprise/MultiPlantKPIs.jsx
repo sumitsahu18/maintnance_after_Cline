@@ -133,7 +133,7 @@ export function MultiPlantKPIs() {
       </div>
 
       <Card style={{ backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
               Performance Matrix & Audit Dispatch
@@ -257,7 +257,7 @@ export function MultiPlantKPIs() {
             </div>
 
             {/* Audit Scope Selection */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div>
                 <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                   Audit Scope & Category
@@ -335,7 +335,7 @@ export function MultiPlantKPIs() {
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
                 Mandatory Inspection Focus Areas
               </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "10px" }}>
                 {[
                   { key: "oee", label: "OEE Speed Loss & Bottleneck Verification" },
                   { key: "quality", label: "CCP & QA Release Gate Compliance" },

@@ -148,7 +148,7 @@ export function PickingExecution() {
                         borderRadius: "8px",
                         border: "1px solid #d4d4d8",
                         fontSize: "12px",
-                        minWidth: "240px"
+                        minWidth: "min(100%, 240px)"
                       }}
                     />
                   </div>

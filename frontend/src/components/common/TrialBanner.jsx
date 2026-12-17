@@ -95,17 +95,19 @@ export function TrialBanner() {
       style={{
         backgroundColor: isUrgent ? "#FEF2F2" : "rgba(200, 149, 71, 0.1)",
         borderBottom: `1px solid ${isUrgent ? "#FECACA" : "rgba(200, 149, 71, 0.25)"}`,
-        padding: "8px 16px",
+        padding: "8px clamp(10px, 2vw, 16px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: "12px",
+        flexWrap: "wrap",
+        gap: "10px",
         fontSize: "12px",
         color: isUrgent ? "#991B1B" : "#78350F",
-        transition: "all 0.2s ease"
+        transition: "all 0.2s ease",
+        minWidth: 0
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: "1 1 220px", minWidth: 0 }}>
         <div
           style={{
             display: "inline-flex",
@@ -146,7 +148,7 @@ export function TrialBanner() {
         </span>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", flexShrink: 0 }}>
         {isCompanyAdmin && (
           <>
             <button

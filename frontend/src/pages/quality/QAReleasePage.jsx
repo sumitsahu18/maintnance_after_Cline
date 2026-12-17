@@ -69,7 +69,7 @@ export function QAReleasePage() {
 
       {/* Release Queue Table */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
             Finished Goods QA Release Sign-Off Queue
           </h3>
@@ -146,7 +146,7 @@ export function QAReleasePage() {
       {selectedLotForSignoff && (
         <div className="modal-backdrop">
           <div className="modal-content" style={{ maxWidth: "540px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <div>
                 <h2 style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)" }}>
                   Authorize QA Batch Release

@@ -644,7 +644,7 @@ export function WorkOrderList() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%"
         }}
@@ -690,8 +690,8 @@ export function WorkOrderList() {
       {/* Filters Toolbar */}
       <Card style={{ padding: "14px 18px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "260px" }}>
-            <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 260px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
               <input
                 type="text"
                 placeholder="Search WO ID, asset, issue, technician..."
@@ -789,7 +789,7 @@ export function WorkOrderList() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Target Asset *</label>
               <select
@@ -819,7 +819,7 @@ export function WorkOrderList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Priority Level</label>
               <select
@@ -845,7 +845,7 @@ export function WorkOrderList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Assigned Specialist</label>
               <select
@@ -914,7 +914,7 @@ export function WorkOrderList() {
               </span>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", fontSize: "13px" }}>
               <div>
                 <span style={{ color: "var(--text-muted)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>Work Order Title:</span>
                 <div style={{ fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>
@@ -999,7 +999,7 @@ export function WorkOrderList() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Priority</label>
                 <select
@@ -1030,7 +1030,7 @@ export function WorkOrderList() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Assigned Technician</label>
                 <input
@@ -1053,9 +1053,9 @@ export function WorkOrderList() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
-                <label className="form-label" style={{ display: "flex", justifyContent: "space-between" }}>
+                <label className="form-label" style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between" }}>
                   <span>Actual Labour Hours (hrs)</span>
                   <span style={{ color: "#38BDF8", fontSize: "11px" }}>Logs to DB</span>
                 </label>

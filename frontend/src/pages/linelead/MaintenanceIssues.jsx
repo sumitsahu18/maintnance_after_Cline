@@ -75,7 +75,7 @@ export function MaintenanceIssues() {
                     gap: "6px"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ fontWeight: 700, color: "#FFFFFF" }}>{wo.id}</span>
                     <Badge variant={isP1 ? "danger" : "warning"}>{wo.priority}</Badge>
                   </div>
@@ -99,7 +99,7 @@ export function MaintenanceIssues() {
               Log Corrective Defect
             </h3>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "16px", alignItems: "flex-end" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "16px", alignItems: "flex-end" }}>
               <div>
                 <label style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
                   Issue Title

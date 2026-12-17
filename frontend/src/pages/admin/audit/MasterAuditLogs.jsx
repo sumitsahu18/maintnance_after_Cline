@@ -122,7 +122,7 @@ export function MasterAuditLogs() {
       <Card style={{ padding: "0", overflow: "hidden", borderRadius: "14px" }}>
         {/* Search & Filter Bar */}
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
-          <div style={{ width: "260px", minWidth: "180px", position: "relative" }}>
+          <div style={{ width: "min(100%, 260px)", minWidth: "180px", position: "relative" }}>
             <Search size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input 
               type="text" 
@@ -137,7 +137,7 @@ export function MasterAuditLogs() {
             <select 
               value={eventFilter} 
               onChange={(e) => setEventFilter(e.target.value)}
-              style={{ width: "180px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
+              style={{ width: "min(100%, 180px)", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
             >
               {uniqueEvents.map(event => (
                 <option key={event} value={event}>{event}</option>
@@ -181,7 +181,7 @@ export function MasterAuditLogs() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "6px", borderTop: "1px solid var(--border-subtle)", fontSize: "10px", color: "var(--text-muted)" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", paddingTop: "6px", borderTop: "1px solid var(--border-subtle)", fontSize: "10px", color: "var(--text-muted)" }}>
                 <span>{log.date}</span>
                 <div style={{ display: "flex", gap: "4px" }}>
                   <button 
@@ -313,7 +313,7 @@ export function MasterAuditLogs() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <ShieldCheck size={18} color="#2563EB" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -326,7 +326,7 @@ export function MasterAuditLogs() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Log ID</div>
                   <div style={{ fontSize: "13px", fontFamily: "monospace", color: "var(--text-primary)", marginTop: "4px" }}>{viewingLog.id}</div>
@@ -337,7 +337,7 @@ export function MasterAuditLogs() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Actor User</div>
                   <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>{viewingLog.user}</div>
@@ -401,7 +401,7 @@ export function MasterAuditLogs() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <AlertTriangle size={18} color="#DC2626" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -469,7 +469,7 @@ export function MasterAuditLogs() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <AlertTriangle size={18} color="#DC2626" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>

@@ -351,7 +351,7 @@ export function WMSOperationsPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1400px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Warehouse Management System (WMS Operations)
@@ -365,7 +365,7 @@ export function WMSOperationsPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -451,7 +451,7 @@ export function WMSOperationsPage() {
       {activeTab === "receiving" && (
         <Card style={{ padding: "18px", width: "100%", boxSizing: "border-box" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-            <div style={{ flex: 1, minWidth: "220px" }}>
+            <div style={{ flex: 1, minWidth: "min(100%, 220px)" }}>
               <h3 style={{ fontSize: "16px", fontWeight: 800, margin: 0, color: "var(--text-primary)" }}>
                 Inbound Receiving & Dock Pre-Inspection
               </h3>
@@ -994,7 +994,7 @@ export function WMSOperationsPage() {
             <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--brand-primary, #C88A2E)", marginBottom: "12px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
               1. Shipment & Material Details
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "6px" }}>
                   PO Number *
@@ -1119,7 +1119,7 @@ export function WMSOperationsPage() {
             <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--brand-primary, #C88A2E)", marginBottom: "12px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
               2. Logistics & Inspection Details
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "6px" }}>
                   Freight Carrier Name
@@ -1243,7 +1243,7 @@ export function WMSOperationsPage() {
       >
         {editingReceivingTask && (
           <form onSubmit={handleUpdateReceivingTask}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
                   PO Number
@@ -1430,7 +1430,7 @@ export function WMSOperationsPage() {
         }
       >
         <form onSubmit={handleSaveStockMovement} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "6px" }}>
                 Lot Number *
@@ -1598,7 +1598,7 @@ export function WMSOperationsPage() {
         }
       >
         <form onSubmit={handleSaveTransfer} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "6px" }}>
                 Origin Facility *

@@ -1,5 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import adminService from "../services/adminService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
+
+const ADMIN_ROLES = ["admin", "company_admin", "system_admin", "super_admin", "master_admin"];
 
 const defaultAdminContext = {
   users: [],
@@ -42,6 +46,10 @@ const defaultAdminContext = {
 const AdminContext = createContext(defaultAdminContext);
 
 export function AdminProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId, currentRole } = useRole();
+  const activeRole = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+  const canAccessAdmin = Boolean(authReady && isAuthenticated && apiClient.getToken() && ADMIN_ROLES.includes(activeRole));
+
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
   const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
 
@@ -73,8 +81,12 @@ export function AdminProvider({ children }) {
 
   const [loading, setLoading] = useState(false);
 
-  // Load from Backend API
+  // Load from Backend API (only when authenticated as an admin role)
   const refreshAll = useCallback(async () => {
+    const role = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+    if (!apiClient.getToken() || !isAuthenticated || !ADMIN_ROLES.includes(role)) {
+      return;
+    }
     try {
       setLoading(true);
       const [backendUsers, backendInvites, backendLogs, backendRoles] = await Promise.allSettled([
@@ -105,11 +117,18 @@ export function AdminProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authenticatedRoleId, currentRole?.id, isAuthenticated]);
 
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    if (canAccessAdmin) {
+      refreshAll();
+    } else {
+      setUsers([]);
+      setInvitations([]);
+      setActivityLogs([]);
+      setRoles([]);
+    }
+  }, [canAccessAdmin, refreshAll]);
 
   useEffect(() => {
     const handleTenantChanged = () => {
@@ -379,17 +398,26 @@ export function AdminProvider({ children }) {
 
   const updateRole = async (roleId, roleData) => {
     try {
-      if (adminService.updateRole) {
-        await adminService.updateRole(roleId, roleData);
-      }
+      const updated = adminService.updateRole
+        ? await adminService.updateRole(roleId, roleData)
+        : null;
+      const mergedRole = updated && typeof updated === "object" ? updated : roleData;
       setRoles((prev) =>
         prev.map((r) =>
-          r.id === roleId || r.dbId === roleId || r.code === roleId
-            ? { ...r, ...roleData }
+          r.id === roleId ||
+          r.dbId === roleId ||
+          r.code === roleId ||
+          (mergedRole?.code && r.code === mergedRole.code)
+            ? { ...r, ...mergedRole, dbId: mergedRole?.id || r.dbId }
             : r
         )
       );
+      const liveRoles = await adminService.getRoles().catch(() => null);
+      if (Array.isArray(liveRoles) && liveRoles.length > 0) {
+        setRoles(liveRoles);
+      }
       adminService.getActivityLogs().then((logs) => Array.isArray(logs) && setActivityLogs(logs)).catch(() => {});
+      return updated;
     } catch (err) {
       console.warn("updateRole service error:", err);
       throw err;

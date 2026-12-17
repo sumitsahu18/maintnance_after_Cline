@@ -279,7 +279,7 @@ export function DemandHistory() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -465,7 +465,7 @@ export function DemandHistory() {
             background: "white", borderRadius: "16px", width: "100%", maxWidth: "520px",
             border: "1px solid #E8DDCF", boxShadow: "0 20px 40px rgba(0,0,0,0.2)", overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Clock size={18} color="#8B6914" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -514,7 +514,7 @@ export function DemandHistory() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Forecasted Volume *</label>
                   <input
@@ -559,7 +559,7 @@ export function DemandHistory() {
             background: "white", borderRadius: "16px", width: "100%", maxWidth: "520px",
             border: "1px solid #E8DDCF", boxShadow: "0 20px 40px rgba(0,0,0,0.2)", overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Pencil size={18} color="#8B6914" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -583,7 +583,7 @@ export function DemandHistory() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Forecasted Volume</label>
                   <input

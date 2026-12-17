@@ -309,7 +309,7 @@ export function Staffing() {
       </div>
 
       {/* KPI Overview Tickers */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
         <StatCard
           title="Active Shifts"
           value={shifts.filter((s) => s.shiftStatus === "In Progress").length}
@@ -345,7 +345,7 @@ export function Staffing() {
       {/* Search & Filter Toolbar */}
       <Card style={{ padding: "14px 18px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ position: "relative", minWidth: "240px", flex: "1 1 300px" }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: "1 1 300px" }}>
             <Search
               size={16}
               style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }}
@@ -431,7 +431,7 @@ export function Staffing() {
 
       {/* Main Shift Management Table */}
       <Card style={{ padding: "0", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", overflow: "hidden", width: "100%" }}>
-        <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
               Shift Rosters & Line Allocations ({filteredShifts.length})
@@ -733,7 +733,7 @@ export function Staffing() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                 Shift Timing
@@ -763,7 +763,7 @@ export function Staffing() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                 Manufacturing Line
@@ -794,7 +794,7 @@ export function Staffing() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                 Planned Headcount
@@ -841,7 +841,7 @@ export function Staffing() {
       >
         {viewShiftModal && (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div style={{ padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px" }}>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Manufacturing Line</span>
                 <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", marginTop: "4px" }}>{viewShiftModal.line}</div>
@@ -852,7 +852,7 @@ export function Staffing() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+            <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
               <div style={{ padding: "10px", border: "1px solid var(--border-subtle)", borderRadius: "6px", textAlign: "center" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Planned HC</span>
                 <div style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)", marginTop: "2px" }}>{viewShiftModal.plannedHeadcount}</div>
@@ -912,7 +912,7 @@ export function Staffing() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                   Shift Timing
@@ -942,7 +942,7 @@ export function Staffing() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                   Planned Headcount

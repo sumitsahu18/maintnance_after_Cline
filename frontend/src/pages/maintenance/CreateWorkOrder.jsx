@@ -87,7 +87,7 @@ export function CreateWorkOrder() {
             1. Equipment & Work Classification
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "16px" }}>
             <div className="form-group">
               <label className="form-label">Target Asset *</label>
               <select className="form-select" value={assetId} onChange={(e) => setAssetId(e.target.value)}>
@@ -179,7 +179,7 @@ export function CreateWorkOrder() {
             3. Spare Parts Reservation
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "16px" }}>
+          <div className="responsive-split-2-1" style={{ display: "grid",  gap: "16px" }}>
             <div className="form-group">
               <label className="form-label">Select Spare Part</label>
               <select className="form-select" value={selectedPartNo} onChange={(e) => setSelectedPartNo(e.target.value)}>

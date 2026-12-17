@@ -151,7 +151,7 @@ export function LocationTransfers() {
             </h3>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "14px" }}>
             <div>
               <label className="form-label">Select Active Inventory Lot *</label>
               <select
@@ -231,7 +231,7 @@ export function LocationTransfers() {
 
       {/* Transfer History Table */}
       <Card style={{ padding: "20px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: 750, color: "var(--text-primary)", margin: 0 }}>
             Recent Location Transfer Logs
           </h3>

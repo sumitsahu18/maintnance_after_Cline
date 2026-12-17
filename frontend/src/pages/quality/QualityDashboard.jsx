@@ -17,14 +17,11 @@ import { StatCard } from "../../components/common/StatCard";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import qualityService from "../../services/qualityService";
-import { useApp } from "../../context/AppContext";
 
 export function QualityDashboard() {
   const navigate = useNavigate();
-  const { selectedPlant } = useApp();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [lastUpdated, setLastUpdated] = useState(null);
   const [pendingBatches, setPendingBatches] = useState([]);
   const [summary, setSummary] = useState({
     pendingChecks: 0,
@@ -44,7 +41,6 @@ export function QualityDashboard() {
       const data = res?.data !== undefined ? (res.data?.data !== undefined ? res.data.data : res.data) : res;
       if (data && typeof data === "object") {
         setSummary(prev => ({ ...prev, ...data }));
-        setLastUpdated(new Date());
         setLoadError("");
       } else {
         setLoadError("Quality summary returned no live metrics. Showing available empty states.");
@@ -87,16 +83,10 @@ export function QualityDashboard() {
     <div className="quality-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
-          <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Quality Assurance</div>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <h1 style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
             Quality Overview
           </h1>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
-            <span>{selectedPlant?.name || "Selected plant"}</span>
-            <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span>{lastUpdated ? `Inspection data refreshed ${lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Current inspection period"}</span>
-          </div>
         </div>
         <button
           onClick={() => { fetchSummary(); fetchPendingReleaseQueue(); }}
@@ -199,7 +189,7 @@ export function QualityDashboard() {
             Pre-Op Cleaning
           </h3>
           <div style={{ fontSize: "13px", display: "flex", flexDirection: "column", gap: "6px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <span>Line 1 Pre-Op:</span>
               <span style={{
                 fontSize: "11px",

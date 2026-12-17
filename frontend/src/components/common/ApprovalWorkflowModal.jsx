@@ -49,45 +49,15 @@ export function ApprovalWorkflowModal({
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: "rgba(38, 22, 3, 0.55)",
-        backdropFilter: "blur(4px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 9999,
-        padding: "16px"
-      }}
-    >
+    <div className="modal-backdrop" onClick={onClose}>
       <div
-        style={{
-          backgroundColor: "#FFFFFF",
-          borderRadius: "14px",
-          width: "100%",
-          maxWidth: "680px",
-          boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
-          border: "1px solid var(--border-subtle)",
-          overflow: "hidden"
-        }}
+        className="modal-content"
+        style={{ maxWidth: "680px" }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div
-          style={{
-            padding: "18px 22px",
-            borderBottom: "1px solid var(--border-subtle)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            backgroundColor: "var(--bg-card-subtle)"
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
             <div
               style={{
                 width: "36px",
@@ -96,19 +66,20 @@ export function ApprovalWorkflowModal({
                 backgroundColor: "rgba(2, 132, 199, 0.15)",
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center"
+                justifyContent: "center",
+                flexShrink: 0
               }}
             >
               <FileCheck size={18} color="#0284C7" />
             </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                   Approval Workflow & Sign-Off
                 </h3>
                 <Badge variant="cyan">{entityCode}</Badge>
               </div>
-              <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px" }}>
+              <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px", wordBreak: "break-word" }}>
                 {entityTitle}
               </div>
             </div>
@@ -122,7 +93,8 @@ export function ApprovalWorkflowModal({
               cursor: "pointer",
               padding: "6px",
               borderRadius: "6px",
-              color: "var(--text-muted)"
+              color: "var(--text-muted)",
+              flexShrink: 0
             }}
           >
             <X size={18} />
@@ -130,14 +102,15 @@ export function ApprovalWorkflowModal({
         </div>
 
         {/* Stepper Body */}
-        <div style={{ padding: "24px" }}>
+        <div className="modal-body">
           {/* Visual Step Tracker */}
           <div style={{ marginBottom: "28px" }}>
             <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "14px" }}>
               Current Progression Stage
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", position: "relative" }}>
+            <div className="scroll-x-touch" style={{ paddingBottom: "4px" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", position: "relative", minWidth: "420px" }}>
               {/* Connecting Line */}
               <div
                 style={{
@@ -199,6 +172,7 @@ export function ApprovalWorkflowModal({
                   </div>
                 );
               })}
+            </div>
             </div>
           </div>
 
@@ -299,7 +273,7 @@ export function ApprovalWorkflowModal({
         </div>
 
         {/* Footer */}
-        <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border-subtle)", display: "flex", justifyContent: "flex-end", backgroundColor: "var(--bg-card-subtle)" }}>
+        <div className="modal-footer modal-responsive-footer">
           <Button variant="secondary" onClick={onClose} style={{ fontSize: "12px" }}>
             Close
           </Button>

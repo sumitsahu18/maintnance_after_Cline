@@ -299,7 +299,7 @@ export function MaintenanceHistory() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Maintenance History & Regulatory Audit Log
@@ -319,7 +319,7 @@ export function MaintenanceHistory() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -359,7 +359,7 @@ export function MaintenanceHistory() {
       <Card style={{ padding: "14px 16px", width: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%", minWidth: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", width: "100%" }}>
-            <div style={{ position: "relative", width: "100%", maxWidth: "420px", flex: 1, minWidth: "220px" }}>
+            <div style={{ position: "relative", width: "100%", maxWidth: "420px", flex: 1, minWidth: "min(100%, 220px)" }}>
               <Search size={16} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
               <input
                 type="text"
@@ -449,7 +449,7 @@ export function MaintenanceHistory() {
       {selectedRecord && (
         <div className="modal-backdrop" onClick={() => setSelectedRecord(null)}>
           <div className="modal-content" style={{ maxWidth: "620px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <History size={18} color="#8C5B23" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -476,7 +476,7 @@ export function MaintenanceHistory() {
               </div>
 
               {/* Data Grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px", padding: "14px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", fontSize: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", padding: "14px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", fontSize: "12px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Asset Involved:</span>
                   <strong style={{ color: "var(--text-primary)" }}>{selectedRecord.assetName}</strong>

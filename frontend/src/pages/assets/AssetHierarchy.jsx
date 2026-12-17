@@ -194,7 +194,7 @@ export function AssetHierarchy() {
       </div>
 
       {/* Main Two-Column Layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px", alignItems: "flex-start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px", alignItems: "flex-start" }}>
         
         {/* Left Column: Interactive Tree */}
         <Card>
@@ -203,7 +203,7 @@ export function AssetHierarchy() {
               Plant Infrastructure Explorer
             </h3>
             
-            <div style={{ position: "relative", width: "200px" }}>
+            <div style={{ position: "relative", width: "min(100%, 200px)" }}>
               <Search size={14} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
               <input
                 type="text"
@@ -266,7 +266,7 @@ export function AssetHierarchy() {
                     borderRadius: "8px",
                     backgroundColor: "var(--bg-card-subtle)",
                     border: "1px solid var(--border-subtle)",
-                    display: "flex",
+                    display: "flex", flexWrap: "wrap", gap: "8px",
                     alignItems: "center",
                     justifyContent: "space-between"
                   }}
@@ -323,7 +323,7 @@ export function AssetHierarchy() {
                     <h4 style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>
                       Equipment Operational Parameters
                     </h4>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
+                    <div className="responsive-split-2" style={{ display: "grid",  gap: "10px", fontSize: "12px" }}>
                       <div style={{ padding: "8px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px" }}>
                         <span style={{ color: "var(--text-muted)" }}>Vibration: </span>
                         <strong style={{ color: machineDetails.vibration > 3.0 ? "#EF4444" : "#10B981" }}>{machineDetails.vibration} mm/s</strong>

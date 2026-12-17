@@ -32,10 +32,10 @@ export function GanttTimeline({
   const hours = Array.from({ length: 24 }, (_, i) => i);
 
   return (
-    <div style={{ width: "100%", overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: "10px", backgroundColor: "var(--bg-card)" }}>
+    <div className="scroll-x-touch" style={{ width: "100%", maxWidth: "100%", border: "1px solid var(--border-subtle)", borderRadius: "10px", backgroundColor: "var(--bg-card)" }}>
       {/* Time Header */}
-      <div style={{ display: "flex", minWidth: "900px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
-        <div style={{ width: "220px", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderRight: "1px solid var(--border-subtle)" }}>
+      <div style={{ display: "flex", minWidth: "820px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+        <div style={{ width: "clamp(135px, 24vw, 220px)", flexShrink: 0, position: "sticky", left: 0, zIndex: 25, backgroundColor: "var(--bg-card-subtle)", padding: "12px 14px", fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderRight: "1px solid var(--border-subtle)" }}>
           Production Line / Machine
         </div>
         <div style={{ flex: 1, display: "flex" }}>
@@ -59,7 +59,7 @@ export function GanttTimeline({
       </div>
 
       {/* Line Rows */}
-      <div style={{ display: "flex", flexDirection: "column", minWidth: "900px" }}>
+      <div style={{ display: "flex", flexDirection: "column", minWidth: "820px" }}>
         {lines.map((line, lIdx) => (
           <div
             key={lIdx}
@@ -73,8 +73,12 @@ export function GanttTimeline({
             {/* Line Title */}
             <div
               style={{
-                width: "220px",
-                padding: "14px 16px",
+                width: "clamp(135px, 24vw, 220px)",
+                position: "sticky",
+                left: 0,
+                zIndex: 25,
+                backgroundColor: "var(--bg-card)",
+                padding: "14px",
                 fontSize: "12px",
                 fontWeight: 600,
                 color: "var(--text-primary)",

@@ -129,7 +129,7 @@ export function QualityEvents() {
                 </div>
 
                 {/* Parameters List */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px", padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px", padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
                   {check.parameters.map((p, idx) => (
                     <div key={idx} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                       <div style={{ fontSize: "11px", color: "var(--text-secondary)", fontWeight: 600 }}>{p.name}</div>
@@ -190,7 +190,7 @@ export function QualityEvents() {
                 </div>
 
                 {/* Grid Details */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
                   <div style={{ fontSize: "13px" }}>
                     <span style={{ color: "var(--text-secondary)", display: "block" }}>Quarantined Quantity:</span>
                     <strong style={{ color: "#F59E0B", fontSize: "15px" }}>{dev.holdQuantity}</strong>
@@ -305,7 +305,7 @@ export function QualityEvents() {
             <div style={{ display: "flex", flexDirection: "column", gap: "12px", borderTop: "1px solid var(--border-subtle)", paddingTop: "14px" }}>
               <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#38BDF8" }}>Logged Telemetry Parameters</h4>
               
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "16px" }}>
                 <div>
                   <label style={{ fontSize: "12px", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
                     Brix Sugar (°Bx)

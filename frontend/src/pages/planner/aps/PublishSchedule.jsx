@@ -109,26 +109,15 @@ export function PublishSchedule() {
     addToast(`Broadcasting Master Schedule ${selectedVersion} to shop floor line HMIs...`, "info");
 
     try {
-      const res = await planningService.publishSchedule({
-        versionId: selectedVersion,
-        publishedBy: "Alex Morgan (Plant Manager)"
-      });
-      
-      setScheduleVersions((prev) =>
-        prev.map((v) => (v.versionId === selectedVersion ? { ...v, status: "Published" } : v))
-      );
-
-      if (publishScheduleVersion) {
-        publishScheduleVersion(selectedVersion, "Alex Morgan (Plant Manager)");
+      const ok = await publishScheduleVersion(selectedVersion, "Alex Morgan (Plant Manager)");
+      if (ok !== false) {
+        setScheduleVersions((prev) =>
+          prev.map((v) => (v.versionId === selectedVersion ? { ...v, status: "Published" } : v))
+        );
       }
-
-      addToast(res?.message || `Master Schedule ${selectedVersion} published and dispatched to plant floor!`, "success");
     } catch (err) {
-      console.warn("Publish schedule API fallback:", err.message);
-      setScheduleVersions((prev) =>
-        prev.map((v) => (v.versionId === selectedVersion ? { ...v, status: "Published" } : v))
-      );
-      addToast(`Master Schedule ${selectedVersion} published!`, "success");
+      console.error("Publish schedule failed:", err);
+      addToast(err?.message || "Failed to publish schedule to database.", "error");
     } finally {
       setIsPublishing(false);
     }
@@ -225,7 +214,7 @@ export function PublishSchedule() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -273,10 +262,10 @@ export function PublishSchedule() {
       )}
 
       {/* Version Selection & Target Line Sync Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "20px" }}>
         {/* Version Selection Card */}
         <Card style={{ padding: "22px", background: "white", border: "1px solid #E8DDCF", borderRadius: "16px", display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #F0EAE1", paddingBottom: "12px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #F0EAE1", paddingBottom: "12px" }}>
             <h3 style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
               Select Schedule Version to Broadcast
             </h3>
@@ -328,7 +317,7 @@ export function PublishSchedule() {
 
         {/* Shop Floor Line HMI Dispatch Status */}
         <Card style={{ padding: "22px", background: "white", border: "1px solid #E8DDCF", borderRadius: "16px", display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #F0EAE1", paddingBottom: "12px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #F0EAE1", paddingBottom: "12px" }}>
             <h3 style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
               Plant HMI Terminal Synchronization
             </h3>

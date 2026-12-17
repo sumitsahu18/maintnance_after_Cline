@@ -154,7 +154,7 @@ export function RCACAPA() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <Card style={{ padding: "18px 20px", borderRadius: "14px", background: "white", border: "1px solid #E8DDCF", display: "flex", alignItems: "center", gap: "14px" }}>
           <div style={{ width: "42px", height: "42px", borderRadius: "10px", background: "rgba(200, 149, 71, 0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <ShieldCheck size={22} color="#8B6914" />
@@ -226,7 +226,7 @@ export function RCACAPA() {
             </p>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "16px" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}>
                 Link to Active Investigation <span style={{ color: "#DC2626" }}>*</span>
@@ -539,7 +539,7 @@ export function RCACAPA() {
             border: "1px solid #E8DDCF",
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)"
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", borderBottom: "1px solid #E8DDCF", paddingBottom: "12px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", borderBottom: "1px solid #E8DDCF", paddingBottom: "12px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <ShieldCheck size={22} color="#8B6914" />
                 <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 800, color: "#2B1D11" }}>

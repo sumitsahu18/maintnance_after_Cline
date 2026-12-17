@@ -71,7 +71,7 @@ export function PlatformSettings() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px", maxWidth: "800px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
         <div>
           <h1 style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)" }}>Platform Settings</h1>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "2px" }}>
@@ -87,7 +87,7 @@ export function PlatformSettings() {
             <h3 style={{ fontSize: "16px", fontWeight: 700, marginBottom: "16px", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "8px" }}>
               General Configuration
             </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "16px" }}>
               <div>
                 <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "6px" }}>
                   Platform Name

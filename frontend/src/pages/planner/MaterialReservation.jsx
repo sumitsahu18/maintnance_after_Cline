@@ -24,7 +24,7 @@ import {
 import planningService from "../../services/planningService";
 
 export function MaterialReservation() {
-  const { materialReservations: ctxReservations = [], reserveMaterialsForOrder, stageMaterialsForOrder, releaseReservation, recalculateMRP } = usePlanning();
+  const { materialReservations: ctxReservations = [], reserveMaterialsForOrder, stageMaterialsForOrder, releaseReservation, recalculateMaterialReservations, recalculateMRP } = usePlanning();
   const { productionOrders = [] } = useProduction();
   const { addToast } = useApp();
   const [reservations, setReservations] = useState(ctxReservations);
@@ -36,7 +36,7 @@ export function MaterialReservation() {
       setIsRefreshing(true);
       const res = await planningService.getMaterialReservations();
       const list = Array.isArray(res) ? res : (res?.data || res?.reservations || []);
-      if (Array.isArray(list) && list.length > 0) {
+      if (Array.isArray(list)) {
         setReservations(list);
       }
     } catch (err) {
@@ -49,6 +49,12 @@ export function MaterialReservation() {
   useEffect(() => {
     loadReservations();
   }, []);
+
+  useEffect(() => {
+    if (Array.isArray(ctxReservations)) {
+      setReservations(ctxReservations);
+    }
+  }, [ctxReservations]);
 
   // KPIs
   const totalReservations = reservations.length;
@@ -67,56 +73,43 @@ export function MaterialReservation() {
     setIsRefreshing(true);
     addToast("Syncing material reservations with live BOM allocations...", "info");
     try {
-      await planningService.recalculateMaterialReservations();
+      if (recalculateMaterialReservations) {
+        await recalculateMaterialReservations();
+      } else {
+        await planningService.recalculateMaterialReservations();
+      }
       await loadReservations();
       if (recalculateMRP) {
         await recalculateMRP();
       }
       addToast("Material reservations refreshed from MRP engine!", "success");
     } catch (err) {
-      console.warn("Refresh fallback:", err.message);
+      console.error("Refresh failed:", err);
+      addToast(err?.message || "Failed to refresh material reservations.", "error");
+    } finally {
       setIsRefreshing(false);
-      addToast("Material reservations refreshed!", "success");
     }
   };
 
   const handleStage = async (r) => {
     try {
-      await planningService.stageMaterialReservation(r.reservationId);
+      await stageMaterialsForOrder(r.reservationId || r.id);
       setReservations((prev) =>
         prev.map((item) => (item.reservationId === r.reservationId ? { ...item, status: "Staged", staged: true } : item))
       );
-      if (stageMaterialsForOrder) {
-        stageMaterialsForOrder(r.productionOrderId);
-      }
-      addToast(`Material staged to Line for ${r.orderNumber}`, "success");
     } catch (err) {
-      console.warn("Stage API fallback:", err.message);
-      setReservations((prev) =>
-        prev.map((item) => (item.reservationId === r.reservationId ? { ...item, status: "Staged", staged: true } : item))
-      );
-      if (stageMaterialsForOrder) {
-        stageMaterialsForOrder(r.productionOrderId);
-      }
-      addToast(`Material staged to Line for ${r.orderNumber}`, "success");
+      console.error("Stage material failed:", err);
+      addToast(err?.message || "Failed to stage material reservation in database.", "error");
     }
   };
 
   const handleRelease = async (r) => {
     try {
-      await planningService.releaseMaterialReservation(r.reservationId);
+      await releaseReservation(r.reservationId || r.id);
       setReservations((prev) => prev.filter((item) => item.reservationId !== r.reservationId));
-      if (releaseReservation) {
-        releaseReservation(r.reservationId);
-      }
-      addToast(`Reservation ${r.reservationId} released.`, "info");
     } catch (err) {
-      console.warn("Release API fallback:", err.message);
-      setReservations((prev) => prev.filter((item) => item.reservationId !== r.reservationId));
-      if (releaseReservation) {
-        releaseReservation(r.reservationId);
-      }
-      addToast(`Reservation ${r.reservationId} released.`, "info");
+      console.error("Release material failed:", err);
+      addToast(err?.message || "Failed to release material reservation in database.", "error");
     }
   };
 
@@ -170,9 +163,12 @@ export function MaterialReservation() {
               key={po.id}
               variant="primary"
               icon={Package}
-              onClick={() => {
-                reserveMaterialsForOrder(po.id);
-                addToast(`Materials reserved for ${po.orderNumber} (Connected to API)`, "success");
+              onClick={async () => {
+                try {
+                  await reserveMaterialsForOrder(po.id);
+                } catch (err) {
+                  addToast(err?.message || "Failed to reserve materials.", "error");
+                }
               }}
               style={{ fontSize: "12px", padding: "7px 12px" }}
             >
@@ -187,7 +183,7 @@ export function MaterialReservation() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0

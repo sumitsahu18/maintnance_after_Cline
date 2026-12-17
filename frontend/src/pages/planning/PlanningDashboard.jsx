@@ -249,7 +249,7 @@ export function PlanningDashboard() {
 
       {/* APS Schedule Gantt Chart */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Finite Capacity Production Schedule (APS Gantt Timeline)

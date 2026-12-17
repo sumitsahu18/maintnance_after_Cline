@@ -364,7 +364,7 @@ export function Investigations() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Investigations
@@ -394,7 +394,7 @@ export function Investigations() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -457,7 +457,7 @@ export function Investigations() {
             backgroundColor: "var(--bg-card-subtle)"
           }}
         >
-          <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
             <Search
               size={15}
               style={{
@@ -691,7 +691,7 @@ export function Investigations() {
       {isCreateModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "500px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <SearchCode size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -766,7 +766,7 @@ export function Investigations() {
                 {formErrors.assetId && <div style={{ color: "#DC2626", fontSize: "11px", marginTop: "4px" }}>{formErrors.assetId}</div>}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Production Stage *</label>
                   <select
@@ -833,7 +833,7 @@ export function Investigations() {
       {editingRca && (
         <div className="modal-backdrop" onClick={() => setEditingRca(null)}>
           <div className="modal-content" style={{ maxWidth: "520px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Pencil size={18} color="#0284C7" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -858,7 +858,7 @@ export function Investigations() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Operational Stage</label>
                   <select
@@ -935,7 +935,7 @@ export function Investigations() {
         return (
         <div className="modal-backdrop" onClick={() => setSelectedRcaDetail(null)}>
           <div className="modal-content" style={{ maxWidth: "820px", margin: "16px", maxHeight: "88vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <FileText size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -949,7 +949,7 @@ export function Investigations() {
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
               {/* 1. Investigation Overview + 3. Machine & Production Line + 4. Severity + 5. Status */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)", fontSize: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "10px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)", fontSize: "12px" }}>
                 <div>
                   <div style={{ fontSize: "10px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Investigation Overview</div>
                   <div style={{ fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>{selectedRcaDetail.id}</div>
@@ -988,7 +988,7 @@ export function Investigations() {
 
               {/* 6. Evidence & Files (Single Source of Truth from Evidence DB) */}
               <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px", padding: "12px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                   <h3 style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                     Evidence &amp; Files ({linkedEvidence.length})
                   </h3>
@@ -1115,7 +1115,7 @@ export function Investigations() {
                   <h3 style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)", marginBottom: "8px" }}>
                     8D Investigation Progress &amp; Confirmed Root Cause
                   </h3>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+                  <div className="responsive-split-2" style={{ display: "grid",  gap: "8px", fontSize: "12px" }}>
                     <div style={{ padding: "8px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px" }}>
                       <strong style={{ color: "#8C5B23" }}>Containment Action:</strong>
                       <div style={{ color: "var(--text-secondary)", marginTop: "2px" }}>{selectedRcaDetail.eightD.d3Containment || "Pending"}</div>
@@ -1132,7 +1132,7 @@ export function Investigations() {
 
               {/* 11. Related Action Plans */}
               <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px", padding: "12px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                   <h3 style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                     Related Action Plans ({linkedActions.length})
                   </h3>
@@ -1145,7 +1145,7 @@ export function Investigations() {
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                     {linkedActions.map((act) => (
-                      <div key={act.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px", fontSize: "12px" }}>
+                      <div key={act.id} style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px", fontSize: "12px" }}>
                         <span><strong>{act.id}</strong> — {act.description}</span>
                         <Badge variant={act.status === "Verified" || act.status === "Closed" ? "emerald" : "amber"}>{act.status}</Badge>
                       </div>

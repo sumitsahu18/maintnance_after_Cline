@@ -401,19 +401,23 @@ import { WarehouseInventoryPage } from "./pages/warehouse/WarehouseInventoryPage
 import { MaterialShortagePage } from "./pages/warehouse/MaterialShortagePage";
 import { FinishedGoodsPage } from "./pages/warehouse/FinishedGoodsPage";
 
+function RedirectToLogin() {
+  const location = useLocation();
+  const target = `${location.pathname || ""}${location.search || ""}${location.hash || ""}`;
+
+  return <Navigate to="/login" replace state={{ from: target }} />;
+}
+
 function RoleProtectedRoute({ children }) {
   const { currentRole, canAccessPath } = useRole();
   const location = useLocation();
 
   if (!currentRole) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  }
-  if (currentRole.id === "admin" || currentRole.id === "master_admin") {
-    return children;
+    return <RedirectToLogin />;
   }
 
   if (typeof canAccessPath === "function" && !canAccessPath(location.pathname)) {
-    const fallbackRoute = currentRole.id === "admin" ? "/dashboard" : (currentRole.defaultRoute || "/dashboard");
+    const fallbackRoute = currentRole.defaultRoute || "/dashboard";
     if (location.pathname !== fallbackRoute) {
       return <Navigate to={fallbackRoute} replace />;
     }
@@ -438,28 +442,71 @@ function RoleProtectedRoute({ children }) {
   return children;
 }
 
+function resolveAuthorizedHomeRoute(authenticatedRoleId, ROLES) {
+  const matched = Array.isArray(ROLES) ? ROLES.find((r) => r.id === authenticatedRoleId) : null;
+  return matched?.defaultRoute || "/profile";
+}
+
 function AdminOnlyRoutes({ children }) {
-  const { authReady, isAuthenticated, authenticatedRoleId } = useRole();
-  if (!authReady) return <div role="status" aria-live="polite">Checking your session…</div>;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const { authReady, isAuthenticated, authenticatedRoleId, ROLES } = useRole();
+  if (!authReady) return <SessionPending />;
+  if (!isAuthenticated) return <RedirectToLogin />;
   if (!["admin", "master_admin"].includes(authenticatedRoleId)) {
-    return <div role="alert" aria-live="assertive">Access denied. An administrator role is required.</div>;
+    return <Navigate to={resolveAuthorizedHomeRoute(authenticatedRoleId, ROLES)} replace />;
   }
   return children || <Outlet />;
 }
 
 function MasterAdminOnlyRoutes() {
-  const { authReady, isAuthenticated, authenticatedRoleId } = useRole();
-  if (!authReady) return <div role="status" aria-live="polite">Checking your session…</div>;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const { authReady, isAuthenticated, authenticatedRoleId, ROLES, currentRole, setRoleById } = useRole();
+  const shouldResetPerspective = Boolean(
+    authReady &&
+      isAuthenticated &&
+      authenticatedRoleId !== "master_admin" &&
+      currentRole?.id === "master_admin" &&
+      authenticatedRoleId
+  );
+
+  React.useEffect(() => {
+    if (shouldResetPerspective) {
+      setRoleById(authenticatedRoleId);
+    }
+  }, [shouldResetPerspective, authenticatedRoleId, setRoleById]);
+
+  if (!authReady) return <SessionPending />;
+  if (!isAuthenticated) return <RedirectToLogin />;
   if (authenticatedRoleId !== "master_admin") {
-    return <div role="alert" aria-live="assertive">Access denied. A Master Admin role is required.</div>;
+    return <Navigate to={resolveAuthorizedHomeRoute(authenticatedRoleId, ROLES)} replace />;
   }
   return <Outlet />;
 }
 
+function ProtectedLayoutRoute() {
+  const { authReady, isAuthenticated } = useRole();
+  if (!authReady) return <SessionPending />;
+  if (!isAuthenticated) return <RedirectToLogin />;
+  return <AppLayout />;
+}
+
 function SessionPending() {
-  return <div role="status" aria-live="polite">Checking your session…</div>;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#F6F3EE",
+        color: "#6B5235",
+        fontSize: "14px",
+        fontWeight: 600,
+      }}
+    >
+      Checking your session…
+    </div>
+  );
 }
 
 function DashboardDispatcher() {
@@ -480,7 +527,7 @@ function DashboardDispatcher() {
 }
 
 export function AppContent() {
-  const { currentRole, isAuthenticated, authReady } = useRole();
+  const { currentRole } = useRole();
 
   return (
     <BrowserRouter>
@@ -497,7 +544,7 @@ export function AppContent() {
         {/* Authentication Route */}
         <Route path="/login" element={<Login />} />
 
-        <Route element={!authReady ? <SessionPending /> : isAuthenticated ? <AppLayout /> : <Navigate to="/login" replace />}>
+        <Route element={<ProtectedLayoutRoute />}>
           {/* Default Route alias redirects to current role default or /dashboard */}
           <Route path="/app" element={<Navigate to={currentRole?.defaultRoute || "/dashboard"} replace />} />
 

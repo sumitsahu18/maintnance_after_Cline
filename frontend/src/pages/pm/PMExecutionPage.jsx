@@ -166,7 +166,7 @@ export function PMExecutionPage() {
 
       {/* Template & Machine Header Bar */}
       <Card>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px", alignItems: "center" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "14px", alignItems: "center" }}>
           <div>
             <label className="form-label">Select PM Checklist Template</label>
             <select
@@ -225,7 +225,7 @@ export function PMExecutionPage() {
 
       {/* Checklist Inspection Form */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
               {activeTemplate.name}
@@ -402,7 +402,7 @@ export function PMExecutionPage() {
           </div>
 
           {/* Action Row */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-subtle)", paddingTop: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-subtle)", paddingTop: "16px" }}>
             <Button variant="secondary" onClick={() => navigate("/preventive-maintenance/schedule")}>
               Cancel Execution
             </Button>

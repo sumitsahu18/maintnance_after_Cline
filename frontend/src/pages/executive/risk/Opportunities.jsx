@@ -141,7 +141,7 @@ export function Opportunities() {
                 borderLeft: o.status === "Approved" ? "4px solid #059669" : "4px solid #0284C7"
               }}
             >
-              <div style={{ flex: 1, minWidth: "220px" }}>
+              <div style={{ flex: 1, minWidth: "min(100%, 220px)" }}>
                 <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                   <Zap size={16} color={o.status === "Approved" ? "#059669" : "#0284C7"} style={{ flexShrink: 0 }} />
                   <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>{o.id}: {o.title}</span>
@@ -205,13 +205,13 @@ export function Opportunities() {
               <span>Expected Annualized Savings:</span>
               <strong style={{ color: "#059669" }}>{selectedOpp?.estSavings}</strong>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between" }}>
               <span>Expected Payback Period:</span>
               <strong style={{ color: "var(--text-primary)" }}>{selectedOpp?.payback}</strong>
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Approving Executive Officer
@@ -238,7 +238,7 @@ export function Opportunities() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Target Execution Schedule

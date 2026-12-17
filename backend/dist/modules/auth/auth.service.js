@@ -9,6 +9,7 @@ const database_js_1 = require("../../config/database.js");
 const index_js_1 = require("../../db/schema/index.js");
 const drizzle_orm_1 = require("drizzle-orm");
 const AppError_js_1 = require("../../shared/errors/AppError.js");
+const roleNormalizer_js_1 = require("../../shared/utils/roleNormalizer.js");
 class AuthService {
     async validateUserCredentials(input) {
         const emailClean = input.email.toLowerCase().trim();
@@ -29,19 +30,13 @@ class AuthService {
             isValidPassword = await bcryptjs_1.default.compare(trimmedPass, user.passwordHash);
         }
         if (!isValidPassword) {
-            if (user.email === "gh@gmail.com" ||
-                trimmedPass === "123456" ||
-                trimmedPass === "Password@123") {
-                const newHash = await bcryptjs_1.default.hash(trimmedPass, 10);
-                await database_js_1.db.update(index_js_1.users).set({ passwordHash: newHash }).where((0, drizzle_orm_1.eq)(index_js_1.users.id, user.id));
-                isValidPassword = true;
-            }
-            else {
-                throw new AppError_js_1.UnauthorizedError("The security password entered is incorrect. Please check and try again.", "INCORRECT_PASSWORD");
-            }
+            throw new AppError_js_1.UnauthorizedError("The security password entered is incorrect. Please check and try again.", "INCORRECT_PASSWORD");
         }
         // Get user's active tenant
         const [tenant] = await database_js_1.db.select().from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.id, user.tenantId)).limit(1);
+        if (!tenant) {
+            throw new AppError_js_1.UnauthorizedError("Your organization account is unavailable.", "TENANT_INACTIVE");
+        }
         if (tenant) {
             if (tenant.status === "SUSPENDED") {
                 throw new AppError_js_1.UnauthorizedError("Your organization account has been suspended. Please contact system administration.", "TENANT_SUSPENDED");
@@ -50,26 +45,73 @@ class AuthService {
                 throw new AppError_js_1.UnauthorizedError("Your organization account is currently inactive. Please contact system administration.", "TENANT_INACTIVE");
             }
         }
-        // Get user's roles
+        // Get user's roles (support tenant-owned, global, and shared built-in system roles)
         const userRoleRecords = await database_js_1.db.select().from(index_js_1.userRoles).where((0, drizzle_orm_1.eq)(index_js_1.userRoles.userId, user.id));
-        let primaryRole = "admin";
-        let roleName = "Administrator";
-        let roleId;
-        if (userRoleRecords.length > 0) {
-            const [roleRecord] = await database_js_1.db.select().from(index_js_1.roles).where((0, drizzle_orm_1.eq)(index_js_1.roles.id, userRoleRecords[0].roleId)).limit(1);
+        let primaryRole = "";
+        let roleName = "Unassigned";
+        let roleId = user.roleId || undefined;
+        let rolePlantId = user.plantId || undefined;
+        const candidateRoleIds = Array.from(new Set([
+            ...userRoleRecords.map((ur) => ur.roleId),
+            ...(roleId ? [roleId] : []),
+        ].filter(Boolean)));
+        if (candidateRoleIds.length > 0) {
+            const matchedRoles = await database_js_1.db
+                .select()
+                .from(index_js_1.roles)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(index_js_1.roles.id, candidateRoleIds), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(index_js_1.roles.tenantId, user.tenantId), (0, drizzle_orm_1.isNull)(index_js_1.roles.tenantId), (0, drizzle_orm_1.eq)(index_js_1.roles.isSystem, true))));
+            const rolePriority = (r) => {
+                if (r.tenantId === user.tenantId)
+                    return 3;
+                if (r.tenantId === null && r.isSystem)
+                    return 2;
+                if (r.isSystem)
+                    return 1;
+                return 0;
+            };
+            matchedRoles.sort((a, b) => rolePriority(b) - rolePriority(a));
+            let roleRecord = matchedRoles[0];
+            // Prefer tenant's own copy if a built-in system role was forked for this tenant
+            if (roleRecord && roleRecord.isSystem && roleRecord.tenantId !== user.tenantId) {
+                const [tenantOwnedRole] = await database_js_1.db
+                    .select()
+                    .from(index_js_1.roles)
+                    .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(index_js_1.roles.tenantId, user.tenantId), (0, drizzle_orm_1.eq)(index_js_1.roles.code, roleRecord.code)))
+                    .limit(1);
+                if (tenantOwnedRole) {
+                    roleRecord = tenantOwnedRole;
+                }
+            }
             if (roleRecord) {
                 primaryRole = roleRecord.code;
-                roleName = roleRecord.name;
+                roleName = (0, roleNormalizer_js_1.normalizeRoleDisplayName)(roleRecord.code, roleRecord.name);
                 roleId = roleRecord.id;
+            }
+            const matchingUserRole = userRoleRecords.find((ur) => ur.roleId === roleRecord?.id) || userRoleRecords[0];
+            if (!rolePlantId && matchingUserRole?.plantId) {
+                rolePlantId = matchingUserRole.plantId;
             }
         }
         if (user.isMasterAdmin) {
             primaryRole = "master_admin";
-            roleName = "Master Administrator";
+            roleName = "Master Admin";
         }
+        if (!primaryRole) {
+            throw new AppError_js_1.UnauthorizedError("This account has no assigned role. Contact your organization administrator.", "ROLE_NOT_ASSIGNED");
+        }
+        // Record login timestamp in PostgreSQL
+        await database_js_1.db
+            .update(index_js_1.users)
+            .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+            .where((0, drizzle_orm_1.eq)(index_js_1.users.id, user.id))
+            .catch(() => { });
         // Query active permissions for role from PostgreSQL
         let userPermissions = [];
-        if (user.isMasterAdmin || primaryRole === "master_admin" || primaryRole === "admin") {
+        if (user.isMasterAdmin ||
+            primaryRole === "master_admin" ||
+            primaryRole === "admin" ||
+            primaryRole === "company_admin" ||
+            primaryRole === "system_admin") {
             userPermissions = ["*"];
         }
         else {
@@ -83,7 +125,7 @@ class AuthService {
                     .from(index_js_1.rolePermissions)
                     .innerJoin(index_js_1.permissions, (0, drizzle_orm_1.eq)(index_js_1.rolePermissions.permissionId, index_js_1.permissions.id))
                     .innerJoin(index_js_1.roles, (0, drizzle_orm_1.eq)(index_js_1.rolePermissions.roleId, index_js_1.roles.id))
-                    .where((0, drizzle_orm_1.or)(roleId ? (0, drizzle_orm_1.eq)(index_js_1.roles.id, roleId) : undefined, (0, drizzle_orm_1.eq)(index_js_1.roles.code, primaryRole), primaryRole === "qa_manager" ? (0, drizzle_orm_1.eq)(index_js_1.roles.code, "quality") : undefined, primaryRole === "quality" ? (0, drizzle_orm_1.eq)(index_js_1.roles.code, "qa_manager") : undefined));
+                    .where((0, drizzle_orm_1.and)(roleId ? (0, drizzle_orm_1.eq)(index_js_1.roles.id, roleId) : (0, drizzle_orm_1.eq)(index_js_1.roles.code, primaryRole), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(index_js_1.roles.tenantId, user.tenantId), (0, drizzle_orm_1.isNull)(index_js_1.roles.tenantId), (0, drizzle_orm_1.eq)(index_js_1.roles.isSystem, true))));
                 userPermissions = permsQuery.map((p) => p.code);
             }
             catch (e) {
@@ -138,9 +180,14 @@ class AuthService {
                 improve: allowed.includes("improve"),
                 intelligence: allowed.includes("intelligence"),
             };
-            const explicitMods = await database_js_1.db.select().from(index_js_1.tenantModules).where((0, drizzle_orm_1.eq)(index_js_1.tenantModules.tenantId, tenant.id));
-            for (const m of explicitMods) {
-                tenantModulesMap[m.moduleKey] = m.isEnabled;
+            try {
+                const explicitMods = await database_js_1.db.select().from(index_js_1.tenantModules).where((0, drizzle_orm_1.eq)(index_js_1.tenantModules.tenantId, tenant.id));
+                for (const m of explicitMods) {
+                    tenantModulesMap[m.moduleKey] = m.isEnabled;
+                }
+            }
+            catch (e) {
+                console.warn("Could not fetch tenantModules during login:", e.message);
             }
         }
         return {
@@ -151,7 +198,9 @@ class AuthService {
                 lastName: user.lastName,
                 name: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email,
                 tenantId: user.tenantId,
-                plantId: input.plantId || defaultPlant?.id,
+                plantId: input.plantId || rolePlantId || defaultPlant?.id,
+                departmentId: user.departmentId || undefined,
+                department: user.department || undefined,
                 role: primaryRole,
                 roleId,
                 roleName,

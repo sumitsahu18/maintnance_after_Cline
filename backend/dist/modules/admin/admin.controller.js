@@ -17,7 +17,11 @@ class AdminController {
     async provisionUser(request, reply) {
         const user = request.user;
         const input = admin_schema_js_1.provisionUserSchema.parse(request.body);
-        const newUser = await admin_service_js_1.adminService.provisionUser(user?.tenantId, input);
+        const newUser = await admin_service_js_1.adminService.provisionUser(user?.tenantId, {
+            ...input,
+            _actorRole: user?.role,
+            _actorIsMasterAdmin: Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin"),
+        });
         return reply.status(201).send(newUser);
     }
     async getUsers(request, reply) {
@@ -116,44 +120,58 @@ class AdminController {
     // Roles & Permissions
     async getRoles(request, reply) {
         const user = request.user;
-        const isMasterAdmin = Boolean(user?.isMasterAdmin || user?.role === "master_admin");
+        const isMasterAdmin = Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin");
         const roles = await admin_service_js_1.adminService.getRoles(user?.tenantId, isMasterAdmin);
         return reply.status(200).send(roles);
     }
     async createRole(request, reply) {
         const user = request.user;
         const input = admin_schema_js_1.createRoleSchema.parse(request.body);
-        const newRole = await admin_service_js_1.adminService.createRole(user?.tenantId, input);
+        const newRole = await admin_service_js_1.adminService.createRole(user?.tenantId, {
+            ...input,
+            _actorRole: user?.role,
+            _actorIsMasterAdmin: Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin"),
+        });
         return reply.status(201).send(newRole);
     }
     async updateRole(request, reply) {
         const user = request.user;
         const { id } = request.params;
         const input = admin_schema_js_1.updateRoleSchema.parse(request.body);
-        const updated = await admin_service_js_1.adminService.updateRole(user?.tenantId, id, input);
+        const updated = await admin_service_js_1.adminService.updateRole(user?.tenantId, id, {
+            ...input,
+            _actorRole: user?.role,
+            _actorIsMasterAdmin: Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin"),
+        });
         return reply.status(200).send(updated);
     }
     async deleteRole(request, reply) {
         const user = request.user;
         const { id } = request.params;
-        const result = await admin_service_js_1.adminService.deleteRole(user?.tenantId, id);
+        const result = await admin_service_js_1.adminService.deleteRole(user?.tenantId, id, {
+            actorRole: user?.role,
+            actorIsMasterAdmin: Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin"),
+        });
         return reply.status(200).send(result);
     }
     async getPermissionMatrix(request, reply) {
         const user = request.user;
-        const isMasterAdmin = Boolean(user?.isMasterAdmin || user?.role === "master_admin");
+        const isMasterAdmin = Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin");
         const matrix = await admin_service_js_1.adminService.getPermissionMatrix(user?.tenantId, isMasterAdmin);
         return reply.status(200).send(matrix);
     }
     async updatePermissionMatrix(request, reply) {
         const user = request.user;
+        const isMasterAdmin = Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin");
         const body = request.body;
-        const result = await admin_service_js_1.adminService.updatePermissionMatrix(user?.tenantId, body);
+        const result = await admin_service_js_1.adminService.updatePermissionMatrix(user?.tenantId, body, isMasterAdmin);
         return reply.status(200).send(result);
     }
     async testPermissionAccess(request, reply) {
+        const user = request.user;
+        const isMasterAdmin = Boolean(user?.isMasterAdmin || String(user?.role || "").toLowerCase() === "master_admin");
         const body = request.body;
-        const result = await admin_service_js_1.adminService.testPermissionAccess(body);
+        const result = await admin_service_js_1.adminService.testPermissionAccess(body, user?.tenantId, isMasterAdmin);
         return reply.status(200).send(result);
     }
     async updateUserRoleMapping(request, reply) {

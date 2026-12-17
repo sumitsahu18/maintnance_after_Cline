@@ -47,7 +47,7 @@ export function FinishedGoodsPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Staged Finished Pallets"
           value="105 Pallets"
@@ -76,7 +76,7 @@ export function FinishedGoodsPage() {
 
       {/* Finished Goods Table */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
             Staged Outbound Shipments & Bay Allocation
           </h3>

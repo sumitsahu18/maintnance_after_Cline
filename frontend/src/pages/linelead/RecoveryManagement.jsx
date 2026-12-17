@@ -186,7 +186,7 @@ export function RecoveryManagement() {
 
       {/* Countermeasures Options */}
       <Card style={{ backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
           <h3 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
             Available Recovery Countermeasures
           </h3>
@@ -300,7 +300,7 @@ export function RecoveryManagement() {
           }}>
             {/* Modal Header */}
             <div style={{
-              display: "flex",
+              display: "flex", flexWrap: "wrap", gap: "8px",
               justifyContent: "space-between",
               alignItems: "center",
               padding: "16px 20px",
@@ -342,7 +342,7 @@ export function RecoveryManagement() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "var(--text-primary)", marginBottom: "6px" }}>
                     Action Type

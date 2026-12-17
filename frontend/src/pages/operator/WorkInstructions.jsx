@@ -129,7 +129,7 @@ export function WorkInstructions() {
               <Badge variant="amber">WAITING FOR JOB</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
               <div style={{ padding: "16px", borderRadius: "10px", backgroundColor: "#FDFBF8", border: "1px solid #E8DDCF" }}>
                 <div style={{ fontSize: "11px", fontWeight: 800, color: "#B27E33", textTransform: "uppercase", marginBottom: "6px" }}>Step 1</div>
                 <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", marginBottom: "4px" }}>Check Assigned Jobs</div>

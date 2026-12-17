@@ -77,7 +77,7 @@ export function DowntimeImpact() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Total Financial Loss"
           value={`$${totalDirectCost.toLocaleString()}`}
@@ -113,11 +113,11 @@ export function DowntimeImpact() {
       </div>
 
       {/* Main Grid: Line Impact Table & ROI Simulator */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Line by Line Financial Loss */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Facility Downtime Cost Breakdown
@@ -164,7 +164,7 @@ export function DowntimeImpact() {
 
         {/* What-If Reliability ROI Calculator */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Reliability ROI & MTTR Reduction Simulator
@@ -178,7 +178,7 @@ export function DowntimeImpact() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "6px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", fontSize: "12px", marginBottom: "6px" }}>
                 <span>Target MTTR Reduction:</span>
                 <strong style={{ color: "#38BDF8" }}>{targetMttrReduction}% Reduction</strong>
               </div>
@@ -194,7 +194,7 @@ export function DowntimeImpact() {
             </div>
 
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "6px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", fontSize: "12px", marginBottom: "6px" }}>
                 <span>Average Line Cost per Hour:</span>
                 <strong style={{ color: "#F59E0B" }}>${hourlyLineCost.toLocaleString()} / hr</strong>
               </div>
@@ -216,7 +216,7 @@ export function DowntimeImpact() {
                 borderRadius: "8px",
                 backgroundColor: "rgba(16, 185, 129, 0.12)",
                 border: "1px solid rgba(16, 185, 129, 0.3)",
-                display: "flex",
+                display: "flex", flexWrap: "wrap", gap: "8px",
                 justifyContent: "space-between",
                 alignItems: "center"
               }}

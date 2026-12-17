@@ -44,6 +44,19 @@ class ProductionController {
         const data = await production_service_js_1.productionService.updateOrderStatus(tenantId, request.params.id, status);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Order status advanced to ${status}`));
     }
+    async generateOrderFromSchedule(request, reply) {
+        const body = request.body || {};
+        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const userId = request.user?.userId || request.user?.id;
+        const data = await production_service_js_1.productionService.generateOrderFromSchedule(tenantId, body.apsScheduleId || body.scheduleId, body, userId);
+        return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Production Order generated from approved schedule"));
+    }
+    async recordOrderProductionOutput(request, reply) {
+        const body = request.body || {};
+        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const data = await production_service_js_1.productionService.recordOrderProductionOutput(tenantId, request.params.id, body);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Production output recorded"));
+    }
     async deleteOrder(request, reply) {
         const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
         const data = await production_service_js_1.productionService.deleteOrder(tenantId, request.params.id);

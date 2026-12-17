@@ -88,7 +88,8 @@ class PlanningController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async createShipment(request, reply) {
-        const data = await planning_service_js_1.planningService.createShipment(request.user.tenantId, request.body);
+        const input = planning_schema_js_1.createShipmentSchema.parse(request.body ?? {});
+        const data = await planning_service_js_1.planningService.createShipment(request.user.tenantId, input);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Outbound freight booking created successfully"));
     }
     async updateShipmentStatus(request, reply) {
@@ -109,15 +110,42 @@ class PlanningController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async createApsSchedule(request, reply) {
-        const input = request.body ? request.body : {};
-        const plantId = await (0, tenantContext_js_1.resolvePlantId)(request.user.tenantId, request.user.plantId);
-        const data = await planning_service_js_1.planningService.createApsSchedule(request.user.tenantId, plantId || "default-plant", input);
-        return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "APS Schedule block published"));
+        const input = planning_schema_js_1.createApsScheduleSchema.parse(request.body ?? {});
+        const user = request.user || {};
+        const plantId = await (0, tenantContext_js_1.resolvePlantId)(user.tenantId, user.plantId);
+        const data = await planning_service_js_1.planningService.createApsSchedule(user.tenantId, plantId || "default-plant", {
+            ...input,
+            overrideAuthorizedBy: input.overrideAuthorizedBy || user.email || user.name,
+            overrideRole: input.overrideRole || user.role,
+        });
+        return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "APS Schedule block created"));
+    }
+    async updateApsSchedule(request, reply) {
+        const input = planning_schema_js_1.updateApsScheduleSchema.parse(request.body ?? {});
+        const user = request.user || {};
+        const data = await planning_service_js_1.planningService.updateApsSchedule(user.tenantId, request.params.id, {
+            ...input,
+            overrideAuthorizedBy: input.overrideAuthorizedBy || user.email || user.name,
+            overrideRole: input.overrideRole || user.role,
+        });
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Schedule ${request.params.id} updated without duplicates`));
+    }
+    async approveApsSchedule(request, reply) {
+        const user = request.user || {};
+        const body = request.body || {};
+        const approvedBy = body.approvedBy || user.email || user.name || "Planner";
+        const data = await planning_service_js_1.planningService.approveApsSchedule(user.tenantId, request.params.id, approvedBy);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Schedule ${request.params.id} approved`));
     }
     async rescheduleApsSchedule(request, reply) {
-        const input = request.body ? request.body : {};
-        const scheduleId = request.params.id || input.scheduleId;
-        const data = await planning_service_js_1.planningService.rescheduleApsSchedule(request.user.tenantId, scheduleId, input);
+        const input = planning_schema_js_1.rescheduleApsScheduleSchema.parse(request.body ?? {});
+        const user = request.user || {};
+        const scheduleId = request.params.id || input.scheduleId || "";
+        const data = await planning_service_js_1.planningService.rescheduleApsSchedule(user.tenantId, scheduleId, {
+            ...input,
+            overrideAuthorizedBy: input.overrideAuthorizedBy || user.email || user.name,
+            overrideRole: input.overrideRole || user.role,
+        });
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Schedule run ${scheduleId} successfully rescheduled`));
     }
     async splitApsSchedule(request, reply) {
@@ -132,7 +160,13 @@ class PlanningController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "APS schedule sequence optimized"));
     }
     async getCapacityCalculations(request, reply) {
-        const data = await planning_service_js_1.planningService.getCapacityCalculations(request.user.tenantId, request.user.plantId);
+        const query = request.query || {};
+        const workingDays = query.workingDays ? Number(query.workingDays) : undefined;
+        const shiftsPerDay = query.shiftsPerDay ? Number(query.shiftsPerDay) : undefined;
+        const data = await planning_service_js_1.planningService.getCapacityCalculations(request.user.tenantId, request.user.plantId, {
+            workingDays,
+            shiftsPerDay,
+        });
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getWorkCenters(request, reply) {
@@ -172,6 +206,14 @@ class PlanningController {
         const data = await planning_service_js_1.planningService.generateMrpBaselineRequirements(request.user.tenantId, request.user.plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Material requirements generated from demand orders and BOMs"));
     }
+    async approveMrpRequirement(request, reply) {
+        const user = request.user || {};
+        const body = request.body || {};
+        const id = request.params?.id || body.id;
+        const approvedBy = body.approvedBy || user.email || user.name || "Planner";
+        const data = await planning_service_js_1.planningService.approveMrpPlan(user.tenantId, id, approvedBy);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, id ? `MRP plan ${id} approved` : "MRP plans approved"));
+    }
     async getPromotionCampaigns(request, reply) {
         const plantId = await (0, tenantContext_js_1.resolvePlantId)(request.user.tenantId, request.user.plantId);
         const data = await planning_service_js_1.planningService.listPromotionCampaigns(request.user.tenantId, plantId);
@@ -196,13 +238,13 @@ class PlanningController {
     }
     // MRP Engine Run Simulation
     async runMrpEngine(request, reply) {
-        const input = request.body ? request.body : {};
+        const input = planning_schema_js_1.runMrpEngineSchema.parse(request.body ?? {});
         const data = await planning_service_js_1.planningService.runMrpEngineCalculation(request.user.tenantId, request.user.plantId || "default-plant", input);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "MRP calculation complete! Requirements exploded across BOM levels."));
     }
     // Purchase Requisitions (Raise PO)
     async createPurchaseRequisition(request, reply) {
-        const input = request.body ? request.body : {};
+        const input = planning_schema_js_1.createPurchaseRequisitionSchema.parse(request.body ?? {});
         const data = await planning_service_js_1.planningService.createPurchaseRequisition(request.user.tenantId, request.user.plantId || "default-plant", input);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, `Purchase Requisition ${data.reqNumber} generated successfully!`));
     }
@@ -212,7 +254,7 @@ class PlanningController {
     }
     // Material Shortages Expediting
     async expediteShortage(request, reply) {
-        const input = request.body ? request.body : {};
+        const input = planning_schema_js_1.expediteShortageSchema.parse(request.body ?? {});
         const data = await planning_service_js_1.planningService.expediteMaterialShortage(request.user.tenantId, request.user.plantId || "default-plant", input);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
@@ -222,7 +264,7 @@ class PlanningController {
     }
     // Safety Stock Policies
     async updateSafetyStock(request, reply) {
-        const input = request.body ? request.body : {};
+        const input = planning_schema_js_1.updateSafetyStockPolicySchema.parse(request.body ?? {});
         const data = await planning_service_js_1.planningService.updateSafetyStockPolicy(request.user.tenantId, request.user.plantId || "default-plant", input);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Safety buffer policy updated successfully!`));
     }

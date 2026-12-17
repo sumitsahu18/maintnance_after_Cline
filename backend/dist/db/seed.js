@@ -62,7 +62,10 @@ async function runDatabaseSeed() {
         ];
         const seededRoles = {};
         for (const r of roleDefinitions) {
-            let [existingRole] = await database_js_1.db.select().from(index_js_1.roles).where((0, drizzle_orm_1.eq)(index_js_1.roles.code, r.code)).limit(1);
+            // Role codes are tenant-scoped in practice. Reusing a role found only by
+            // code can attach a new tenant's user to another tenant's role and make
+            // authentication correctly reject that user as roleless.
+            let [existingRole] = await database_js_1.db.select().from(index_js_1.roles).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(index_js_1.roles.code, r.code), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(index_js_1.roles.tenantId, demoTenant.id), (0, drizzle_orm_1.isNull)(index_js_1.roles.tenantId)))).limit(1);
             if (!existingRole) {
                 [existingRole] = await database_js_1.db
                     .insert(index_js_1.roles)

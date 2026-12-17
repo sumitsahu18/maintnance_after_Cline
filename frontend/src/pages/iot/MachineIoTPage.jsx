@@ -107,7 +107,7 @@ export function MachineIoTPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
             <select
               className="form-select"
-              style={{ height: "36px", minWidth: "240px", fontWeight: 700 }}
+              style={{ height: "36px", minWidth: "min(100%, 240px)", fontWeight: 700 }}
               value={selectedMachine}
               onChange={(e) => setSelectedMachine(e.target.value)}
             >
@@ -127,7 +127,7 @@ export function MachineIoTPage() {
       </Card>
 
       {/* 6 Real-Time Live Telemetry Gauges */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         
         {/* Vibration RMS */}
         <StatCard
@@ -193,7 +193,7 @@ export function MachineIoTPage() {
 
       {/* Live Waveform Stream Chart */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <div
@@ -226,7 +226,7 @@ export function MachineIoTPage() {
       </Card>
 
       {/* Threshold Alarms Config & Edge Device Topology */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Active Threshold Rules */}
         <Card>
@@ -255,7 +255,7 @@ export function MachineIoTPage() {
               </Badge>
             </div>
 
-            <div style={{ padding: "10px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ padding: "10px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <strong style={{ color: "#FFFFFF", fontSize: "13px" }}>Hydraulic Pressure Lower Bound</strong>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>Warning: &lt; 4.5 bar | Critical: &lt; 3.5 bar</div>
@@ -271,7 +271,7 @@ export function MachineIoTPage() {
             Edge Gateway Hardware Status
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "10px", fontSize: "12px" }}>
             <div style={{ padding: "10px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px" }}>
               <span style={{ color: "var(--text-muted)" }}>Edge Protocol:</span>
               <div style={{ fontWeight: 700, color: "#38BDF8" }}>MQTT / Sparkplug B</div>

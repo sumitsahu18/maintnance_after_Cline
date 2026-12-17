@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useRole } from "../../context/RoleContext";
 import { useApp } from "../../context/AppContext";
 import {
@@ -16,9 +16,30 @@ import {
   ShieldCheck
 } from "lucide-react";
 
+function resolvePostLoginRoute(location, fallbackRoute) {
+  let savedRoute = "";
+  try {
+    savedRoute = sessionStorage.getItem("maintenx_redirect_after_login") || "";
+  } catch {
+    // ignore
+  }
+  const candidate = location?.state?.from || savedRoute;
+  if (
+    typeof candidate === "string" &&
+    candidate.startsWith("/") &&
+    !candidate.startsWith("//") &&
+    candidate !== "/login" &&
+    candidate !== "/"
+  ) {
+    return candidate;
+  }
+  return fallbackRoute;
+}
+
 export function Login() {
   const navigate = useNavigate();
-  const { loginWithCredentials } = useRole();
+  const location = useLocation();
+  const { loginWithCredentials, isAuthenticated, authReady, currentRole, canAccessPath } = useRole();
   const { addToast } = useApp();
 
   const [username, setUsername] = useState("");
@@ -63,7 +84,12 @@ export function Login() {
       if (res?.success) {
         const displayName = res.user?.name || (res.user?.firstName ? `${res.user.firstName} ${res.user.lastName || ""}`.trim() : "User");
         addToast(`Authenticated as ${res.role?.label || "User"} (${displayName})! Welcome to MaintenX OS.`, "success");
-        navigate(res.role?.defaultRoute || "/command-center");
+        try {
+          sessionStorage.removeItem("maintenx_redirect_after_login");
+        } catch {
+          // ignore
+        }
+        navigate(res.role?.defaultRoute || "/dashboard", { replace: true });
         return;
       }
     } catch (err) {
@@ -107,6 +133,16 @@ export function Login() {
     }
   };
 
+  if (authReady && isAuthenticated) {
+    const fallbackRoute = currentRole?.defaultRoute || "/dashboard";
+    const candidateRoute = resolvePostLoginRoute(location, fallbackRoute);
+    const targetRoute =
+      typeof canAccessPath === "function" && canAccessPath(candidateRoute)
+        ? candidateRoute
+        : fallbackRoute;
+    return <Navigate to={targetRoute} replace />;
+  }
+
   return (
     <div className="login-page-wrapper">
       {/* Inline styles for custom amber glassmorphism keyframes and responsive layout */}
@@ -136,12 +172,14 @@ export function Login() {
         }
         .login-page-wrapper {
           min-height: 100vh;
+          min-height: 100dvh;
           display: flex;
           align-items: center;
           justify-content: center;
           background-color: #F6F3EE;
           background: radial-gradient(circle at 30% 30%, #FCFAF7 0%, #F3ECE2 100%);
-          padding: 24px;
+          padding: clamp(10px, 3vw, 24px);
+          padding-bottom: max(16px, env(safe-area-inset-bottom));
           overflow-x: hidden;
           position: relative;
         }
@@ -167,12 +205,13 @@ export function Login() {
           display: flex;
           flex-direction: column;
           justify-content: flex-end;
-          padding: 44px;
+          padding: clamp(20px, 4vw, 44px);
           min-height: 580px;
+          min-width: 0;
           border-right: 1px solid var(--border-subtle);
         }
         .login-hero-title {
-          font-size: 34px;
+          font-size: clamp(22px, 3vw, 34px);
           font-weight: 900;
           color: #FFFFFF;
           letter-spacing: -0.02em;
@@ -186,12 +225,13 @@ export function Login() {
           margin: 0;
         }
         .login-right-panel {
-          padding: 44px 48px;
+          padding: clamp(22px, 4vw, 44px) clamp(16px, 4vw, 48px);
           display: flex;
           flex-direction: column;
           gap: 24px;
           justify-content: center;
           background-color: #FCFAF7;
+          min-width: 0;
         }
         .login-inputs-stack {
           display: flex;
@@ -202,6 +242,7 @@ export function Login() {
         @media (max-width: 900px) {
           .login-page-wrapper {
             padding: 12px;
+            padding-bottom: max(16px, env(safe-area-inset-bottom));
             align-items: flex-start;
             overflow-y: auto;
           }
@@ -213,21 +254,40 @@ export function Login() {
             min-height: auto;
           }
           .login-left-panel {
-            min-height: 200px;
-            padding: 24px 18px;
+            min-height: 185px;
+            padding: 22px 18px;
             border-right: none;
             border-bottom: 1px solid var(--border-subtle);
           }
           .login-hero-title {
-            font-size: 24px;
+            font-size: 22px;
           }
           .login-hero-desc {
             font-size: 12px;
             line-height: 1.4;
           }
           .login-right-panel {
-            padding: 28px 20px;
-            gap: 20px;
+            padding: 24px 18px;
+            gap: 18px;
+          }
+          .form-input-amber {
+            font-size: 16px !important;
+          }
+        }
+        @media (max-width: 400px) {
+          .login-page-wrapper {
+            padding: 8px;
+          }
+          .login-left-panel {
+            min-height: 160px;
+            padding: 16px 14px;
+          }
+          .login-hero-title {
+            font-size: 19px;
+          }
+          .login-right-panel {
+            padding: 18px 14px;
+            gap: 14px;
           }
         }
       `}</style>
@@ -346,7 +406,7 @@ export function Login() {
             </button>
 
             {/* Logo & Client Branding Header */}
-            <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
               <div
                 style={{
                   display: "flex",
@@ -359,14 +419,14 @@ export function Login() {
                   src="/great_canadian_meat_logo.png"
                   alt="The Great Canadian Meat Company"
                   style={{
-                    height: "46px",
-                    maxWidth: "78px",
+                    height: "42px",
+                    maxWidth: "70px",
                     objectFit: "contain"
                   }}
                 />
               </div>
-              <div>
-                <h1 style={{ fontSize: "21px", fontWeight: 900, color: "#2B1D11", letterSpacing: "-0.4px", margin: 0, lineHeight: 1.15 }}>
+              <div style={{ minWidth: 0 }}>
+                <h1 style={{ fontSize: "clamp(17px, 4.5vw, 21px)", fontWeight: 900, color: "#2B1D11", letterSpacing: "-0.4px", margin: 0, lineHeight: 1.15 }}>
                   The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
                 </h1>
                 <p style={{ fontSize: "11.5px", color: "var(--text-secondary)", margin: "3px 0 0 0", fontWeight: 600 }}>
@@ -524,7 +584,7 @@ export function Login() {
               </div>
 
               {/* Auxiliary Row: Remember Me & Security Status */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "2px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginTop: "2px" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: "7px", cursor: "pointer", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)" }}>
                   <input
                     type="checkbox"

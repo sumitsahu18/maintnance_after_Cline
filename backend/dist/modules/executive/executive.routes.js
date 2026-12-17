@@ -3,8 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.executiveRoutes = executiveRoutes;
 const executive_controller_js_1 = require("./executive.controller.js");
 const authenticate_js_1 = require("../../middleware/authenticate.js");
+const authorize_js_1 = require("../../middleware/authorize.js");
 async function executiveRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
+    fastify.addHook("preHandler", (0, authorize_js_1.authorizeRoles)([
+        "executive", "plant_manager", "admin", "company_admin", "system_admin", "super_admin", "master_admin",
+    ]));
     fastify.get("/dashboard", { schema: { tags: ["Executive"], summary: "Get Executive Dashboard Overview" } }, executive_controller_js_1.executiveController.getDashboardSummary.bind(executive_controller_js_1.executiveController));
     fastify.post("/dashboard/sync", { schema: { tags: ["Executive"], summary: "Sync Executive Portfolio Data" } }, executive_controller_js_1.executiveController.syncDashboardData.bind(executive_controller_js_1.executiveController));
     fastify.post("/dashboard/export", { schema: { tags: ["Executive"], summary: "Export Executive Board Summary Report" } }, executive_controller_js_1.executiveController.exportBoardReport.bind(executive_controller_js_1.executiveController));

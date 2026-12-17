@@ -296,7 +296,7 @@ export function AIPlanningAssistant() {
               backgroundColor: "var(--bg-card-subtle)",
               border: "1px solid var(--border-subtle)",
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
               gap: "10px",
               fontSize: "12px"
             }}

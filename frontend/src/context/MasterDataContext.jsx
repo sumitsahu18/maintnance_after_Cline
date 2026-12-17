@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import masterDataService from "../services/masterDataService";
 import adminService from "../services/adminService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
+
+const ADMIN_ROLES = ["admin", "company_admin", "system_admin", "super_admin", "master_admin"];
 
 const MasterDataContext = createContext();
 
@@ -235,6 +239,9 @@ export const INITIAL_ROLE_PERMISSIONS = {
 // ============================================================================
 
 export function MasterDataProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId, currentRole } = useRole();
+  const activeRole = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+  const canFetchMatrix = Boolean(authReady && isAuthenticated && apiClient.getToken() && ADMIN_ROLES.includes(activeRole));
   // Purge old cached mock/dummy data once so DB truth is displayed
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -520,9 +527,12 @@ export function MasterDataProvider({ children }) {
   useEffect(() => { localStorage.setItem("mx_master_audit_logs", JSON.stringify(auditLogs)); }, [auditLogs]);
   useEffect(() => { localStorage.setItem("mx_master_permissions", JSON.stringify(rolePermissions)); }, [rolePermissions]);
 
-  // Synchronize Master Data with Fastify REST API on mount & plant change
+  // Synchronize Master Data with Fastify REST API on mount, auth ready & plant change
   useEffect(() => {
     async function fetchLiveMasterData() {
+      if (!apiClient.getToken() || !authReady || !isAuthenticated) {
+        return;
+      }
       try {
         const [
           liveCompanies,
@@ -698,13 +708,15 @@ export function MasterDataProvider({ children }) {
         const assetTypeArr = safeArr(liveAssetTypes);
         if (assetTypeArr) setAssetTypes(assetTypeArr);
 
-        try {
-          const liveMatrix = await adminService.getPermissionMatrix();
-          if (liveMatrix && typeof liveMatrix === "object" && Object.keys(liveMatrix).length > 0) {
-            setRolePermissions((prev) => ({ ...prev, ...liveMatrix }));
+        if (canFetchMatrix) {
+          try {
+            const liveMatrix = await adminService.getPermissionMatrix();
+            if (liveMatrix && typeof liveMatrix === "object" && Object.keys(liveMatrix).length > 0) {
+              setRolePermissions((prev) => ({ ...prev, ...liveMatrix }));
+            }
+          } catch (e) {
+            console.warn("Live permission matrix sync fallback:", e.message);
           }
-        } catch (e) {
-          console.warn("Live permission matrix sync fallback:", e.message);
         }
       } catch (err) {
         console.warn("MasterData backend sync fallback:", err.message);
@@ -745,7 +757,9 @@ export function MasterDataProvider({ children }) {
       setUsers([]);
       setUserInvitations([]);
       setAuditLogs([]);
-      fetchLiveMasterData();
+      if (apiClient.getToken()) {
+        fetchLiveMasterData();
+      }
     };
     window.addEventListener("maintenx:tenant_changed", onTenantChanged);
     window.addEventListener("maintenx:auth_ready", onTenantChanged);
@@ -753,7 +767,7 @@ export function MasterDataProvider({ children }) {
       window.removeEventListener("maintenx:tenant_changed", onTenantChanged);
       window.removeEventListener("maintenx:auth_ready", onTenantChanged);
     };
-  }, [activePlantId]);
+  }, [activePlantId, authReady, isAuthenticated, canFetchMatrix]);
 
   // ============================================================================
   // CENTRALIZED AUDIT LOGGING HELPER

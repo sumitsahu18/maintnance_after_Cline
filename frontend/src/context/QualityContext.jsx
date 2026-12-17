@@ -1,10 +1,29 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { INITIAL_QUALITY_CHECKS, DEVIATIONS_HOLDS } from "../data/mockQuality";
 import qualityService from "../services/qualityService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
+
+const QUALITY_ROLES = [
+  "quality",
+  "supervisor",
+  "line_lead",
+  "operator",
+  "plant_manager",
+  "admin",
+  "company_admin",
+  "system_admin",
+  "super_admin",
+  "master_admin",
+];
 
 const QualityContext = createContext();
 
 export function QualityProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId, currentRole } = useRole();
+  const activeRole = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+  const canAccessQuality = Boolean(authReady && isAuthenticated && apiClient.getToken() && QUALITY_ROLES.includes(activeRole));
+
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
   const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
   const isTenantActive = Boolean(hasTenant || hasAuthToken);
@@ -16,6 +35,10 @@ export function QualityProvider({ children }) {
   const [isLoading, setIsLoading] = useState(false);
 
   const syncWithBackend = useCallback(async () => {
+    const role = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+    if (!apiClient.getToken() || !isAuthenticated || !QUALITY_ROLES.includes(role)) {
+      return;
+    }
     setIsLoading(true);
     try {
       const [remoteChecks, remoteQueue, remoteHolds] = await Promise.allSettled([
@@ -41,11 +64,17 @@ export function QualityProvider({ children }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authenticatedRoleId, currentRole?.id, isAuthenticated]);
 
   useEffect(() => {
-    syncWithBackend();
-  }, [syncWithBackend]);
+    if (canAccessQuality) {
+      syncWithBackend();
+    } else {
+      setQualityChecks([]);
+      setDeviations([]);
+      setReleaseQueue([]);
+    }
+  }, [canAccessQuality, syncWithBackend]);
 
   useEffect(() => {
     const handleTenantChanged = () => {
@@ -54,10 +83,11 @@ export function QualityProvider({ children }) {
       setReleaseQueue([]);
       localStorage.removeItem("flowstate_quality_checks");
       localStorage.removeItem("flowstate_deviations");
+      syncWithBackend();
     };
     window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
     return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
-  }, []);
+  }, [syncWithBackend]);
 
   useEffect(() => {
     localStorage.setItem("flowstate_quality_checks", JSON.stringify(qualityChecks));

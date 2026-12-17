@@ -24,48 +24,15 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
   const compareRevObj = revisions.find((r) => r.revision === compareWithRevision) || revisions[1];
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: "rgba(38, 22, 3, 0.55)",
-        backdropFilter: "blur(4px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 9999,
-        padding: "16px"
-      }}
-    >
+    <div className="modal-backdrop" onClick={onClose}>
       <div
-        style={{
-          backgroundColor: "#FFFFFF",
-          borderRadius: "14px",
-          width: "100%",
-          maxWidth: "780px",
-          maxHeight: "90vh",
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
-          border: "1px solid var(--border-subtle)",
-          overflow: "hidden"
-        }}
+        className="modal-content"
+        style={{ maxWidth: "780px" }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div
-          style={{
-            padding: "18px 22px",
-            borderBottom: "1px solid var(--border-subtle)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            backgroundColor: "var(--bg-card-subtle)"
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
             <div
               style={{
                 width: "36px",
@@ -74,19 +41,20 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
                 backgroundColor: "rgba(200, 149, 71, 0.15)",
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center"
+                justifyContent: "center",
+                flexShrink: 0
               }}
             >
               <History size={18} color="#B27E33" />
             </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                   Revision History & Audit Trace
                 </h3>
                 <Badge variant="cyan">{entityCode}</Badge>
               </div>
-              <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px" }}>
+              <div style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px", wordBreak: "break-word" }}>
                 {entityTitle}
               </div>
             </div>
@@ -100,7 +68,8 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
               cursor: "pointer",
               padding: "6px",
               borderRadius: "6px",
-              color: "var(--text-muted)"
+              color: "var(--text-muted)",
+              flexShrink: 0
             }}
           >
             <X size={18} />
@@ -108,7 +77,7 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
         </div>
 
         {/* Tab Toggle */}
-        <div style={{ display: "flex", gap: "4px", padding: "12px 22px 0", borderBottom: "1px solid var(--border-subtle)" }}>
+        <div className="tabs-nav-container" style={{ padding: "8px 16px 0", backgroundColor: "#FFFFFF" }}>
           <button
             onClick={() => setActiveTab("timeline")}
             style={{
@@ -151,7 +120,7 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
         </div>
 
         {/* Content Body */}
-        <div style={{ padding: "22px", overflowY: "auto", flex: 1 }}>
+        <div className="modal-body">
           {activeTab === "timeline" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               {revisions.map((rev, index) => {
@@ -209,7 +178,7 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
             /* Comparison View */
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               {/* Revision Pickers */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "8px" }}>
+              <div className="grid-2" style={{ gap: "16px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "8px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Base Revision</label>
                   <select
@@ -240,8 +209,8 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
               </div>
 
               {/* Comparison Table */}
-              <div style={{ overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: "8px" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+              <div className="scroll-x-touch" style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px" }}>
+                <table style={{ width: "100%", minWidth: "480px", borderCollapse: "collapse", fontSize: "12px" }}>
                   <thead>
                     <tr style={{ backgroundColor: "var(--bg-card-subtle)", borderBottom: "1px solid var(--border-subtle)" }}>
                       <th style={{ padding: "10px", textAlign: "left", color: "var(--text-secondary)" }}>Attribute / Parameter</th>
@@ -291,7 +260,7 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
         </div>
 
         {/* Footer */}
-        <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border-subtle)", display: "flex", justifyContent: "flex-end" }}>
+        <div className="modal-footer modal-responsive-footer">
           <Button variant="secondary" onClick={onClose} style={{ fontSize: "12px" }}>
             Close History
           </Button>

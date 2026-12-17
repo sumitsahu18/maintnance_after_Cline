@@ -55,7 +55,7 @@ export function QRModal() {
           }}
         >
           {/* High visual quality simulated SVG QR Matrix */}
-          <svg width="180" height="180" viewBox="0 0 180 180" fill="none">
+          <svg width="180" height="180" viewBox="0 0 180 180" fill="none" style={{ width: "min(180px, 60vw)", height: "auto" }}>
             <rect width="180" height="180" fill="#FFFFFF" />
             {/* Top-Left Corner Box */}
             <rect x="15" y="15" width="40" height="40" fill="#0F172A" rx="4" />
@@ -101,8 +101,8 @@ export function QRModal() {
           </svg>
         </div>
 
-        <div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+        <div style={{ maxWidth: "100%" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
             <span style={{ fontFamily: "var(--font-mono)", fontSize: "16px", fontWeight: 700, color: "var(--accent-blue)" }}>
               {code}
             </span>

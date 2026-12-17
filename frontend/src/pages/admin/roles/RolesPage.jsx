@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   ShieldCheck,
   Users,
@@ -72,6 +72,7 @@ export function RolesPage() {
   const [editingRole, setEditingRole] = useState(null);
   const [editFormData, setEditFormData] = useState({ name: "", description: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [newRole, setNewRole] = useState({
     name: "",
     description: "",
@@ -88,28 +89,36 @@ export function RolesPage() {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting || submitLockRef.current || !editingRole) return;
     if (!editFormData.name.trim()) {
       addToast("Please provide a role title.", "warning");
       return;
     }
 
     try {
+      submitLockRef.current = true;
       setIsSubmitting(true);
-      if (updateRole) {
-        await updateRole(editingRole.dbId || editingRole.id || editingRole.code, editFormData);
-      }
-      addToast(`Role "${editFormData.name}" updated successfully!`, "success");
+      const payload = {
+        name: editFormData.name.trim(),
+        description: editFormData.description?.trim() ?? "",
+      };
+      const updated = updateRole
+        ? await updateRole(editingRole.dbId || editingRole.id || editingRole.code, payload)
+        : null;
+      addToast(`Role "${updated?.name || payload.name}" updated successfully!`, "success");
       setEditingRole(null);
     } catch (err) {
       addToast("Failed to update role: " + err.message, "error");
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deletingRole) return;
+    if (!deletingRole || isSubmitting || submitLockRef.current) return;
     try {
+      submitLockRef.current = true;
       setIsSubmitting(true);
       if (deleteRole) {
         await deleteRole(deletingRole.dbId || deletingRole.id || deletingRole.code);
@@ -119,13 +128,14 @@ export function RolesPage() {
     } catch (err) {
       addToast("Failed to delete role: " + err.message, "error");
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || submitLockRef.current) return;
     if (!canManageRoles) {
       addToast("Unauthorized: Only administrators can create roles.", "error");
       return;
@@ -136,6 +146,7 @@ export function RolesPage() {
     }
 
     try {
+      submitLockRef.current = true;
       setIsSubmitting(true);
       const created = addRole ? await addRole(newRole) : null;
       addToast(`Role "${created?.name || newRole.name}" registered successfully!`, "success");
@@ -147,6 +158,7 @@ export function RolesPage() {
     } catch (err) {
       addToast("Failed to create role: " + err.message, "error");
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -164,7 +176,7 @@ export function RolesPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Roles & Permissions
@@ -190,7 +202,7 @@ export function RolesPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -221,7 +233,7 @@ export function RolesPage() {
       </div>
 
       {/* Roles Grid */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: displayRoles.length === 0 ? "1fr" : "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px", width: "100%", minWidth: 0 }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: displayRoles.length === 0 ? "1fr" : "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "16px", width: "100%", minWidth: 0 }}>
         {displayRoles.length === 0 ? (
           <Card style={{ padding: "48px 24px", textAlign: "center", border: "1px dashed var(--border-subtle)", background: "var(--bg-card)" }}>
             <div style={{ display: "inline-flex", padding: "16px", borderRadius: "50%", background: "rgba(16, 185, 129, 0.1)", marginBottom: "16px" }}>
@@ -347,7 +359,7 @@ export function RolesPage() {
       {editingRole && (
         <div className="modal-backdrop" onClick={() => setEditingRole(null)}>
           <div className="modal-content" style={{ maxWidth: "480px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Pencil size={18} color="#D97706" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
@@ -384,7 +396,7 @@ export function RolesPage() {
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px", borderTop: "1px solid var(--border-subtle)", paddingTop: "14px" }}>
-                <Button variant="secondary" onClick={() => setEditingRole(null)}>
+                <Button variant="secondary" disabled={isSubmitting} onClick={() => setEditingRole(null)}>
                   Cancel
                 </Button>
                 <Button variant="primary" type="submit" disabled={isSubmitting}>
@@ -400,7 +412,7 @@ export function RolesPage() {
       {viewingRole && (
         <div className="modal-backdrop" onClick={() => setViewingRole(null)}>
           <div className="modal-content" style={{ maxWidth: "480px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Eye size={18} color="#0284C7" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
@@ -413,7 +425,7 @@ export function RolesPage() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>Role Title</span>
                   <strong style={{ color: "var(--text-primary)", fontSize: "14px" }}>{viewingRole.name}</strong>
@@ -466,7 +478,7 @@ export function RolesPage() {
       {deletingRole && (
         <div className="modal-backdrop" onClick={() => setDeletingRole(null)}>
           <div className="modal-content" style={{ maxWidth: "420px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: "rgba(220, 38, 38, 0.12)", color: "#DC2626", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <AlertTriangle size={15} />
@@ -491,10 +503,12 @@ export function RolesPage() {
               )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "6px", borderTop: "1px solid var(--border-subtle)", paddingTop: "14px" }}>
-                <Button variant="secondary" onClick={() => setDeletingRole(null)}>
+                <Button variant="secondary" disabled={isSubmitting} onClick={() => setDeletingRole(null)}>
                   Cancel
                 </Button>
                 <button
+                  type="button"
+                  disabled={isSubmitting}
                   onClick={handleConfirmDelete}
                   style={{
                     padding: "8px 16px",
@@ -504,10 +518,11 @@ export function RolesPage() {
                     fontWeight: 700,
                     fontSize: "12px",
                     border: "none",
-                    cursor: "pointer"
+                    opacity: isSubmitting ? 0.6 : 1,
+                    cursor: isSubmitting ? "not-allowed" : "pointer"
                   }}
                 >
-                  Yes, Delete Role
+                  {isSubmitting ? "Deleting..." : "Yes, Delete Role"}
                 </button>
               </div>
             </div>
@@ -525,7 +540,7 @@ export function RolesPage() {
           }}
         >
           <div className="modal-content" style={{ maxWidth: "480px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
                 Add Role
               </h2>

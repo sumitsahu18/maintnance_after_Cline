@@ -352,13 +352,6 @@ export function MachineCapabilityPage() {
       addToast(`Asset ${editingAsset.assetId || editingAsset.name} updated!`, "success");
       setEditingAsset(null);
       await fetchLiveAssets();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.assetId || created?.id,
-          code: created?.assetCode || created?.assetId,
-          name: created?.name || newAsset.name.trim(),
-        });
-      }
     } catch (err) {
       addToast(`Failed to update asset: ${err.message}`, "error");
     }
@@ -375,13 +368,6 @@ export function MachineCapabilityPage() {
       }
       addToast(`Asset ${asset.assetId || asset.name} status changed to ${next}!`, "info");
       await fetchLiveAssets();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.assetId || created?.id,
-          code: created?.assetCode || created?.assetId,
-          name: created?.name || newAsset.name.trim(),
-        });
-      }
     } catch (err) {
       addToast(`Failed to update status: ${err.message}`, "error");
     }
@@ -399,13 +385,6 @@ export function MachineCapabilityPage() {
       }
       addToast(`Asset "${asset.name}" (${asset.assetId}) deleted!`, "info");
       await fetchLiveAssets();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.assetId || created?.id,
-          code: created?.assetCode || created?.assetId,
-          name: created?.name || newAsset.name.trim(),
-        });
-      }
     } catch (err) {
       addToast(`Failed to delete asset: ${err.message}`, "error");
     }
@@ -415,7 +394,7 @@ export function MachineCapabilityPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Machines &amp; Assets
@@ -436,7 +415,7 @@ export function MachineCapabilityPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -506,8 +485,8 @@ export function MachineCapabilityPage() {
       <Card style={{ padding: "18px", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
         {/* Table Toolbar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "240px" }}>
-            <div style={{ position: "relative", minWidth: "220px", flex: 1 }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 240px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 220px)", flex: 1 }}>
               <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
               <input
                 type="text"
@@ -523,7 +502,7 @@ export function MachineCapabilityPage() {
               value={criticalityFilter}
               onChange={(e) => setCriticalityFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "170px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "min(100%, 170px)", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Priorities</option>
               <option value="CRITICAL">Critical (P1 / Class A)</option>
@@ -535,7 +514,7 @@ export function MachineCapabilityPage() {
               value={lineFilter}
               onChange={(e) => setLineFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "160px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "min(100%, 160px)", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Lines</option>
               {lines.map((l) => (
@@ -723,7 +702,7 @@ export function MachineCapabilityPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Settings size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -739,7 +718,7 @@ export function MachineCapabilityPage() {
               {/* Form to add custom category */}
               <form onSubmit={handleCreateAssetType} style={{ padding: "14px", backgroundColor: "#FFFBF2", borderRadius: "10px", border: "1px solid #F5E6CC", display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div style={{ fontSize: "12px", fontWeight: 800, color: "#8C5E1A" }}>+ Add New Category / Machine Type to Database</div>
-                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "10px" }}>
+                <div className="responsive-split-2-1" style={{ display: "grid",  gap: "10px" }}>
                   <div>
                     <label style={{ fontSize: "10px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Category / Type Name *</label>
                     <input
@@ -871,7 +850,7 @@ export function MachineCapabilityPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <ShieldCheck size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -887,7 +866,7 @@ export function MachineCapabilityPage() {
               {/* Form to add custom criticality level */}
               <form onSubmit={handleCreateCriticalityLevel} style={{ padding: "14px", backgroundColor: "#FFFBF2", borderRadius: "10px", border: "1px solid #F5E6CC", display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div style={{ fontSize: "12px", fontWeight: 800, color: "#8C5E1A" }}>+ Add New Criticality Rating to Database</div>
-                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "10px" }}>
+                <div className="responsive-split-2-1" style={{ display: "grid",  gap: "10px" }}>
                   <div>
                     <label style={{ fontSize: "10px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Rating Name *</label>
                     <input
@@ -1019,7 +998,7 @@ export function MachineCapabilityPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Cpu size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -1045,9 +1024,9 @@ export function MachineCapabilityPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                     <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Asset Type</label>
                     <button
                       type="button"
@@ -1103,9 +1082,9 @@ export function MachineCapabilityPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                     <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Criticality Rating</label>
                     <button
                       type="button"
@@ -1195,7 +1174,7 @@ export function MachineCapabilityPage() {
             }}
           >
             {/* Modal Header */}
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <Cpu size={20} color="#B27E33" />
                 <div>
@@ -1249,7 +1228,7 @@ export function MachineCapabilityPage() {
             <div style={{ padding: "22px", overflowY: "auto", flex: 1 }}>
               {activeDetailTab === "info" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
                     <div>
                       <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Criticality</div>
                       <div style={{ fontSize: "13px", fontWeight: 700, color: "#DC2626", marginTop: "2px" }}>{viewingAsset.criticality}</div>
@@ -1353,7 +1332,7 @@ export function MachineCapabilityPage() {
                     ))
                   ) : (
                     <div style={{ backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", padding: "10px", fontSize: "12px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between" }}>
                         <strong>Added to Machine Register</strong>
                         <span style={{ color: "var(--text-muted)" }}>{viewingAsset.installDate || "2024-03-15"}</span>
                       </div>
@@ -1402,7 +1381,7 @@ export function MachineCapabilityPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -1427,7 +1406,7 @@ export function MachineCapabilityPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Asset Type</label>
                   <select
@@ -1477,7 +1456,7 @@ export function MachineCapabilityPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Criticality Rating</label>
                   <select
@@ -1521,7 +1500,7 @@ export function MachineCapabilityPage() {
       {deletingAsset && (
         <div className="modal-backdrop" onClick={() => setDeletingAsset(null)}>
           <div className="modal-content" style={{ maxWidth: "460px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <AlertTriangle size={18} color="#DC2626" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>Delete Machine Asset</h2>

@@ -202,7 +202,7 @@ export function BreakdownDetail() {
               <span style={{ color: "var(--text-muted)" }}>Target Asset Tag:</span>
               <span style={{ fontWeight: 600, color: "#38BDF8" }}>{bd.assetId}</span>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border-subtle)" }}>
               <span style={{ color: "var(--text-muted)" }}>Linked Work Order:</span>
               <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{bd.linkedWorkOrder || "—"}</span>
             </div>

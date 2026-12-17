@@ -478,7 +478,7 @@ export function PMChecklistExecute() {
 
                     {/* Failure Warning Card */}
                     {isFail && (
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "#FCA5A5", fontSize: "12px" }}>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "#FCA5A5", fontSize: "12px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                           <AlertOctagon size={16} color="#EF4444" />
                           <span>Check Failed! Value {item.actualValue} {item.unit} violates limit {item.limitText}.</span>
@@ -529,7 +529,7 @@ export function PMChecklistExecute() {
           Supervisor PM Sign-Off & Change Log
         </h3>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div className="responsive-split-2" style={{ display: "grid",  gap: "16px" }}>
           <div className="form-group">
             <label className="form-label">Reviewing Supervisor</label>
             <input

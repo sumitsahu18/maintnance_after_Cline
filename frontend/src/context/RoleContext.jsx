@@ -471,6 +471,51 @@ export function getNavigationSection(item) {
   return "Reports & Administration";
 }
 
+function normalizeRoleId(roleCode) {
+  const code = String(roleCode || "").toLowerCase().trim();
+  if (!code) return "";
+  if (code === "master_admin") return "master_admin";
+  if (["admin", "company_admin", "system_admin", "super_admin"].includes(code)) return "admin";
+  return code;
+}
+
+function parseJwtPayload(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+}
+
+function isJwtExpired(token) {
+  const payload = parseJwtPayload(token);
+  if (!payload || typeof payload.exp !== "number") return false;
+  return payload.exp * 1000 <= Date.now();
+}
+
+function isExplicitAuthRejection(err) {
+  const status = err?.status;
+  const code = String(err?.code || err?.data?.error?.code || "").toUpperCase();
+  const msg = String(err?.message || "");
+  if (status === 401 || status === 403) return true;
+  if ([
+    "UNAUTHORIZED",
+    "INVALID_TOKEN",
+    "INVALID_IDENTITY",
+    "TENANT_INACTIVE",
+    "TENANT_SUSPENDED",
+    "ACCOUNT_SUSPENDED",
+    "ACCOUNT_DEACTIVATED"
+  ].includes(code)) {
+    return true;
+  }
+  return /no authenticated identity/i.test(msg);
+}
+
 const RoleContext = createContext();
 
 export function RoleProvider({ children }) {
@@ -513,7 +558,8 @@ export function RoleProvider({ children }) {
     let isMounted = true;
     const syncSession = async () => {
       const token = apiClient.getToken();
-      if (!token) {
+      if (!token || isJwtExpired(token)) {
+        if (token) apiClient.setToken(null);
         sessionStorage.removeItem("flowstate_auth");
         localStorage.removeItem("flowstate_auth");
         if (isMounted) {
@@ -530,8 +576,7 @@ export function RoleProvider({ children }) {
         if (isMounted) {
           const t = data.tenant;
           const roleCode = String(data.user.role).toLowerCase();
-          const roleId = roleCode === "master_admin" ? "master_admin" :
-            ["admin", "company_admin", "system_admin", "super_admin"].includes(roleCode) ? "admin" : roleCode;
+          const roleId = data.user.isMasterAdmin === true ? "master_admin" : normalizeRoleId(roleCode);
           const baseRole = ROLES.find((r) => r.id === roleId);
           const role = baseRole || {
             id: roleId,
@@ -540,19 +585,36 @@ export function RoleProvider({ children }) {
             module: "",
             user: {},
           };
-          setCurrentRole({
-            ...role,
+
+          let savedPerspectiveRole = null;
+          try {
+            const rawSaved = localStorage.getItem("flowstate_current_role");
+            const parsedSaved = rawSaved ? JSON.parse(rawSaved) : null;
+            const canKeepPerspective =
+              parsedSaved?.id &&
+              (roleId === "master_admin" || (roleId === "admin" && parsedSaved.id !== "master_admin"));
+            if (canKeepPerspective) {
+              savedPerspectiveRole = ROLES.find((r) => r.id === parsedSaved.id) || null;
+            }
+          } catch {
+            // ignore
+          }
+
+          const effectiveRole = savedPerspectiveRole || role;
+          setCurrentRole((prev) => ({
+            ...effectiveRole,
             user: {
-              ...role.user,
+              ...effectiveRole.user,
               id: data.user.id,
               email: data.user.email,
-              name: data.user.name || `${data.user.firstName || ""} ${data.user.lastName || ""}`.trim(),
-              role: data.user.roleName || role.label,
-              tenant: t || null,
-              company: t?.name || "",
-              companyName: t?.name || "",
+              name: data.user.name || `${data.user.firstName || ""} ${data.user.lastName || ""}`.trim() || effectiveRole.user?.name,
+              role: data.user.roleName || effectiveRole.label,
+              tenant: t || prev?.user?.tenant || null,
+              company: t?.name || prev?.user?.company || "",
+              companyName: t?.name || prev?.user?.companyName || "",
+              createdAt: data.user.createdAt || t?.createdAt || prev?.user?.createdAt,
             },
-          });
+          }));
           setAuthenticatedRoleId(roleId);
           setIsAuthenticated(true);
           sessionStorage.setItem("flowstate_auth", "true");
@@ -568,14 +630,42 @@ export function RoleProvider({ children }) {
 
           }
         }
-      } catch {
-        apiClient.setToken(null);
-        sessionStorage.removeItem("flowstate_auth");
-        localStorage.removeItem("flowstate_auth");
-        localStorage.removeItem("flowstate_current_role");
-        localStorage.removeItem("flowstate_user_profile");
-        if (isMounted) setIsAuthenticated(false);
-        if (isMounted) setAuthenticatedRoleId(null);
+      } catch (err) {
+        const currentToken = apiClient.getToken();
+        const jwtPayload = currentToken ? parseJwtPayload(currentToken) : null;
+        const hasAuthFlag =
+          localStorage.getItem("flowstate_auth") === "true" ||
+          sessionStorage.getItem("flowstate_auth") === "true";
+
+        let savedRoleId = "";
+        try {
+          const parsedSaved = JSON.parse(localStorage.getItem("flowstate_current_role") || "null");
+          savedRoleId = parsedSaved?.id || "";
+        } catch {
+          // ignore
+        }
+
+        const fallbackRoleId = normalizeRoleId(
+          jwtPayload?.isMasterAdmin ? "master_admin" : (jwtPayload?.role || savedRoleId)
+        );
+
+        // Only wipe the persisted session when the server explicitly rejects the token/identity.
+        // Transient network errors or 5xx cold-starts should not log the user out on refresh.
+        if (!isExplicitAuthRejection(err) && currentToken && !isJwtExpired(currentToken) && fallbackRoleId && (hasAuthFlag || savedRoleId)) {
+          console.warn("Session verification deferred due to transient error:", err?.message || err);
+          if (isMounted) {
+            setAuthenticatedRoleId(fallbackRoleId);
+            setIsAuthenticated(true);
+          }
+        } else {
+          apiClient.setToken(null);
+          sessionStorage.removeItem("flowstate_auth");
+          localStorage.removeItem("flowstate_auth");
+          localStorage.removeItem("flowstate_current_role");
+          localStorage.removeItem("flowstate_user_profile");
+          if (isMounted) setIsAuthenticated(false);
+          if (isMounted) setAuthenticatedRoleId(null);
+        }
       } finally {
         if (isMounted) setAuthReady(true);
       }
@@ -585,6 +675,17 @@ export function RoleProvider({ children }) {
   }, []);
 
   const setRoleById = (roleId) => {
+    if (isAuthenticated) {
+      if (roleId === "master_admin" && authenticatedRoleId !== "master_admin") {
+        return;
+      }
+      if (roleId === "admin" && !["admin", "master_admin"].includes(authenticatedRoleId)) {
+        return;
+      }
+      if (!["admin", "master_admin"].includes(authenticatedRoleId) && roleId !== authenticatedRoleId) {
+        return;
+      }
+    }
     const found = ROLES.find((r) => r.id === roleId);
     if (found) {
       const tenantObj = currentRole?.user?.tenant || (localStorage.getItem("maintenx_tenant_name") ? {
@@ -698,8 +799,7 @@ export function RoleProvider({ children }) {
 
       // Prioritize the role assigned in PostgreSQL
       const backendRoleCode = String(userObj.role).toLowerCase();
-      const targetRoleId = backendRoleCode === "master_admin" ? "master_admin" :
-        ["admin", "company_admin", "system_admin", "super_admin"].includes(backendRoleCode) ? "admin" : backendRoleCode;
+      const targetRoleId = userObj.isMasterAdmin === true ? "master_admin" : normalizeRoleId(backendRoleCode);
       const found = ROLES.find((r) => r.id === targetRoleId) || {
         id: targetRoleId,
         label: userObj.roleName || backendRoleCode,
@@ -767,6 +867,7 @@ export function RoleProvider({ children }) {
       setAuthenticatedRoleId(null);
       setAuthReady(true);
       sessionStorage.removeItem("flowstate_auth");
+      sessionStorage.removeItem("maintenx_redirect_after_login");
       localStorage.removeItem("flowstate_auth");
       localStorage.removeItem("flowstate_current_role");
       localStorage.removeItem("flowstate_user_profile");
@@ -970,7 +1071,47 @@ export function RoleProvider({ children }) {
 
   const canAccessPath = (path) => {
     if (!currentRole) return true;
-    if (currentRole.id === "admin" || currentRole.id === "master_admin") return true;
+
+    const rawClean = path.split("?")[0].split("#")[0];
+    let cleanPath = rawClean;
+    try {
+      cleanPath = decodeURIComponent(rawClean);
+    } catch (_) { }
+    const normalizedPath = cleanPath.toLowerCase().replace(/\s+/g, "-");
+
+    if (currentRole.id === "admin" || currentRole.id === "master_admin") {
+      const adminAllowedPrefixes = [
+        "/dashboard",
+        "/admin",
+        "/users",
+        "/roles",
+        "/organization",
+        "/master-data",
+        "/integrations",
+        "/data-health",
+        "/security",
+        "/configuration",
+        "/audit-logs",
+        "/migration",
+        "/system-reports",
+        "/support",
+        "/governance",
+        "/audit",
+        "/pricing",
+        "/notifications",
+        "/profile",
+        "/app",
+        "/",
+      ];
+      if (currentRole.id === "master_admin") {
+        adminAllowedPrefixes.push("/master");
+      }
+      return adminAllowedPrefixes.some((p) => {
+        if (p === "/") return cleanPath === "/";
+        const normP = p.toLowerCase();
+        return cleanPath === p || cleanPath.startsWith(`${p}/`) || normalizedPath === normP || normalizedPath.startsWith(`${normP}/`);
+      });
+    }
 
     // Enforce subscription plan module entitlement only if explicitly disabled
     const requiredModule = getPathModule(path);
@@ -1032,13 +1173,6 @@ export function RoleProvider({ children }) {
     } else if (currentRole.id === "operator") {
       allowedPaths.push("/operator");
     }
-
-    const rawClean = path.split("?")[0].split("#")[0];
-    let cleanPath = rawClean;
-    try {
-      cleanPath = decodeURIComponent(rawClean);
-    } catch (_) { }
-    const normalizedPath = cleanPath.toLowerCase().replace(/\s+/g, "-");
 
     return allowedPaths.some((p) => {
       if (p === "/") return cleanPath === "/";

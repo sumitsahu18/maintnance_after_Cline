@@ -49,6 +49,12 @@ export function ScheduleVersions() {
     loadVersions();
   }, []);
 
+  useEffect(() => {
+    if (Array.isArray(ctxVersions) && ctxVersions.length > 0 && scheduleVersions.length === 0) {
+      setScheduleVersions(ctxVersions);
+    }
+  }, [ctxVersions]);
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!versionTitle.trim()) {
@@ -57,24 +63,16 @@ export function ScheduleVersions() {
     }
 
     try {
-      const res = await planningService.createScheduleVersion({
-        title: versionTitle,
-        reason: versionReason
-      });
+      const res = await createScheduleVersion(versionTitle, versionReason);
       if (res) {
-        setScheduleVersions((prev) => [res, ...prev]);
+        setScheduleVersions((prev) => [res, ...prev.filter((v) => v.versionId !== res.versionId)]);
       }
-      if (createScheduleVersion) {
-        createScheduleVersion(versionTitle, versionReason);
-      }
-      addToast(`Version baseline "${versionTitle}" created & synced with API!`, "success");
-    } catch (err) {
-      console.warn("Create schedule version API fallback:", err.message);
-      addToast(`Version baseline created locally.`, "success");
-    } finally {
       setIsModalOpen(false);
       setVersionTitle("");
       setVersionReason("");
+    } catch (err) {
+      console.error("Create schedule version failed:", err);
+      addToast(err?.message || "Failed to save schedule version to database.", "error");
     }
   };
 
@@ -170,7 +168,7 @@ export function ScheduleVersions() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -302,7 +300,7 @@ export function ScheduleVersions() {
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
             overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <GitBranch size={18} color="#8B6914" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -391,7 +389,7 @@ export function ScheduleVersions() {
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
             overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <FileText size={18} color="#8B6914" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -411,7 +409,7 @@ export function ScheduleVersions() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", fontSize: "12px" }}>
                 <div style={{ padding: "10px", backgroundColor: "#FAF8F5", borderRadius: "6px" }}>
                   <span style={{ color: "var(--text-muted)" }}>Batches Count:</span>
                   <div style={{ fontWeight: 800, color: "var(--text-primary)", marginTop: "2px" }}>{viewingDiffVersion.ordersCount || 4} Orders</div>

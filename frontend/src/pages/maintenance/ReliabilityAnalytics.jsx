@@ -261,7 +261,7 @@ export function ReliabilityAnalytics() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px"
         }}
       >
@@ -443,7 +443,7 @@ export function ReliabilityAnalytics() {
               </div>
             </Card>
           ) : (
-            <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px" }}>
+            <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "16px" }}>
               <Card>
                 <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "14px" }}>
                   Top 80/20 Failure Breakdown Pareto by Machine
@@ -507,7 +507,7 @@ export function ReliabilityAnalytics() {
       {/* TAB 3: BAD ACTORS & REPEAT FAILURES */}
       {activeTab === "bad_actors" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
             <h3 style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)" }}>
               Chronic Repeat Failures (Past 90 Days)
             </h3>
@@ -606,7 +606,7 @@ export function ReliabilityAnalytics() {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
                         gap: "10px",
                         padding: "12px",
                         backgroundColor: "var(--bg-card-subtle)",
@@ -643,9 +643,9 @@ export function ReliabilityAnalytics() {
       {/* TAB 4: RELIABILITY TRENDS & WEIBULL MODELING */}
       {activeTab === "trends" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px" }}>
+          <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "16px" }}>
             <Card>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                 <div>
                   <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                     Monthly MTBF Trend
@@ -664,7 +664,7 @@ export function ReliabilityAnalytics() {
             </Card>
 
             <Card>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                 <div>
                   <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                     Monthly Maintenance Spend vs Budget ($ USD)
@@ -688,7 +688,7 @@ export function ReliabilityAnalytics() {
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "10px" }}>
               Reliability Modeling Parameters & Life-Cycle Analysis
             </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
               <div style={{ padding: "14px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
                 <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>Weibull Beta (β) Shape Factor</div>
                 <div style={{ fontSize: "18px", fontWeight: 800, color: "#38BDF8", marginTop: "4px" }}>β = {weibull.beta}</div>

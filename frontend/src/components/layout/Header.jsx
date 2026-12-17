@@ -58,7 +58,7 @@ export function Header() {
   } = useApp();
 
   const navigate = useNavigate();
-  const { currentRole, setRoleById, logout } = useRole();
+  const { currentRole, setRoleById, logout, authenticatedRoleId, isAuthenticated } = useRole();
   const { company } = useMasterData();
 
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -95,9 +95,33 @@ export function Header() {
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 
+  const headerRef = useRef(null);
   const profileDropdownRef = useRef(null);
   const notificationsDropdownRef = useRef(null);
   const roleDropdownRef = useRef(null);
+
+  // Sync dynamic header height CSS token for mobile/tablet drawer top offset
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty("--app-header-height", `${h}px`);
+      }
+    };
+    syncHeight();
+    let ro;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+    }
+    window.addEventListener("resize", syncHeight);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", syncHeight);
+    };
+  }, []);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -143,57 +167,37 @@ export function Header() {
 
   return (
     <header
+      ref={headerRef}
       className="app-header"
-      style={{
-        width: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        position: "sticky",
-        top: 0,
-        zIndex: 40,
-        backdropFilter: "blur(14px)",
-        backgroundColor: "var(--bg-header, #FFFDF9)",
-        borderBottom: "1px solid var(--border-subtle, #EFEAE2)",
-        padding: "10px 20px",
-        gap: "16px"
-      }}
     >
       {/* Far Left: Branding Logo & Hamburger Menu Toggle */}
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
+      <div className="header-brand-wrap">
         {/* Client Logo - The Great Canadian Meat Company */}
-        <div
-          style={{
-            height: "36px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0
-          }}
-        >
+        <div className="header-brand-logo-wrap">
           <img
             src="/great_canadian_meat_logo.png"
             alt="The Great Canadian Meat Company"
-            style={{ height: "32px", maxWidth: "55px", objectFit: "contain" }}
+            style={{ height: "30px", maxWidth: "48px", objectFit: "contain" }}
           />
         </div>
 
         {/* Branding Title */}
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "13px", fontWeight: 900, letterSpacing: "-0.2px", color: "var(--text-primary, #261603)", lineHeight: 1, marginBottom: "2px", whiteSpace: "nowrap" }}>
+        <div className="header-brand-text-wrap">
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+            <span className="header-brand-title">
               The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
             </span>
           </div>
-          <span className="header-logo-subtext" style={{ fontSize: "8px", color: "var(--text-muted, #8C7B6E)", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" }}>
+          <span className="header-logo-subtext">
             MANUFACTURING CLOUD
           </span>
         </div>
 
         {/* Sidebar Toggle Button (3 Lines Menu Icon) */}
         <button
+          type="button"
           onClick={() => {
-            if (window.innerWidth <= 768) {
+            if (window.innerWidth <= 1024) {
               setMobileMenuOpen(!mobileMenuOpen);
             } else {
               setSidebarCollapsed(!sidebarCollapsed);
@@ -206,15 +210,16 @@ export function Header() {
             width: "34px",
             height: "34px",
             borderRadius: "10px",
-            backgroundColor: "#FFFFFF",
-            border: "1px solid var(--border-subtle, #EFEAE2)",
+            backgroundColor: mobileMenuOpen ? "var(--bg-card-subtle, #FAF6F0)" : "#FFFFFF",
+            border: mobileMenuOpen ? "1.5px solid #C89547" : "1px solid var(--border-subtle, #EFEAE2)",
             color: "var(--text-secondary, #6B5B4E)",
             cursor: "pointer",
             boxShadow: "0 1px 3px rgba(70, 45, 15, 0.04)",
-            marginLeft: "4px",
+            marginLeft: "2px",
             flexShrink: 0,
             transition: "all 0.15s ease"
           }}
+          aria-label="Toggle Sidebar Menu"
           title="Toggle Sidebar Menu"
         >
           <Menu size={18} />
@@ -222,7 +227,7 @@ export function Header() {
       </div>
 
       {/* Center: Search Input Bar */}
-      <div style={{ flex: 1, display: "flex", justifyContent: "center", maxWidth: "560px", minWidth: 0 }}>
+      <div className="header-search-wrap">
         <div
           onClick={() => setIsSearchOpen(true)}
           className="header-search-box"
@@ -265,103 +270,121 @@ export function Header() {
       </div>
 
       {/* Far Right: Role Switcher, Notification Bell, User Avatar */}
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
-        {/* Role Switcher Dropdown */}
-        <div ref={roleDropdownRef} style={{ position: "relative", flexShrink: 0 }}>
-          <button
-            onClick={() => {
-              setShowRoleSubmenu(!showRoleSubmenu);
-              setShowNotificationsMenu(false);
-              setShowProfileMenu(false);
-            }}
-            style={{
-              height: "36px",
-              padding: "0 12px",
-              borderRadius: "10px",
-              backgroundColor: showRoleSubmenu ? "var(--bg-card-subtle, #FAF6F0)" : "#FFFFFF",
-              border: showRoleSubmenu ? "1.5px solid #C89547" : "1px solid var(--border-subtle, #EFEAE2)",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              cursor: "pointer",
-              color: "var(--text-primary, #261603)",
-              boxShadow: "0 1px 3px rgba(70, 45, 15, 0.04)",
-              fontSize: "12px",
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-              transition: "all 0.15s ease"
-            }}
-            title="Switch Active Role"
-          >
-            <ShieldCheck size={15} color="#B27E33" style={{ flexShrink: 0 }} />
-            <span style={{ maxWidth: "135px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {currentRole?.label || "Switch Role"}
-            </span>
-            <ChevronDown size={14} color="#8C7B6E" style={{ flexShrink: 0 }} />
-          </button>
+      <div className="header-actions-wrap">
+        {/* Role Switcher Dropdown (only expose roles the authenticated session is permitted to assume) */}
+        {(() => {
+          const effectiveAuthRole = isAuthenticated ? authenticatedRoleId : currentRole?.id;
+          const allowedSwitchRoles =
+            effectiveAuthRole === "master_admin"
+              ? ROLES
+              : effectiveAuthRole === "admin"
+                ? ROLES.filter((r) => r.id !== "master_admin")
+                : ROLES.filter((r) => r.id === (effectiveAuthRole || currentRole?.id));
+          const canSwitchRole = allowedSwitchRoles.length > 1;
 
-          {showRoleSubmenu && (
-            <div
-              style={{
-                position: "absolute",
-                right: 0,
-                top: "44px",
-                width: "240px",
-                backgroundColor: "#FFFFFF",
-                border: "1px solid var(--border-highlight, #E2B670)",
-                borderRadius: "14px",
-                boxShadow: "0 14px 36px rgba(70, 45, 15, 0.15)",
-                zIndex: 110,
-                padding: "8px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "4px",
-                maxHeight: "360px",
-                overflowY: "auto"
-              }}
-            >
-              <div style={{ padding: "4px 8px 6px", fontSize: "11px", fontWeight: 800, color: "#8C7B6E", textTransform: "uppercase", letterSpacing: "0.05em", borderBottom: "1px solid #EFEAE2" }}>
-                Switch Role ({ROLES.length})
-              </div>
-              {ROLES.map((r) => {
-                const isActive = currentRole?.id === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    onClick={() => {
-                      const targetRoute = r.id === "admin" ? "/dashboard" : r.defaultRoute;
-                      setShowRoleSubmenu(false);
-                      React.startTransition(() => {
-                        setRoleById(r.id);
-                        navigate(targetRoute, { replace: true });
-                      });
-                      addToast(`Switched to ${r.label}`, "success");
-                    }}
-                    style={{
-                      width: "100%",
-                      textAlign: "left",
-                      padding: "8px 10px",
-                      borderRadius: "8px",
-                      border: "none",
-                      backgroundColor: isActive ? "rgba(200, 149, 71, 0.14)" : "transparent",
-                      color: isActive ? "#8C5B23" : "#261603",
-                      fontSize: "12px",
-                      fontWeight: isActive ? 800 : 600,
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "8px"
-                    }}
-                  >
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
-                    {isActive && <CheckCircle size={14} color="#B27E33" style={{ flexShrink: 0 }} />}
-                  </button>
-                );
-              })}
+          return (
+            <div ref={roleDropdownRef} style={{ position: "relative", flexShrink: 0 }}>
+              <button
+                type="button"
+                className="header-role-btn"
+                onClick={() => {
+                  if (!canSwitchRole) return;
+                  setShowRoleSubmenu(!showRoleSubmenu);
+                  setShowNotificationsMenu(false);
+                  setShowProfileMenu(false);
+                }}
+                style={{
+                  height: "36px",
+                  padding: "0 12px",
+                  borderRadius: "10px",
+                  backgroundColor: showRoleSubmenu ? "var(--bg-card-subtle, #FAF6F0)" : "#FFFFFF",
+                  border: showRoleSubmenu ? "1.5px solid #C89547" : "1px solid var(--border-subtle, #EFEAE2)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  cursor: canSwitchRole ? "pointer" : "default",
+                  color: "var(--text-primary, #261603)",
+                  boxShadow: "0 1px 3px rgba(70, 45, 15, 0.04)",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  transition: "all 0.15s ease"
+                }}
+                title={canSwitchRole ? "Switch Active Role" : "Active Role"}
+              >
+                <ShieldCheck size={15} color="#B27E33" style={{ flexShrink: 0 }} />
+                <span className="header-role-label" style={{ maxWidth: "135px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {currentRole?.label || "Role"}
+                </span>
+                {canSwitchRole && <ChevronDown size={14} color="#8C7B6E" style={{ flexShrink: 0 }} />}
+              </button>
+
+              {canSwitchRole && showRoleSubmenu && (
+                <div
+                  className="header-dropdown-popover"
+                  style={{
+                    position: "absolute",
+                    right: 0,
+                    top: "44px",
+                    width: "240px",
+                    maxWidth: "calc(100vw - 16px)",
+                    backgroundColor: "#FFFFFF",
+                    border: "1px solid var(--border-highlight, #E2B670)",
+                    borderRadius: "14px",
+                    boxShadow: "0 14px 36px rgba(70, 45, 15, 0.15)",
+                    zIndex: 110,
+                    padding: "8px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    maxHeight: "360px",
+                    overflowY: "auto"
+                  }}
+                >
+                  <div style={{ padding: "4px 8px 6px", fontSize: "11px", fontWeight: 800, color: "#8C7B6E", textTransform: "uppercase", letterSpacing: "0.05em", borderBottom: "1px solid #EFEAE2" }}>
+                    Switch Role ({allowedSwitchRoles.length})
+                  </div>
+                  {allowedSwitchRoles.map((r) => {
+                    const isActive = currentRole?.id === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => {
+                          const targetRoute = r.id === "admin" ? "/dashboard" : r.defaultRoute;
+                          setShowRoleSubmenu(false);
+                          React.startTransition(() => {
+                            setRoleById(r.id);
+                            navigate(targetRoute, { replace: true });
+                          });
+                          addToast(`Switched to ${r.label}`, "success");
+                        }}
+                        style={{
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "8px 10px",
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor: isActive ? "rgba(200, 149, 71, 0.14)" : "transparent",
+                          color: isActive ? "#8C5B23" : "#261603",
+                          fontSize: "12px",
+                          fontWeight: isActive ? 800 : 600,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px"
+                        }}
+                      >
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
+                        {isActive && <CheckCircle size={14} color="#B27E33" style={{ flexShrink: 0 }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          );
+        })()}
 
         {/* Notification Bell Dropdown */}
         <div ref={notificationsDropdownRef} style={{ position: "relative", flexShrink: 0 }}>
@@ -416,12 +439,13 @@ export function Header() {
           {/* Notifications Popover Dropdown */}
           {showNotificationsMenu && (
             <div
-              className="notifications-dropdown-popover"
+              className="notifications-dropdown-popover header-dropdown-popover"
               style={{
                 position: "absolute",
                 right: 0,
                 top: "46px",
                 width: "310px",
+                maxWidth: "calc(100vw - 16px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",
@@ -575,12 +599,13 @@ export function Header() {
           {/* Profile Dropdown Menu */}
           {showProfileMenu && (
             <div
-              className="profile-dropdown-popover"
+              className="profile-dropdown-popover header-dropdown-popover"
               style={{
                 position: "absolute",
                 right: 0,
                 top: "46px",
                 width: "240px",
+                maxWidth: "calc(100vw - 16px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",

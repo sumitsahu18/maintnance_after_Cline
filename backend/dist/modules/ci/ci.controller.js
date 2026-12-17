@@ -176,10 +176,10 @@ class CIController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `CAPA Action updated to ${status}`));
     }
     async verifyCapaEffectiveness(request, reply) {
-        const { effectivenessResult } = request.body || {};
+        const { effectivenessResult, verificationNotes, returnStatus } = request.body || {};
         const ctx = this.getUserContext(request);
-        const data = await ci_service_js_1.ciService.verifyCapaEffectiveness(request.params.id, effectivenessResult || "Verified Effective", ctx);
-        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "CAPA Action verified effective"));
+        const data = await ci_service_js_1.ciService.verifyCapaEffectiveness(request.params.id, effectivenessResult || "Effective", ctx, verificationNotes, returnStatus);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Action verification recorded"));
     }
     async deleteCapaAction(request, reply) {
         const ctx = this.getUserContext(request);
@@ -334,6 +334,11 @@ class CIController {
         const ctx = this.getUserContext(request);
         const data = await ci_service_js_1.ciService.launchRcaFromBadActor(request.params.assetId, ctx);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, `RCA launched for Bad Actor asset ${request.params.assetId}`));
+    }
+    async getResponsibleUsers(request, reply) {
+        const ctx = this.getUserContext(request);
+        const data = await ci_service_js_1.ciService.getResponsibleUsers(ctx);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
 }
 exports.CIController = CIController;

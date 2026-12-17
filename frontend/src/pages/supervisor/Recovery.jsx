@@ -327,7 +327,7 @@ export function Recovery() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                 Classification *
@@ -360,7 +360,7 @@ export function Recovery() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                 Speed Boost (%)

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const app_js_1 = require("./app.js");
 const env_js_1 = require("./config/env.js");
 const database_js_1 = require("./config/database.js");
+const migrate_core_auth_js_1 = require("./db/migrate-core-auth.js");
 const migrate_integrations_js_1 = require("./migrate-integrations.js");
 const migrate_quality_sanitation_js_1 = require("./db/migrate-quality-sanitation.js");
 const migrate_quality_checks_js_1 = require("./db/migrate-quality-checks.js");
@@ -18,6 +19,29 @@ async function start() {
     const app = await (0, app_js_1.buildApp)();
     // Check database connection
     await (0, database_js_1.checkDatabaseConnection)();
+    // Ensure Core Auth, Users, Plants, Departments & Master Admin DB schema are verified
+    try {
+        await (0, migrate_core_auth_js_1.runCoreAuthMigration)();
+    }
+    catch (err) {
+        console.warn("⚠️ Core Auth auto-migration check warning:", err.message);
+    }
+    // Ensure Master Data DB tables & columns exist before Planning and Production Orders
+    try {
+        const { runMasterDataMigration } = await import("./db/migrate-master-execution.js");
+        await runMasterDataMigration();
+    }
+    catch (err) {
+        console.warn("⚠️ Master Data auto-migration check warning:", err.message);
+    }
+    // Ensure Planning DB tables & columns exist before Production Orders
+    try {
+        const { runPlanningMigration } = await import("./db/migrate-warehouse-planning.js");
+        await runPlanningMigration();
+    }
+    catch (err) {
+        console.warn("⚠️ Planning auto-migration check warning:", err.message);
+    }
     // Ensure Production Orders DB schema is verified
     try {
         await (0, migrate_production_orders_js_1.runProductionOrdersMigration)();
@@ -94,6 +118,22 @@ async function start() {
     }
     catch (err) {
         console.warn("⚠️ QA Governance auto-migration check warning:", err.message);
+    }
+    // Ensure Warehouse, Procurement, Lot Traceability & Inventory DB tables are verified
+    try {
+        const { runWarehouseMigration } = await import("./db/migrate-warehouse-planning.js");
+        await runWarehouseMigration();
+    }
+    catch (err) {
+        console.warn("⚠️ Warehouse auto-migration check warning:", err.message);
+    }
+    // Ensure Production Execution, CI, Plant Manager & Remaining Module DB tables are verified
+    try {
+        const { runExecutionAndModulesMigration } = await import("./db/migrate-master-execution.js");
+        await runExecutionAndModulesMigration();
+    }
+    catch (err) {
+        console.warn("⚠️ Execution & Modules auto-migration check warning:", err.message);
     }
     try {
         const address = await app.listen({

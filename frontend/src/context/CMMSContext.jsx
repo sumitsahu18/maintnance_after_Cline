@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import maintenanceService from "../services/maintenanceService";
 import masterDataService from "../services/masterDataService";
 import iotService from "../services/iotService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
 import { INITIAL_ASSETS, ASSET_HIERARCHY_TREE } from "../data/mockAssets";
 import { INITIAL_WORK_ORDERS } from "../data/mockWorkOrders";
 import { INITIAL_PM_SCHEDULES, INITIAL_PM_PLANS } from "../data/mockPMSchedules";
@@ -19,6 +21,7 @@ import { DEFAULT_USER_PROFILE } from "../data/mockUserProfile";
 const CMMSContext = createContext();
 
 export function CMMSProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId } = useRole();
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
   const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
   const isTenantActive = Boolean(hasTenant || hasAuthToken);
@@ -85,9 +88,9 @@ export function CMMSProvider({ children }) {
     lastUpdated: "—"
   });
 
-  // Subscribe to live SSE telemetry stream
+  // Subscribe to live SSE telemetry stream (only when authenticated)
   useEffect(() => {
-    if (!isLiveTelemetryStreaming) return;
+    if (!isLiveTelemetryStreaming || !authReady || !isAuthenticated || !apiClient.getToken()) return;
 
     const toPacketState = (d) => ({
       assetCode: d.assetCode || d.assetId || null,
@@ -132,7 +135,7 @@ export function CMMSProvider({ children }) {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [isLiveTelemetryStreaming]);
+  }, [isLiveTelemetryStreaming, authReady, isAuthenticated]);
 
   // 11. Maintenance Labour
   const [employees, setEmployees] = useState([]);
@@ -360,6 +363,9 @@ export function CMMSProvider({ children }) {
   // Synchronize CMMS Work Orders & PM Schedules with Fastify backend
   useEffect(() => {
     async function syncCMMSBackend() {
+      if (!apiClient.getToken() || !authReady || !isAuthenticated) {
+        return;
+      }
       try {
         const [remoteWOs, remotePMs, remoteSpares, remoteAssets, remoteBreakdowns, remoteReliability, remoteCalibrations, remoteSolutions, remoteNotifs, remoteProf, remoteTemplates, remoteFailureCodes] = await Promise.allSettled([
           maintenanceService.getWorkOrders(),
@@ -478,7 +484,18 @@ export function CMMSProvider({ children }) {
       }
     }
     syncCMMSBackend();
-  }, []);
+
+    const handleTenantChanged = () => {
+      setWorkOrders([]);
+      setPmSchedules([]);
+      setBreakdowns([]);
+      if (apiClient.getToken()) {
+        syncCMMSBackend();
+      }
+    };
+    window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
+    return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
+  }, [authReady, isAuthenticated, authenticatedRoleId]);
 
   // Real-time synchronization with MasterDataContext asset changes
   useEffect(() => {

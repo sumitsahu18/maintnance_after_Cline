@@ -431,7 +431,7 @@ export function ShipmentOrders() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1400px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Outbound Shipping & Logistics Manifest
@@ -457,7 +457,7 @@ export function ShipmentOrders() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -497,7 +497,7 @@ export function ShipmentOrders() {
       <Card style={{ padding: "18px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
         {/* Search & Status Filters */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"
@@ -767,7 +767,7 @@ export function ShipmentOrders() {
       {isCreateModalOpen && (
         <div className="modal-backdrop" onClick={() => !submitting && setIsCreateModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "600px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Truck size={18} color="#8C5B23" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -780,7 +780,7 @@ export function ShipmentOrders() {
             </div>
 
             <form onSubmit={handleCreateShipment} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "80vh", overflowY: "auto" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Customer / Retail DC *</label>
                   <input
@@ -820,7 +820,7 @@ export function ShipmentOrders() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Finished Batch / Lot *</label>
                   <input
@@ -847,7 +847,7 @@ export function ShipmentOrders() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Carrier *</label>
                   <select
@@ -888,7 +888,7 @@ export function ShipmentOrders() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Trailer #</label>
                   <input
@@ -941,7 +941,7 @@ export function ShipmentOrders() {
       {isEditModalOpen && editingShipment && (
         <div className="modal-backdrop" onClick={() => !submitting && setIsEditModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "600px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Edit Shipment: {editingShipment.shipmentNumber || editingShipment.id}
               </h2>
@@ -951,7 +951,7 @@ export function ShipmentOrders() {
             </div>
 
             <form onSubmit={handleUpdateShipment} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "80vh", overflowY: "auto" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Customer / Retail DC *</label>
                   <input
@@ -988,7 +988,7 @@ export function ShipmentOrders() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Batch / Lot *</label>
                   <input
@@ -1013,7 +1013,7 @@ export function ShipmentOrders() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Carrier *</label>
                   <input
@@ -1042,7 +1042,7 @@ export function ShipmentOrders() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Ship Date *</label>
                   <input
@@ -1067,7 +1067,7 @@ export function ShipmentOrders() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Trailer #</label>
                   <input
@@ -1117,7 +1117,7 @@ export function ShipmentOrders() {
       {deleteTargetShipment && (
         <div className="modal-backdrop" onClick={() => !submitting && setDeleteTargetShipment(null)}>
           <div className="modal-content" style={{ maxWidth: "460px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#DC2626" }}>
                 <AlertTriangle size={20} />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -1161,7 +1161,7 @@ export function ShipmentOrders() {
       {selectedShipment && !isTrackModalOpen && (
         <div className="modal-backdrop" onClick={() => setSelectedShipment(null)}>
           <div className="modal-content" style={{ maxWidth: "580px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Truck size={18} color="#8C5B23" />
                 <div>
@@ -1179,7 +1179,7 @@ export function ShipmentOrders() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>
                     {selectedShipment.customer}
@@ -1191,7 +1191,7 @@ export function ShipmentOrders() {
                 {getStatusBadge(selectedShipment.status)}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Carrier:</span>
                   <strong style={{ color: "var(--text-primary)" }}>{selectedShipment.carrier}</strong>
@@ -1232,7 +1232,7 @@ export function ShipmentOrders() {
       {isTrackModalOpen && selectedShipment && (
         <div className="modal-backdrop" onClick={() => setIsTrackModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "560px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Navigation size={18} color="#0284C7" />
                 <div>
@@ -1371,7 +1371,7 @@ export function ShipmentOrders() {
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))",
                       gap: "10px",
                       backgroundColor: "var(--bg-card-subtle)",
                       padding: "12px 14px",
@@ -1574,7 +1574,7 @@ export function ShipmentOrders() {
                           Confirm Physical Lot Pick
                         </h4>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "10px" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "10px" }}>
                           <div>
                             <label className="form-label">Select Allocated Lot *</label>
                             <select
@@ -1671,7 +1671,7 @@ export function ShipmentOrders() {
                           Pack Picked Goods into Handling Pallet
                         </h4>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "10px" }}>
                           <div>
                             <label className="form-label">Pallet / Handling Unit # *</label>
                             <input
@@ -1812,7 +1812,7 @@ export function ShipmentOrders() {
                       </div>
 
                       {/* Checklist Cards */}
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                         <div
                           style={{
                             padding: "14px",
@@ -1866,7 +1866,7 @@ export function ShipmentOrders() {
                           Set Trailer & Security Seal Information
                         </h4>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+                        <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                           <div>
                             <label className="form-label">Trailer / Vehicle #</label>
                             <input

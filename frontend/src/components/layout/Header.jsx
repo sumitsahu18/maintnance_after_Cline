@@ -94,8 +94,32 @@ export function Header() {
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 
+  const headerRef = useRef(null);
   const profileDropdownRef = useRef(null);
   const notificationsDropdownRef = useRef(null);
+
+  // Sync dynamic header height CSS token for mobile/tablet drawer top offset
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty("--app-header-height", `${h}px`);
+      }
+    };
+    syncHeight();
+    let ro;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+    }
+    window.addEventListener("resize", syncHeight);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", syncHeight);
+    };
+  }, []);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -137,35 +161,14 @@ export function Header() {
 
   return (
     <header
+      ref={headerRef}
       className="app-header"
-      style={{
-        width: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        position: "sticky",
-        top: 0,
-        zIndex: 40,
-        backdropFilter: "blur(14px)",
-        backgroundColor: "var(--bg-header, #FFFDF9)",
-        borderBottom: "1px solid var(--border-subtle, #EFEAE2)",
-        padding: "10px 20px",
-        gap: "16px"
-      }}
     >
       {/* Far Left: Branding Logo & Hamburger Menu Toggle */}
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
+      <div className="header-brand-wrap">
         {/* Client Branding */}
         {CLIENT_BRANDING.logoUrl ? (
-          <div
-            style={{
-              height: "36px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0
-            }}
-          >
+          <div className="header-brand-logo-wrap">
             <img
               src={CLIENT_BRANDING.logoUrl}
               alt={CLIENT_BRANDING.companyName}
@@ -175,21 +178,22 @@ export function Header() {
         ) : null}
 
         {/* Branding Title */}
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "13px", fontWeight: 900, letterSpacing: "-0.2px", color: "var(--text-primary, #261603)", lineHeight: 1, marginBottom: "2px", whiteSpace: "nowrap" }}>
+        <div className="header-brand-text-wrap">
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+            <span className="header-brand-title">
               {CLIENT_BRANDING.primaryName} <span style={{ color: "#B27E33" }}>{CLIENT_BRANDING.accentName}</span>
             </span>
           </div>
-          <span className="header-logo-subtext" style={{ fontSize: "8px", color: "var(--text-muted, #8C7B6E)", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" }}>
+          <span className="header-logo-subtext">
             {CLIENT_BRANDING.tagline}
           </span>
         </div>
 
         {/* Sidebar Toggle Button (3 Lines Menu Icon) */}
         <button
+          type="button"
           onClick={() => {
-            if (window.innerWidth <= 768) {
+            if (window.innerWidth <= 1024) {
               setMobileMenuOpen(!mobileMenuOpen);
             } else {
               setSidebarCollapsed(!sidebarCollapsed);
@@ -202,15 +206,16 @@ export function Header() {
             width: "34px",
             height: "34px",
             borderRadius: "10px",
-            backgroundColor: "#FFFFFF",
-            border: "1px solid var(--border-subtle, #EFEAE2)",
+            backgroundColor: mobileMenuOpen ? "var(--bg-card-subtle, #FAF6F0)" : "#FFFFFF",
+            border: mobileMenuOpen ? "1.5px solid #C89547" : "1px solid var(--border-subtle, #EFEAE2)",
             color: "var(--text-secondary, #6B5B4E)",
             cursor: "pointer",
             boxShadow: "0 1px 3px rgba(70, 45, 15, 0.04)",
-            marginLeft: "4px",
+            marginLeft: "2px",
             flexShrink: 0,
             transition: "all 0.15s ease"
           }}
+          aria-label="Toggle Sidebar Menu"
           title="Toggle Sidebar Menu"
         >
           <Menu size={18} />
@@ -218,7 +223,7 @@ export function Header() {
       </div>
 
       {/* Center: Search Input Bar */}
-      <div style={{ flex: 1, display: "flex", justifyContent: "center", maxWidth: "560px", minWidth: 0 }}>
+      <div className="header-search-wrap">
         <div
           onClick={() => setIsSearchOpen(true)}
           className="header-search-box"
@@ -261,7 +266,7 @@ export function Header() {
       </div>
 
       {/* Far Right: Active Role Badge, Notification Bell, User Avatar */}
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+      <div className="header-actions-wrap">
         {/* Read-only Active Role Badge */}
         {currentRole?.label ? (
           <div
@@ -342,12 +347,13 @@ export function Header() {
           {/* Notifications Popover Dropdown */}
           {showNotificationsMenu && (
             <div
-              className="notifications-dropdown-popover"
+              className="notifications-dropdown-popover header-dropdown-popover"
               style={{
                 position: "absolute",
                 right: 0,
                 top: "46px",
                 width: "310px",
+                maxWidth: "calc(100vw - 16px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",
@@ -500,12 +506,13 @@ export function Header() {
           {/* Profile Dropdown Menu */}
           {showProfileMenu && (
             <div
-              className="profile-dropdown-popover"
+              className="profile-dropdown-popover header-dropdown-popover"
               style={{
                 position: "absolute",
                 right: 0,
                 top: "46px",
                 width: "240px",
+                maxWidth: "calc(100vw - 16px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Package,
   Plus,
@@ -259,14 +259,12 @@ export function ItemMasterPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Item Master
             </h1>
-            <Badge variant="cyan">{skus.length} Total Items</Badge>
           </div>
-          <div style={{ marginTop: "7px", color: "var(--text-secondary)", fontSize: "12px" }}>Manage SKUs, product families, units and plant assignments without changing item relationships.</div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -284,7 +282,7 @@ export function ItemMasterPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -328,8 +326,8 @@ export function ItemMasterPage() {
       <Card style={{ padding: "18px", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
         {/* Table Toolbar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "240px" }}>
-            <div style={{ position: "relative", minWidth: "200px", flex: 1 }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 240px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 200px)", flex: 1 }}>
               <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
               <input
                 type="text"
@@ -348,7 +346,7 @@ export function ItemMasterPage() {
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 className="form-input"
-                style={{ height: "36px", fontSize: "12px", width: "160px", backgroundColor: "#FFFFFF" }}
+                style={{ height: "36px", fontSize: "12px", width: "min(100%, 160px)", backgroundColor: "#FFFFFF" }}
               >
                 <option value="ALL">All Categories</option>
                 {dynamicCategories.map((c) => (
@@ -584,7 +582,7 @@ export function ItemMasterPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Package size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -597,7 +595,7 @@ export function ItemMasterPage() {
             </div>
 
             <form onSubmit={handleAddSubmit} style={{ padding: "22px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Item Code (Optional)</label>
                   <input
@@ -638,7 +636,7 @@ export function ItemMasterPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Unit *</label>
                   <select
@@ -760,7 +758,7 @@ export function ItemMasterPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -785,7 +783,7 @@ export function ItemMasterPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Category</label>
                   <select
@@ -814,7 +812,7 @@ export function ItemMasterPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Unit</label>
                   <select
@@ -914,7 +912,7 @@ export function ItemMasterPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <Package size={20} color="#B27E33" />
                 <div>
@@ -936,7 +934,7 @@ export function ItemMasterPage() {
 
             <div style={{ padding: "22px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "18px" }}>
               {/* Core Metadata */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
                 <div>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Category</div>
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>{viewingSku.category}</div>
@@ -1059,7 +1057,7 @@ export function ItemMasterPage() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <AlertTriangle size={18} color="#DC2626" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>

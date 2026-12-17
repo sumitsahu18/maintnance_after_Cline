@@ -186,9 +186,9 @@ export function CompanyDetails() {
         <div style={{ padding: "24px" }}>
           {/* TAB 1: OVERVIEW */}
           {activeTab === "overview" && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "24px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "24px" }}>
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                   <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Company Information</h3>
                   <Button
                     variant="outline"
@@ -205,7 +205,7 @@ export function CompanyDetails() {
                     Edit Details
                   </Button>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: "16px", fontSize: "14px" }}>
+                <div className="responsive-kv-grid" style={{ gap: "12px 16px", fontSize: "14px" }}>
                   <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Created Date:</span>
                   <span style={{ fontWeight: 500 }}>{company.createdAt}</span>
                   <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Status:</span>
@@ -220,7 +220,7 @@ export function CompanyDetails() {
               </div>
               <div>
                 <h3 style={{ fontSize: "16px", fontWeight: 700, marginBottom: "16px" }}>Subscription Details</h3>
-                <div style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: "16px", fontSize: "14px" }}>
+                <div className="responsive-kv-grid" style={{ gap: "12px 16px", fontSize: "14px" }}>
                   <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Current Plan:</span>
                   <span>
                     <Badge variant="primary">{company.subscription}</Badge>
@@ -237,7 +237,7 @@ export function CompanyDetails() {
           {/* TAB 2: PLANTS & SITES */}
           {activeTab === "plants" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Manufacturing Facilities & Plants</h3>
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "2px" }}>
@@ -249,7 +249,7 @@ export function CompanyDetails() {
                 </Button>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "16px" }}>
                 {(company.plantsList || [
                   { id: "PLT-MEAT-01", name: "Plant 1 - Meat Processing & Smokehouse Facility", code: "PLT-MEAT-01", location: "100 Industrial Way, Demo City, ON L1A 2B3, Canada", lines: 3, capacity: "15,000 lbs/Day", status: "Operational" },
                 ]).map((plant) => (
@@ -278,7 +278,7 @@ export function CompanyDetails() {
                       <Badge variant="emerald">{plant.status}</Badge>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
+                    <div className="responsive-split-2" style={{ display: "grid",  gap: "8px", fontSize: "12px", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
                       <div>
                         <span style={{ color: "var(--text-secondary)" }}>Location:</span>
                         <div style={{ fontWeight: 600, color: "var(--text-primary)", marginTop: "2px" }}>{plant.location}</div>
@@ -289,7 +289,7 @@ export function CompanyDetails() {
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)", fontSize: "12px" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)", fontSize: "12px" }}>
                       <span style={{ color: "var(--text-secondary)" }}>Rated Capacity:</span>
                       <span style={{ fontWeight: 700, color: "#10B981" }}>{plant.capacity || "250,000 Units/Day"}</span>
                     </div>
@@ -302,7 +302,7 @@ export function CompanyDetails() {
           {/* TAB 3: ADMINISTRATORS */}
           {activeTab === "admins" && (
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                 <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Company Administrators</h3>
               </div>
               <div style={{ padding: "16px", border: "1px solid var(--border-color)", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -326,13 +326,13 @@ export function CompanyDetails() {
           {/* TAB 4: USERS (REAL POSTGRESQL LIST) */}
           {activeTab === "users" && (
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
                 <h3 style={{ fontSize: "16px", fontWeight: 700 }}>
                   Platform Users Directory ({company.usersList?.length || company.usersCount || 1})
                 </h3>
               </div>
-              <div style={{ border: "1px solid var(--border-color)", borderRadius: "8px", overflow: "hidden" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <div className="data-table-container" style={{ borderRadius: "8px" }}>
+                <table className="data-table" style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr style={{ backgroundColor: "var(--bg-card-subtle)", borderBottom: "1px solid var(--border-color)", textAlign: "left" }}>
                       <th style={{ padding: "12px 16px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)" }}>Name</th>
@@ -363,7 +363,7 @@ export function CompanyDetails() {
           {/* TAB 5: SUBSCRIPTION */}
           {activeTab === "subscription" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Manage Subscription</h3>
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "2px" }}>
@@ -383,7 +383,7 @@ export function CompanyDetails() {
                   Extend Subscription (+1 Year)
                 </Button>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
                 {(plans && plans.length > 0 ? plans.map(p => p.name || p.plan_name).filter(Boolean) : ["Plant Pilot", "Individual Modules"]).map((plan) => (
                   <div
                     key={plan}
@@ -419,7 +419,7 @@ export function CompanyDetails() {
               <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>
                 Toggle platform modules on or off for this specific company. Persisted directly to PostgreSQL <code>tenant_modules</code> table.
               </p>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "16px" }}>
                 {Object.keys(modules).map((mod) => (
                   <div
                     key={mod}
@@ -480,7 +480,7 @@ export function CompanyDetails() {
           {activeTab === "usage" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Manufacturing Usage Summary</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
                 <Card style={{ padding: "16px" }}>
                   <div style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: 600 }}>ACTIVE PLANTS</div>
                   <div style={{ fontSize: "24px", fontWeight: 800, marginTop: "4px", color: "#2563EB" }}>
@@ -541,9 +541,9 @@ export function CompanyDetails() {
           {activeTab === "settings" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Tenant Specific Parameters</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "180px 1fr", gap: "14px", fontSize: "14px" }}>
+              <div className="responsive-kv-grid" style={{ gap: "10px 14px", fontSize: "14px" }}>
                 <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Tenant UUID:</span>
-                <span style={{ fontFamily: "monospace", fontSize: "13px" }}>{company.id}</span>
+                <span style={{ fontFamily: "monospace", fontSize: "13px", wordBreak: "break-all" }}>{company.id}</span>
                 <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Slug / Subdomain:</span>
                 <span style={{ fontWeight: 600 }}>{company.slug || "beverage-corp"}</span>
                 <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>Billing Currency:</span>

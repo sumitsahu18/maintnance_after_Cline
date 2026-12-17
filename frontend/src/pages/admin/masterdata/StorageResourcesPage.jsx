@@ -234,7 +234,7 @@ export function StorageResourcesPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Storage Resources & Warehouse Master
@@ -255,7 +255,7 @@ export function StorageResourcesPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -313,7 +313,7 @@ export function StorageResourcesPage() {
             backgroundColor: "var(--bg-card-subtle)"
           }}
         >
-          <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
             <Search
               size={15}
               style={{
@@ -462,7 +462,7 @@ export function StorageResourcesPage() {
       {isModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "520px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Package size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -475,7 +475,7 @@ export function StorageResourcesPage() {
             </div>
 
             <form onSubmit={handleAddSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "12px" }}>
+              <div className="responsive-split-1-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Resource Code</label>
                   <input
@@ -501,7 +501,7 @@ export function StorageResourcesPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                     <label className="form-label" style={{ marginBottom: 0 }}>Plant *</label>
@@ -564,7 +564,7 @@ export function StorageResourcesPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Capacity Total *</label>
                   <input
@@ -619,7 +619,7 @@ export function StorageResourcesPage() {
       {editingRes && (
         <div className="modal-backdrop" onClick={() => setEditingRes(null)}>
           <div className="modal-content" style={{ maxWidth: "520px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={16} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -644,7 +644,7 @@ export function StorageResourcesPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
                     <label className="form-label" style={{ marginBottom: 0 }}>Storage Type</label>
@@ -718,7 +718,7 @@ export function StorageResourcesPage() {
       {viewingRes && (
         <div className="modal-backdrop" onClick={() => setViewingRes(null)}>
           <div className="modal-content" style={{ maxWidth: "500px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Package size={18} color="#C89547" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>Storage Resource Details</h2>
@@ -735,7 +735,7 @@ export function StorageResourcesPage() {
                 </div>
                 <Badge variant="emerald">{viewingRes.status || "Active"}</Badge>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
                 <div>
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Resource Name</div>
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>{viewingRes.name}</div>
@@ -745,7 +745,7 @@ export function StorageResourcesPage() {
                   <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>{viewingRes.resourceType || viewingRes.type}</div>
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
                 <div>
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Total Capacity</div>
                   <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)", marginTop: "4px" }}>{viewingRes.totalCapacity ? `${viewingRes.totalCapacity.toLocaleString()} ${viewingRes.capacityUnit || "Units"}` : viewingRes.capacity}</div>

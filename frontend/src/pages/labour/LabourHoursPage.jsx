@@ -65,7 +65,7 @@ export function LabourHoursPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Direct Production Hours"
           value="88.5%"
@@ -144,7 +144,7 @@ export function LabourHoursPage() {
       {isModalOpen && (
         <div className="modal-backdrop">
           <div className="modal-content" style={{ maxWidth: "480px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)" }}>
                 Log Shift Labor Hours
               </h2>
@@ -169,7 +169,7 @@ export function LabourHoursPage() {
                 </select>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Hours Spent *</label>
                   <input

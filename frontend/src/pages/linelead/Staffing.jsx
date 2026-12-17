@@ -259,7 +259,7 @@ export function Staffing() {
                 <select
                   onChange={(e) => handleReassign(operator.id, e.target.value)}
                   className="input-field"
-                  style={{ fontSize: "12px", padding: "4px 8px", height: "32px", width: "160px" }}
+                  style={{ fontSize: "12px", padding: "4px 8px", height: "32px", width: "min(100%, 160px)" }}
                   value={operator.station}
                   disabled={reassigningId === operator.id}
                 >

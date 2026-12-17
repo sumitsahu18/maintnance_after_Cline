@@ -35,7 +35,7 @@ export function CompanyDetailsModal({ isOpen, onClose, company = null }) {
         </div>
 
         {/* Info Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div className="responsive-split-2" style={{ display: "grid",  gap: "16px" }}>
           
           <div style={{ padding: "16px", backgroundColor: "var(--bg-card)", borderRadius: "var(--radius-lg)", border: "1px solid var(--border-subtle)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--text-secondary)", fontSize: "12px", fontWeight: 700, textTransform: "uppercase", marginBottom: "12px" }}>
@@ -60,7 +60,7 @@ export function CompanyDetailsModal({ isOpen, onClose, company = null }) {
           <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--text-secondary)", fontSize: "12px", fontWeight: 700, textTransform: "uppercase", marginBottom: "16px" }}>
             <Activity size={14} /> Enabled Modules
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             {Object.entries(company.modules || {}).map(([moduleName, isEnabled]) => (
               <div key={moduleName} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", color: isEnabled ? "var(--text-primary)" : "var(--text-muted)", fontWeight: isEnabled ? 600 : 400 }}>
                 {isEnabled ? <CheckCircle size={16} color="#10B981" /> : <XCircle size={16} color="var(--text-muted)" />}

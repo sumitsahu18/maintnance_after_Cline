@@ -206,7 +206,7 @@ export function CalibrationCenter() {
                 <span style={{ color: "var(--text-muted)" }}>Measured Error Offset:</span>
                 <span style={{ fontWeight: 700, color: "#34D399", fontFamily: "var(--font-mono)" }}>{selectedCert.resultError}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", padding: "6px 0" }}>
                 <span style={{ color: "var(--text-muted)" }}>Next Due Date:</span>
                 <span style={{ fontWeight: 600, color: selectedCert.status === "Overdue" ? "#EF4444" : "var(--text-primary)" }}>{selectedCert.nextDueDate}</span>
               </div>

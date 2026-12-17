@@ -84,7 +84,7 @@ export function BreakdownAnalysis() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Plant MTTR"
           value={`${reliabilityMetrics.plantOverall.mttrHours}`}
@@ -120,11 +120,11 @@ export function BreakdownAnalysis() {
       </div>
 
       {/* Main Charts */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Pareto Chart */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Downtime Root Cause Pareto Analysis
@@ -141,7 +141,7 @@ export function BreakdownAnalysis() {
 
         {/* Breakdown Hours by Department */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Unplanned Stoppage Hours by Production Line
@@ -159,7 +159,7 @@ export function BreakdownAnalysis() {
 
       {/* Repeat Failures Table */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Repeat Failures & Bad Actor Equipment Registry

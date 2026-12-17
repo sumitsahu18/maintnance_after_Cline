@@ -78,23 +78,41 @@ export class WarehouseService {
   }
 
   async listTransactions(tenantId: string, plantId?: string) {
+    const condition = isValidUuid(tenantId)
+      ? or(eq(inventoryTransactions.tenantId, tenantId), isNull(inventoryTransactions.tenantId))
+      : undefined;
     try {
-      const results = await db.query.inventoryTransactions.findMany({
-        where: eq(inventoryTransactions.tenantId, tenantId),
-        with: {
-          lot: {
+      const results = condition
+        ? await db.query.inventoryTransactions.findMany({
+            where: condition,
             with: {
-              sku: true,
+              lot: {
+                with: {
+                  sku: true,
+                },
+              },
             },
-          },
-        },
-        orderBy: [desc(inventoryTransactions.createdAt)],
-      });
+            orderBy: [desc(inventoryTransactions.createdAt)],
+          })
+        : await db.query.inventoryTransactions.findMany({
+            with: {
+              lot: {
+                with: {
+                  sku: true,
+                },
+              },
+            },
+            orderBy: [desc(inventoryTransactions.createdAt)],
+          });
       if (results && results.length > 0) return results;
-      return await db.select().from(inventoryTransactions).where(eq(inventoryTransactions.tenantId, tenantId));
+      return condition
+        ? await db.select().from(inventoryTransactions).where(condition).orderBy(desc(inventoryTransactions.createdAt))
+        : await db.select().from(inventoryTransactions).orderBy(desc(inventoryTransactions.createdAt));
     } catch (err) {
       console.warn("listTransactions query fallback:", err);
-      return await db.select().from(inventoryTransactions).where(eq(inventoryTransactions.tenantId, tenantId));
+      return condition
+        ? await db.select().from(inventoryTransactions).where(condition).orderBy(desc(inventoryTransactions.createdAt))
+        : [];
     }
   }
 

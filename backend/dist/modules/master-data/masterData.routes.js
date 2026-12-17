@@ -9,63 +9,40 @@ async function masterDataRoutes(fastify) {
     // Dynamic PostgreSQL RBAC Permission Enforcement Hook
     fastify.addHook("preHandler", async (request, reply) => {
         const user = request.user;
-        if (!user || user.isMasterAdmin || user.role === "admin" || user.role === "master_admin" || user.role === "super_admin" || user.role === "system_admin") {
+        if (!user) {
             return;
         }
+        if (user.isMasterAdmin || ["admin", "company_admin", "master_admin", "super_admin", "system_admin"].includes(user.role))
+            return;
         const url = request.url.split("?")[0];
         const method = request.method.toUpperCase();
-        let requiredPerm = null;
-        if (url.includes("/boms")) {
-            if (method === "POST")
-                requiredPerm = ["bom___recipe.create", "bom_recipe.create"];
-            else if (method === "PUT" || method === "PATCH")
-                requiredPerm = ["bom___recipe.edit", "bom_recipe.edit"];
-            else if (method === "DELETE")
-                requiredPerm = ["bom___recipe.delete", "bom_recipe.delete"];
-        }
-        else if (url.includes("/skus")) {
-            if (method === "POST")
-                requiredPerm = "sku_master.create";
-            else if (method === "PUT" || method === "PATCH")
-                requiredPerm = "sku_master.edit";
-            else if (method === "DELETE")
-                requiredPerm = "sku_master.delete";
-        }
-        else if (url.includes("/work-centers") || url.includes("/lines")) {
-            if (method === "POST")
-                requiredPerm = "work_centers___lines.create";
-            else if (method === "PUT" || method === "PATCH")
-                requiredPerm = "work_centers___lines.edit";
-            else if (method === "DELETE")
-                requiredPerm = "work_centers___lines.delete";
-        }
-        else if (url.includes("/assets")) {
-            if (method === "POST")
-                requiredPerm = "machine_assets.create";
-            else if (method === "PUT" || method === "PATCH")
-                requiredPerm = "machine_assets.edit";
-            else if (method === "DELETE")
-                requiredPerm = "machine_assets.delete";
-        }
-        else if (url.includes("/quality-specs")) {
-            if (method === "POST")
-                requiredPerm = "quality_specs.create";
-            else if (method === "PUT" || method === "PATCH")
-                requiredPerm = "quality_specs.edit";
-            else if (method === "DELETE")
-                requiredPerm = "quality_specs.delete";
-        }
-        else if (url.includes("/employee-skills") || url.includes("/employees")) {
-            if (method === "POST")
-                requiredPerm = "employees___skills.create";
-            else if (method === "PUT" || method === "PATCH")
-                requiredPerm = "employees___skills.edit";
-            else if (method === "DELETE")
-                requiredPerm = "employees___skills.delete";
-        }
-        if (requiredPerm) {
-            await (0, authorize_js_1.authorize)(requiredPerm)(request, reply);
-        }
+        // Reads support normal authorized dashboard workflows. Every mutation is
+        // mapped to a permission category; unknown/new mutation routes fail closed
+        // against the generic master_data permission rather than being omitted.
+        if (["GET", "HEAD", "OPTIONS"].includes(method))
+            return;
+        const action = method === "POST" ? "create" : ["PUT", "PATCH"].includes(method) ? "edit" : method === "DELETE" ? "delete" : null;
+        if (!action)
+            return;
+        let category = "master_data";
+        if (url.includes("/bom") || url.includes("/routing") || url.includes("/operation"))
+            category = "bom___recipe";
+        else if (["/skus", "/product-families", "/uoms", "/pack-configs"].some((path) => url.includes(path)))
+            category = "sku_master";
+        else if (url.includes("/work-centers") || url.includes("/lines"))
+            category = "work_centers___lines";
+        else if (url.includes("/assets"))
+            category = "machine_assets";
+        else if (["/quality", "/ccp", "/sanitation", "/allergen"].some((path) => url.includes(path)))
+            category = "quality_specs";
+        else if (["/employee", "/employees", "/staff"].some((path) => url.includes(path)))
+            category = "employees___skills";
+        else if (["/plants", "/departments", "/companies"].some((path) => url.includes(path)))
+            category = "organization";
+        const aliases = category === "bom___recipe"
+            ? [`bom___recipe.${action}`, `bom_recipe.${action}`]
+            : [`${category}.${action}`];
+        await (0, authorize_js_1.authorize)(aliases)(request, reply);
     });
     // 1. Companies & Legal Entities
     fastify.get("/companies", { schema: { tags: ["Master Data"], summary: "List Enterprise Companies & Legal Entities" } }, masterData_controller_js_1.masterDataController.getCompanies.bind(masterData_controller_js_1.masterDataController));

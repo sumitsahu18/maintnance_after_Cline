@@ -50,7 +50,7 @@ export function SparePartsBOMPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Equipment Spare Parts BOM
@@ -72,7 +72,7 @@ export function SparePartsBOMPage() {
       {/* Equipment Selector Bar */}
       <Card style={{ padding: "16px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: "220px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: "min(100%, 220px)" }}>
             <Layers size={18} color="#8C5B23" />
             <div>
               <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700 }}>SELECT MACHINE:</span>
@@ -85,7 +85,7 @@ export function SparePartsBOMPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, justifyContent: "flex-end" }}>
             <select
               className="form-select"
-              style={{ height: "36px", minWidth: "220px", fontWeight: 700, fontSize: "12px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", minWidth: "min(100%, 220px)", fontWeight: 700, fontSize: "12px", backgroundColor: "#FFFFFF" }}
               value={selectedAssetId}
               onChange={(e) => setSelectedAssetId(e.target.value)}
             >

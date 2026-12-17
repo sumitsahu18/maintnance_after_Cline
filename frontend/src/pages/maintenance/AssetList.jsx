@@ -451,7 +451,7 @@ export function AssetList() {
         subtitle="Add a new machine directly into the PostgreSQL assets table"
       >
         <form onSubmit={handleCreateAsset} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Asset Tag ID *</label>
               <input
@@ -476,7 +476,7 @@ export function AssetList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Asset Classification</label>
               <select className="form-select" value={newType} onChange={(e) => setNewType(e.target.value)}>
@@ -501,7 +501,7 @@ export function AssetList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Physical Location / Bay</label>
               <input
@@ -545,7 +545,7 @@ export function AssetList() {
         subtitle="Update machine specifications and status directly in the database"
       >
         <form onSubmit={handleUpdateAsset} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Asset Tag ID (Read-only)</label>
               <input
@@ -568,7 +568,7 @@ export function AssetList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Operational Status</label>
               <select className="form-select" value={editStatus} onChange={(e) => setEditStatus(e.target.value)}>
@@ -592,7 +592,7 @@ export function AssetList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Asset Classification</label>
               <select className="form-select" value={editType} onChange={(e) => setEditType(e.target.value)}>
@@ -620,7 +620,7 @@ export function AssetList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Physical Location</label>
               <input

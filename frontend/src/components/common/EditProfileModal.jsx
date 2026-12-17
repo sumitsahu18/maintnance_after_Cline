@@ -37,7 +37,7 @@ export function EditProfileModal({ isOpen, onClose, profileData, onSave, certifi
   };
 
   const footer = (
-    <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+    <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap", width: "100%" }}>
       <Button variant="outline" onClick={onClose}>Cancel</Button>
       <Button variant="primary" onClick={handleSave}>Save Changes</Button>
     </div>

@@ -119,7 +119,6 @@ export const shipmentOrders = pgTable("shipment_orders", {
   skuId: uuid("sku_id"),
   pallets: numeric("pallets", { precision: 12, scale: 2 }),
   shippedQuantity: numeric("shipped_quantity", { precision: 14, scale: 4 }),
-  uom: varchar("uom", { length: 50 }),
   inventoryDeducted: boolean("inventory_deducted").default(false),
   inventoryDeductedAt: timestamp("inventory_deducted_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

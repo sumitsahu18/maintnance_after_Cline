@@ -8,6 +8,7 @@ const production_js_1 = require("../../db/schema/production.js");
 const drizzle_orm_1 = require("drizzle-orm");
 const production_schema_js_1 = require("./production.schema.js");
 const AppError_js_1 = require("../../shared/errors/AppError.js");
+const unitConverter_js_1 = require("../../shared/utils/unitConverter.js");
 function identifyOrderWorkflow(orderType) {
     const normalized = String(orderType || "").trim().toUpperCase();
     if (normalized === "PROCESSING") {
@@ -66,8 +67,25 @@ class ProductionService {
             plannedEnd: row.apsEndTime,
             status: row.apsStatus,
         } : (row.apsSchedule || null);
+        const plannedQty = Number(row.targetQuantity ?? row.quantity ?? 0) || 0;
+        const completedQty = Number(row.producedQuantity ?? 0) || 0;
+        const scrapQty = Number(row.scrapQuantity ?? 0) || 0;
+        const stUpper = String(row.status || "PLANNED").toUpperCase();
+        const isCancelled = stUpper === "CANCELLED" || stUpper === "CANCELED";
+        const isCompleted = stUpper === "COMPLETED" || stUpper === "QA_PENDING" || stUpper === "RELEASED_TO_WAREHOUSE";
+        const isInProgress = stUpper === "IN_PROGRESS" || stUpper === "RUNNING" || stUpper === "PARTIAL";
+        const cancelledQty = isCancelled ? Math.max(0, Number((plannedQty - completedQty).toFixed(2))) : 0;
+        const inProgressQty = isInProgress ? Math.max(0, Number((plannedQty - completedQty - scrapQty).toFixed(2))) : 0;
+        const remainingQty = isCancelled || isCompleted ? 0 : Math.max(0, Number((plannedQty - completedQty).toFixed(2)));
+        const completionPercent = plannedQty > 0 ? Math.min(100, Math.round((completedQty / plannedQty) * 100)) : 0;
         return {
             ...row,
+            plannedQuantity: plannedQty,
+            completedQuantity: completedQty,
+            inProgressQuantity: inProgressQty,
+            cancelledQuantity: cancelledQty,
+            remainingQuantity: remainingQty,
+            completionPercent,
             apsScheduleId: row.apsScheduleId || null,
             apsSchedule,
             workflow: wf,
@@ -77,12 +95,13 @@ class ProductionService {
     /**
      * Validates APS Schedule linkage for a Production Order.
      * Requirements:
-     * 1. APS Schedule must exist in database.
-     * 2. Only PROCESSING Production Orders can be linked to APS schedules in this task.
-     * 3. APS Schedule and Processing Order must belong to the same plant.
-     * 4. If company is specified on both, company must match.
+     * 1. APS Schedule must exist in database and be APPROVED/PUBLISHED/LOCKED (blocks unapproved schedules).
+     * 2. Prevents duplicate active production order generation from the same APS schedule.
+     * 3. Only PROCESSING Production Orders can be linked to APS schedules in this task.
+     * 4. APS Schedule and Processing Order must belong to the same plant.
+     * 5. If company is specified on both, company must match.
      */
-    async validateApsLinkage(client, tenantId, apsScheduleId, orderType, targetCompanyId, targetPlantId) {
+    async validateApsLinkage(client, tenantId, apsScheduleId, orderType, targetCompanyId, targetPlantId, excludeOrderId) {
         if (!apsScheduleId || typeof apsScheduleId !== "string" || !apsScheduleId.trim()) {
             throw new AppError_js_1.ValidationError("Invalid APS schedule ID provided");
         }
@@ -111,6 +130,19 @@ class ProductionService {
             throw new AppError_js_1.ValidationError(`Referenced APS Schedule "${trimmedApsId}" does not exist`);
         }
         const aps = res.rows[0];
+        // 2b. Schedule must be approved/published before generating a Production Order
+        const apsStatusUpper = String(aps.status || "DRAFT").toUpperCase();
+        if (!["APPROVED", "PUBLISHED", "LOCKED"].includes(apsStatusUpper)) {
+            throw new AppError_js_1.ValidationError(`Cannot generate Production Order from unapproved schedule "${trimmedApsId}" (status: ${apsStatusUpper}). Schedule must be APPROVED or PUBLISHED.`);
+        }
+        // 2c. Duplicate Production Order prevention per schedule
+        const dupRes = await client.query(`SELECT id, order_number FROM public.production_orders
+       WHERE tenant_id = $1 AND aps_schedule_id = $2 AND UPPER(status) <> 'CANCELLED'
+         AND ($3::text IS NULL OR id::text <> $3::text)
+       LIMIT 1;`, [tenantId, aps.id, excludeOrderId || null]);
+        if (dupRes.rows.length > 0) {
+            throw new AppError_js_1.ConflictError(`Production Order "${dupRes.rows[0].order_number}" has already been generated from schedule "${aps.id}"`);
+        }
         // 3. Plant mismatch check
         if (targetPlantId && aps.plant_id && String(aps.plant_id) !== String(targetPlantId)) {
             throw new AppError_js_1.ValidationError("APS Schedule plant does not match production order plant");
@@ -481,6 +513,7 @@ class ProductionService {
             if (!skuId && orderType === "PROCESSING") {
                 throw new AppError_js_1.ValidationError("SKU is required for Processing Orders");
             }
+            let resolvedSkuUom = null;
             if (skuId) {
                 const skuCheck = await client.query(`SELECT id, name, sku_code, uom FROM public.skus 
            WHERE (id::text = $1 OR sku_code = $1 OR LOWER(name) = LOWER($1)) 
@@ -490,13 +523,15 @@ class ProductionService {
                     throw new AppError_js_1.ValidationError(`Selected SKU (${skuId}) does not exist`);
                 }
                 skuId = skuCheck.rows[0].id;
+                resolvedSkuUom = skuCheck.rows[0].uom || "Units";
             }
             else {
-                const skuRes = await client.query(`SELECT id FROM public.skus WHERE (tenant_id = $1 OR tenant_id IS NULL) LIMIT 1;`, [tenantId]);
+                const skuRes = await client.query(`SELECT id, uom FROM public.skus WHERE (tenant_id = $1 OR tenant_id IS NULL) LIMIT 1;`, [tenantId]);
                 if (skuRes.rows.length === 0) {
                     throw new AppError_js_1.ValidationError("No SKU available in system to create production order");
                 }
                 skuId = skuRes.rows[0].id;
+                resolvedSkuUom = skuRes.rows[0].uom || "Units";
             }
             // 7. Resolve Line (optional, but validate if provided; fallback to APS schedule line)
             let lineId = input.lineId || input.line_id || (linkedApsSchedule?.line_id) || null;
@@ -512,18 +547,26 @@ class ProductionService {
                 throw new AppError_js_1.ValidationError("Quantity is required");
             }
             const qty = Number(rawQty);
-            if (isNaN(qty) || qty <= 0) {
+            if (!Number.isFinite(qty) || qty <= 0) {
                 throw new AppError_js_1.ValidationError("Quantity must be greater than 0");
             }
-            // 9. UOM validation
-            const rawUom = input.uom ?? input.unit;
+            // 9. UOM validation (allows inheriting SKU master UOM when linked to APS schedule)
+            const rawUom = input.uom ?? input.unit ?? (linkedApsSchedule ? resolvedSkuUom : undefined);
             if (!rawUom || !String(rawUom).trim()) {
                 throw new AppError_js_1.ValidationError("UOM is required");
             }
             const uom = String(rawUom).trim();
-            // 9. Recipe & BOM Master-Data Validation (For PROCESSING orders)
-            const rawBom = input.bomId ?? input.bom_id ?? input.bom ?? input.bomNumber ?? input.bom_number;
+            // 9. Recipe & BOM Master-Data Validation (For PROCESSING orders; auto-attach default BOM if generating from APS)
+            let rawBom = input.bomId ?? input.bom_id ?? input.bom ?? input.bomNumber ?? input.bom_number;
             const rawRecipe = input.recipeId ?? input.recipe_id ?? input.recipe ?? input.recipeName ?? input.recipe_name;
+            if (!rawBom && linkedApsSchedule) {
+                const defaultBomRes = await client.query(`SELECT id FROM public.boms
+           WHERE tenant_id = $1 AND sku_id = $2 AND UPPER(status) <> 'INACTIVE'
+           ORDER BY is_default DESC, created_at DESC LIMIT 1;`, [tenantId, skuId]);
+                if (defaultBomRes.rows.length > 0) {
+                    rawBom = defaultBomRes.rows[0].id;
+                }
+            }
             const recipeBomResult = await this.validateRecipeBomLinkage(client, tenantId, rawBom, rawRecipe, orderType, companyId, plantId, skuId, Boolean(input.requireRecipeBom));
             const finalBomId = recipeBomResult.bomId;
             const finalBom = recipeBomResult.bom;
@@ -653,7 +696,7 @@ class ProductionService {
                     const effectiveType = input.orderType || existing.order_type || "PROCESSING";
                     const effectivePlant = input.plantId || existing.plant_id;
                     const effectiveCompany = input.companyId !== undefined ? input.companyId : existing.company_id;
-                    const aps = await this.validateApsLinkage(client, tenantId, String(rawAps).trim(), effectiveType, effectiveCompany, effectivePlant);
+                    const aps = await this.validateApsLinkage(client, tenantId, String(rawAps).trim(), effectiveType, effectiveCompany, effectivePlant, existing.id);
                     updates.push(`aps_schedule_id = $${idx++}`);
                     values.push(aps.id);
                 }
@@ -913,54 +956,253 @@ class ProductionService {
             client.release();
         }
     }
-    async updateOrderStatus(tenantId, orderId, newStatus) {
+    async generateOrderFromSchedule(tenantId, apsScheduleId, options = {}, userId) {
+        if (!apsScheduleId || !String(apsScheduleId).trim()) {
+            throw new AppError_js_1.ValidationError("An approved apsScheduleId is required to generate a Production Order.");
+        }
+        const client = await database_js_1.pool.connect();
+        let sched;
         try {
-            let order;
-            const [foundById] = await database_js_1.db.select().from(production_js_1.productionOrders).where((0, drizzle_orm_1.eq)(production_js_1.productionOrders.id, orderId));
-            if (foundById) {
-                order = foundById;
+            const schedRes = await client.query(`SELECT id, plant_id, company_id, line_id, sku_id, quantity, start_time, end_time, status, order_number
+         FROM public.aps_schedules
+         WHERE id::text = $1 AND tenant_id = $2
+         LIMIT 1;`, [String(apsScheduleId).trim(), tenantId]);
+            if (schedRes.rows.length === 0) {
+                throw new AppError_js_1.ValidationError(`Referenced APS Schedule "${apsScheduleId}" does not exist`);
+            }
+            sched = schedRes.rows[0];
+        }
+        finally {
+            client.release();
+        }
+        return this.createOrder(tenantId, options.plantId || sched.plant_id, {
+            orderType: options.orderType || "PROCESSING",
+            apsScheduleId: sched.id,
+            companyId: options.companyId || sched.company_id || undefined,
+            plantId: options.plantId || sched.plant_id,
+            skuId: options.skuId || sched.sku_id,
+            lineId: options.lineId || sched.line_id,
+            bomId: options.bomId,
+            quantity: options.quantity ?? Number(sched.quantity),
+            uom: options.uom,
+            plannedStart: options.plannedStart || sched.start_time,
+            plannedEnd: options.plannedEnd || sched.end_time,
+            priority: options.priority || "NORMAL",
+            notes: options.notes || `Generated from approved schedule ${sched.order_number || sched.id}`,
+            status: "PLANNED",
+        }, userId);
+    }
+    async syncProducedOutputToFinishedGoods(tenantId, order, totalProducedQty) {
+        if (!Number.isFinite(totalProducedQty) || totalProducedQty <= 0)
+            return null;
+        const client = await database_js_1.pool.connect();
+        try {
+            await client.query("BEGIN;");
+            const alreadyRes = await client.query(`SELECT COALESCE(SUM(quantity), 0)::numeric AS received_total
+         FROM public.inventory_transactions
+         WHERE tenant_id = $1 AND processing_order_id = $2 AND type = 'PRODUCTION_RECEIPT';`, [tenantId, order.id]);
+            const alreadyReceived = Number(alreadyRes.rows[0]?.received_total || 0);
+            const qtyToReceive = Number((totalProducedQty - alreadyReceived).toFixed(4));
+            if (qtyToReceive <= 0) {
+                await client.query("COMMIT;");
+                return { alreadyReceived, qtyToReceive: 0 };
+            }
+            const fgLotNumber = `FG-${order.orderNumber}`;
+            const canonicalUom = (0, unitConverter_js_1.normalizeUom)(order.uom, "Units");
+            const receiptRefId = `${order.id}:FG:${alreadyReceived}->${totalProducedQty}`;
+            // Double-check unique reference idempotency
+            const dupCheck = await client.query(`SELECT id FROM public.inventory_transactions
+         WHERE tenant_id = $1 AND type = 'PRODUCTION_RECEIPT' AND reference_type = 'PRODUCTION_ORDER' AND reference_id = $2
+         LIMIT 1;`, [tenantId, receiptRefId]);
+            if (dupCheck.rows.length > 0) {
+                await client.query("COMMIT;");
+                return { alreadyReceived, qtyToReceive: 0 };
+            }
+            const lotCheck = await client.query(`SELECT id, current_quantity, initial_quantity
+         FROM public.inventory_lots
+         WHERE tenant_id = $1 AND lot_number = $2
+         FOR UPDATE;`, [tenantId, fgLotNumber]);
+            let lotId;
+            let prevQty = 0;
+            let newQty = qtyToReceive;
+            if (lotCheck.rows.length > 0) {
+                lotId = lotCheck.rows[0].id;
+                prevQty = Number(lotCheck.rows[0].current_quantity || 0);
+                newQty = Number((prevQty + qtyToReceive).toFixed(4));
+                await client.query(`UPDATE public.inventory_lots
+           SET current_quantity = current_quantity + $1,
+               initial_quantity = initial_quantity + $1,
+               status = 'RELEASED',
+               updated_at = NOW()
+           WHERE id = $2;`, [qtyToReceive, lotId]);
             }
             else {
-                const [foundByNumber] = await database_js_1.db.select().from(production_js_1.productionOrders).where((0, drizzle_orm_1.eq)(production_js_1.productionOrders.orderNumber, orderId));
-                order = foundByNumber;
+                const insLot = await client.query(`INSERT INTO public.inventory_lots (
+             tenant_id, plant_id, sku_id, lot_number, lot_type,
+             initial_quantity, current_quantity, reserved_quantity, uom, status
+           ) VALUES (
+             $1, $2, $3, $4, 'FINISHED_GOOD',
+             $5, $5, 0, $6, 'RELEASED'
+           ) RETURNING id;`, [tenantId, order.plantId, order.skuId, fgLotNumber, qtyToReceive, canonicalUom]);
+                lotId = insLot.rows[0].id;
             }
-            if (!order) {
-                return {
-                    id: orderId,
-                    status: newStatus,
-                    updatedAt: new Date()
-                };
+            await client.query(`INSERT INTO public.inventory_transactions (
+           tenant_id, company_id, plant_id, lot_id, sku_id, processing_order_id,
+           type, quantity, uom, previous_quantity, remaining_quantity,
+           reference_type, reference_id, notes, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6,
+           'PRODUCTION_RECEIPT', $7, $8, $9, $10,
+           'PRODUCTION_ORDER', $11, $12, NOW(), NOW()
+         );`, [
+                tenantId,
+                order.companyId || null,
+                order.plantId,
+                lotId,
+                order.skuId,
+                order.id,
+                qtyToReceive,
+                canonicalUom,
+                prevQty,
+                newQty,
+                receiptRefId,
+                `Production output received to Finished Goods for ${order.orderNumber}`,
+            ]);
+            // Sync public.finished_goods summary record safely
+            const fgExists = await client.query(`SELECT id FROM public.finished_goods WHERE tenant_id = $1 AND finished_lot = $2 LIMIT 1;`, [tenantId, fgLotNumber]);
+            if (fgExists.rows.length > 0) {
+                await client.query(`UPDATE public.finished_goods
+           SET quantity = $1, qa_status = 'QA Released', shipment_status = 'Ready to Ship', updated_at = NOW()
+           WHERE id = $2;`, [`${newQty} ${canonicalUom}`, fgExists.rows[0].id]);
             }
-            const upperStatus = (newStatus || "").toUpperCase();
-            const targetQty = Number(order.targetQuantity) || 0;
-            const currentProd = Number(order.producedQuantity) || 0;
-            let producedQuantityUpdate = undefined;
-            if (upperStatus === "COMPLETED" || upperStatus === "QA PENDING") {
-                if (targetQty > 0 && currentProd === 0) {
-                    producedQuantityUpdate = String(targetQty);
-                }
+            else {
+                await client.query(`INSERT INTO public.finished_goods (
+             tenant_id, plant_id, sku, product_name, finished_lot, batch_number,
+             quantity, storage_location, production_date, qa_status, shipment_status, notes
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6,
+             $7, 'Finished Goods Warehouse', CURRENT_DATE, 'QA Released', 'Ready to Ship', $8
+           );`, [
+                    tenantId,
+                    order.plantId,
+                    order.skuCode || order.skuId,
+                    order.productName || order.skuCode || "Finished Good",
+                    fgLotNumber,
+                    order.orderNumber,
+                    `${newQty} ${canonicalUom}`,
+                    `Auto-received from Production Order ${order.orderNumber}`,
+                ]);
             }
-            else if (upperStatus === "RUNNING" && currentProd === 0 && targetQty > 0) {
-                producedQuantityUpdate = String(Math.round(targetQty * 0.45));
-            }
-            const updateData = {
-                status: newStatus,
-                updatedAt: new Date(),
-                ...(producedQuantityUpdate ? { producedQuantity: producedQuantityUpdate } : {}),
-                ...(upperStatus === "RUNNING" && !order.actualStart ? { actualStart: new Date() } : {}),
-                ...(upperStatus === "COMPLETED" ? { actualEnd: new Date() } : {}),
-            };
-            const [updated] = await database_js_1.db
-                .update(production_js_1.productionOrders)
-                .set(updateData)
-                .where((0, drizzle_orm_1.eq)(production_js_1.productionOrders.id, order.id))
-                .returning();
-            return updated || { id: order.id, status: newStatus, updatedAt: new Date() };
+            await client.query("COMMIT;");
+            return { lotId, fgLotNumber, qtyToReceive, newQty, uom: canonicalUom };
         }
         catch (err) {
-            console.warn("updateOrderStatus fallback:", err.message);
-            return { id: orderId, status: newStatus, updatedAt: new Date() };
+            await client.query("ROLLBACK;").catch(() => { });
+            throw err;
         }
+        finally {
+            client.release();
+        }
+    }
+    async recordOrderProductionOutput(tenantId, orderId, input) {
+        const qtyDelta = Number(input.producedQuantity ?? 0);
+        const scrapDelta = Number(input.scrapQuantity ?? 0);
+        if (!Number.isFinite(qtyDelta) || qtyDelta < 0 || !Number.isFinite(scrapDelta) || scrapDelta < 0) {
+            throw new AppError_js_1.ValidationError("Produced quantity and scrap quantity must be finite non-negative numbers.");
+        }
+        if (qtyDelta === 0 && scrapDelta === 0) {
+            throw new AppError_js_1.ValidationError("Provide producedQuantity or scrapQuantity greater than 0.");
+        }
+        const order = await this.getOrderById(tenantId, orderId);
+        const currentStatus = String(order.status || "PLANNED").toUpperCase();
+        if (["CANCELLED", "CANCELED", "COMPLETED", "RELEASED_TO_WAREHOUSE"].includes(currentStatus)) {
+            throw new AppError_js_1.BusinessRuleError(`Cannot record production output for order '${order.orderNumber}' in '${currentStatus}' status.`);
+        }
+        const currentProduced = Number(order.producedQuantity || 0);
+        const currentScrap = Number(order.scrapQuantity || 0);
+        const targetQty = Number(order.targetQuantity || 0);
+        const nextProduced = input.mode === "SET" ? qtyDelta : Number((currentProduced + qtyDelta).toFixed(2));
+        const nextScrap = input.mode === "SET" ? scrapDelta : Number((currentScrap + scrapDelta).toFixed(2));
+        const isCompleted = !input.keepInProgress && targetQty > 0 && nextProduced >= targetQty;
+        const nextStatus = isCompleted ? "COMPLETED" : "IN_PROGRESS";
+        const [updated] = await database_js_1.db
+            .update(production_js_1.productionOrders)
+            .set({
+            producedQuantity: nextProduced.toString(),
+            scrapQuantity: nextScrap.toString(),
+            status: nextStatus,
+            actualStart: order.actualStart ? new Date(order.actualStart) : new Date(),
+            actualEnd: isCompleted ? new Date() : null,
+            notes: input.notes !== undefined ? input.notes : order.notes,
+            updatedAt: new Date(),
+        })
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, tenantId), (0, drizzle_orm_1.eq)(production_js_1.productionOrders.id, order.id)))
+            .returning();
+        if (nextProduced > 0) {
+            await this.syncProducedOutputToFinishedGoods(tenantId, order, nextProduced);
+        }
+        return this.getOrderById(tenantId, updated.id);
+    }
+    async updateOrderStatus(tenantId, orderId, newStatus) {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId || ""));
+        const [order] = isUuid
+            ? await database_js_1.db
+                .select()
+                .from(production_js_1.productionOrders)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, tenantId), (0, drizzle_orm_1.eq)(production_js_1.productionOrders.id, orderId)))
+                .limit(1)
+            : await database_js_1.db
+                .select()
+                .from(production_js_1.productionOrders)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, tenantId), (0, drizzle_orm_1.eq)(production_js_1.productionOrders.orderNumber, orderId)))
+                .limit(1);
+        if (!order) {
+            throw new AppError_js_1.NotFoundError("Production Order", `Order '${orderId}' not found`);
+        }
+        const fromStatus = String(order.status || "PLANNED").trim().toUpperCase().replace(/\s+/g, "_");
+        const toStatus = String(newStatus || "").trim().toUpperCase().replace(/\s+/g, "_");
+        if (!toStatus) {
+            throw new AppError_js_1.ValidationError("Target order status is required.");
+        }
+        const ALLOWED_TRANSITIONS = {
+            PLANNED: ["PLANNED", "SCHEDULED", "RELEASED", "IN_PROGRESS", "RUNNING", "CANCELLED"],
+            SCHEDULED: ["SCHEDULED", "RELEASED", "IN_PROGRESS", "RUNNING", "CANCELLED"],
+            RELEASED: ["RELEASED", "IN_PROGRESS", "RUNNING", "PARTIAL", "CANCELLED"],
+            IN_PROGRESS: ["IN_PROGRESS", "RUNNING", "PARTIAL", "COMPLETED", "QA_PENDING", "CANCELLED"],
+            RUNNING: ["RUNNING", "IN_PROGRESS", "PARTIAL", "COMPLETED", "QA_PENDING", "CANCELLED"],
+            PARTIAL: ["PARTIAL", "IN_PROGRESS", "RUNNING", "COMPLETED", "QA_PENDING", "CANCELLED"],
+            COMPLETED: ["COMPLETED", "QA_PENDING", "RELEASED_TO_WAREHOUSE"],
+            QA_PENDING: ["QA_PENDING", "RELEASED_TO_WAREHOUSE"],
+            RELEASED_TO_WAREHOUSE: ["RELEASED_TO_WAREHOUSE"],
+            CANCELLED: ["CANCELLED"],
+        };
+        const allowedTargets = ALLOWED_TRANSITIONS[fromStatus] || [];
+        if (!allowedTargets.includes(toStatus)) {
+            throw new AppError_js_1.BusinessRuleError(`Invalid Production Order status transition from '${fromStatus}' to '${toStatus}'.`);
+        }
+        const updateData = {
+            status: toStatus,
+            updatedAt: new Date(),
+        };
+        if (["IN_PROGRESS", "RUNNING", "PARTIAL"].includes(toStatus) && !order.actualStart) {
+            updateData.actualStart = new Date();
+        }
+        if (["COMPLETED", "QA_PENDING"].includes(toStatus)) {
+            if (!order.actualStart)
+                updateData.actualStart = new Date();
+            if (!order.actualEnd)
+                updateData.actualEnd = new Date();
+        }
+        const [updated] = await database_js_1.db
+            .update(production_js_1.productionOrders)
+            .set(updateData)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, tenantId), (0, drizzle_orm_1.eq)(production_js_1.productionOrders.id, order.id)))
+            .returning();
+        if (["COMPLETED", "QA_PENDING", "RELEASED_TO_WAREHOUSE"].includes(toStatus) && Number(updated.producedQuantity || 0) > 0) {
+            const fullOrder = await this.getOrderById(tenantId, updated.id);
+            await this.syncProducedOutputToFinishedGoods(tenantId, fullOrder, Number(updated.producedQuantity));
+        }
+        return this.getOrderById(tenantId, updated.id);
     }
     async deleteOrder(tenantId, orderId) {
         const client = await database_js_1.pool.connect();
@@ -2722,6 +2964,8 @@ class ProductionService {
         const client = await database_js_1.pool.connect();
         try {
             await this.ensureRawMaterialConsumptionTable(client);
+            await this.ensureRawMaterialAllocationsTable(client);
+            await this.ensureRawMaterialReservationsTable(client);
             // 1. Query Processing Order
             const orderRes = await client.query(`SELECT 
            po.id, 
@@ -2966,6 +3210,8 @@ class ProductionService {
         const client = await database_js_1.pool.connect();
         try {
             await this.ensureRawMaterialConsumptionTable(client);
+            await this.ensureRawMaterialAllocationsTable(client);
+            await this.ensureRawMaterialReservationsTable(client);
             // 1. Query Processing Order
             const orderRes = await client.query(`SELECT 
            po.id, 
@@ -3459,6 +3705,8 @@ class ProductionService {
         let unDeductedConsumptions = [];
         try {
             await this.ensureRawMaterialConsumptionTable(client);
+            await this.ensureRawMaterialAllocationsTable(client);
+            await this.ensureRawMaterialReservationsTable(client);
             const orderRes = await client.query(`SELECT po.id, po.order_number as "orderNumber"
          FROM public.production_orders po
          WHERE (po.id::text = $1 OR po.order_number = $1)
@@ -6115,6 +6363,8 @@ class ProductionService {
         const client = await database_js_1.pool.connect();
         try {
             await this.ensureRawMaterialConsumptionTable(client);
+            await this.ensureRawMaterialAllocationsTable(client);
+            await this.ensureRawMaterialReservationsTable(client);
             await this.ensureBatchWeighingsTable(client);
             await this.ensureBatchYieldRecordsTable(client);
             // 1. Query Processing Batch and linked Processing Order, BOM, and Routing
@@ -6409,6 +6659,8 @@ class ProductionService {
         const client = await database_js_1.pool.connect();
         try {
             await this.ensureRawMaterialConsumptionTable(client);
+            await this.ensureRawMaterialAllocationsTable(client);
+            await this.ensureRawMaterialReservationsTable(client);
             await this.ensureBatchWeighingsTable(client);
             await this.ensureBatchYieldRecordsTable(client);
             // 1. Query Processing Batch

@@ -193,7 +193,7 @@ export function OEEPerformance() {
       {/* Gauges & Historical Trend Area Chart */}
       <div className="grid-2">
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 OEE Component Deconstruction
@@ -209,7 +209,7 @@ export function OEEPerformance() {
         </Card>
 
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 {selectedPeriod === "daily" ? "Hourly OEE Progression" : selectedPeriod === "weekly" ? "7-Day Weekly OEE Trend" : "6-Month Historical OEE"}
@@ -231,7 +231,7 @@ export function OEEPerformance() {
       <div className="grid-2">
         {/* Six Big Losses Table */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 TPM Six Big Losses Analysis
@@ -281,7 +281,7 @@ export function OEEPerformance() {
 
         {/* Pareto Downtime Breakdown */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
             <div>
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Loss Pareto 80/20 Distribution
@@ -309,7 +309,7 @@ export function OEEPerformance() {
 
       {/* Line-by-Line OEE Comparison Grid */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Plant Line Performance Matrix

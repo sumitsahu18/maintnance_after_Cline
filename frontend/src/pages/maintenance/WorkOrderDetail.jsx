@@ -337,7 +337,7 @@ export function WorkOrderDetail() {
 
           {/* Parts & Tools Required */}
           <Card>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
                   Parts & Tools Consumed
@@ -423,7 +423,7 @@ export function WorkOrderDetail() {
               </div>
 
               <div className="form-group">
-                <label className="form-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <label className="form-label" style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                   <span>Actual Labour Hours Logged (hrs) *</span>
                   <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Directly updates DB & Asset 360° MTTR</span>
                 </label>

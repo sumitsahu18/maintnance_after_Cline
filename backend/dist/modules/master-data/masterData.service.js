@@ -7,6 +7,78 @@ const tenants_js_1 = require("../../db/schema/tenants.js");
 const drizzle_orm_1 = require("drizzle-orm");
 const AppError_js_1 = require("../../shared/errors/AppError.js");
 const isUuidValue = (v) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim());
+const UNIT_CONVERSIONS = {
+    kg: { family: "WEIGHT", factor: 1 },
+    kgs: { family: "WEIGHT", factor: 1 },
+    kilogram: { family: "WEIGHT", factor: 1 },
+    kilograms: { family: "WEIGHT", factor: 1 },
+    g: { family: "WEIGHT", factor: 0.001 },
+    gm: { family: "WEIGHT", factor: 0.001 },
+    gram: { family: "WEIGHT", factor: 0.001 },
+    grams: { family: "WEIGHT", factor: 0.001 },
+    mg: { family: "WEIGHT", factor: 0.000001 },
+    lb: { family: "WEIGHT", factor: 0.45359237 },
+    lbs: { family: "WEIGHT", factor: 0.45359237 },
+    ton: { family: "WEIGHT", factor: 1000 },
+    mt: { family: "WEIGHT", factor: 1000 },
+    l: { family: "VOLUME", factor: 1 },
+    liter: { family: "VOLUME", factor: 1 },
+    liters: { family: "VOLUME", factor: 1 },
+    litre: { family: "VOLUME", factor: 1 },
+    litres: { family: "VOLUME", factor: 1 },
+    ml: { family: "VOLUME", factor: 0.001 },
+    gal: { family: "VOLUME", factor: 3.78541 },
+    gallon: { family: "VOLUME", factor: 3.78541 },
+    gallons: { family: "VOLUME", factor: 3.78541 },
+    unit: { family: "COUNT", factor: 1 },
+    units: { family: "COUNT", factor: 1 },
+    pcs: { family: "COUNT", factor: 1 },
+    pc: { family: "COUNT", factor: 1 },
+    ea: { family: "COUNT", factor: 1 },
+    each: { family: "COUNT", factor: 1 },
+    can: { family: "COUNT", factor: 1 },
+    cans: { family: "COUNT", factor: 1 },
+    bottle: { family: "COUNT", factor: 1 },
+    bottles: { family: "COUNT", factor: 1 },
+    case: { family: "COUNT", factor: 1 },
+    cases: { family: "COUNT", factor: 1 },
+};
+function getUnitInfo(uom) {
+    const key = String(uom || "units").trim().toLowerCase();
+    return UNIT_CONVERSIONS[key] || null;
+}
+function convertQtyBetweenUnits(qty, fromUom, toUom) {
+    const from = getUnitInfo(fromUom);
+    const to = getUnitInfo(toUom);
+    if (from && to && from.family === to.family) {
+        return (qty * from.factor) / to.factor;
+    }
+    return qty;
+}
+function calculateNormalizedYieldPercent(expectedOutputQty, expectedOutputUom, ingredients) {
+    if (!ingredients || ingredients.length === 0 || expectedOutputQty <= 0)
+        return 0;
+    const outInfo = getUnitInfo(expectedOutputUom);
+    let totalInputNormalized = 0;
+    let normalizedCount = 0;
+    for (const ing of ingredients) {
+        const q = Number(ing.quantity) || 0;
+        if (q <= 0)
+            continue;
+        const inInfo = getUnitInfo(ing.uom);
+        if (outInfo && inInfo && outInfo.family === inInfo.family) {
+            totalInputNormalized += (q * inInfo.factor) / outInfo.factor;
+            normalizedCount++;
+        }
+        else {
+            totalInputNormalized += q;
+        }
+    }
+    if (totalInputNormalized <= 0)
+        return 0;
+    const pct = (expectedOutputQty / totalInputNormalized) * 100;
+    return Math.round(pct * 100) / 100;
+}
 let inMemoryCompanies = [];
 let inMemoryPlants = [];
 let inMemoryDepartments = [];
@@ -260,80 +332,95 @@ class MasterDataService {
         return [];
     }
     async createPlant(tenantId, input) {
-        let dbTenantId = tenantId;
-        try {
-            if (dbTenantId) {
-                const [validT] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).where((0, drizzle_orm_1.eq)(tenants_js_1.tenants.id, dbTenantId)).limit(1);
-                if (!validT)
-                    dbTenantId = undefined;
-            }
-            if (!dbTenantId) {
-                const [firstTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
-                dbTenantId = firstTenant?.id;
-            }
+        if (!isUuidValue(tenantId)) {
+            throw new AppError_js_1.ValidationError("Valid organization tenant is required to create a Plant.");
         }
-        catch (e) {
-            console.warn("createPlant resolve tenant error:", e.message);
+        const dbTenantId = tenantId;
+        const [validTenant] = await database_js_1.db
+            .select({ id: tenants_js_1.tenants.id })
+            .from(tenants_js_1.tenants)
+            .where((0, drizzle_orm_1.eq)(tenants_js_1.tenants.id, dbTenantId))
+            .limit(1);
+        if (!validTenant) {
+            throw new AppError_js_1.ValidationError("Authenticated organization tenant is unavailable.");
         }
-        const newId = `PLT-0${inMemoryPlants.length + 1}`;
-        const plantCode = (input.code ? String(input.code).trim().toUpperCase() : `PLT-${Date.now().toString().slice(-4)}`);
-        const plantName = (input.name || "Main Manufacturing Plant").toString().trim();
-        const city = (input.city || (input.location ? input.location.split(',')[0]?.trim() : "Demo City") || "Demo City").toString().trim();
-        const state = (input.state || (input.location ? input.location.split(',')[1]?.trim() : "Ontario") || "Ontario").toString().trim();
-        const country = (input.country || (input.location ? input.location.split(',')[2]?.trim() : "Canada") || "Canada").toString().trim();
-        const timezone = ((input.timezone || "America/Toronto").replace(/\s*\(.*\)/, "").trim()) || "America/Toronto";
-        const loc = input.location || `${city}, ${state}, ${country}`;
+        const plantCode = input.code
+            ? String(input.code).trim().toUpperCase()
+            : `PLT-${Date.now().toString().slice(-4)}`;
+        const plantName = String(input.name || "").trim();
+        if (!plantName) {
+            throw new AppError_js_1.ValidationError("Plant Name is required.");
+        }
+        const existingPlant = await database_js_1.db
+            .select({ id: tenants_js_1.plants.id, code: tenants_js_1.plants.code, name: tenants_js_1.plants.name })
+            .from(tenants_js_1.plants)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, dbTenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.sql) `UPPER(${tenants_js_1.plants.code}) = ${plantCode}`, (0, drizzle_orm_1.sql) `LOWER(${tenants_js_1.plants.name}) = ${plantName.toLowerCase()}`)))
+            .limit(1);
+        if (existingPlant.length > 0) {
+            throw new AppError_js_1.ConflictError(`Plant with code "${plantCode}" or name "${plantName}" already exists.`);
+        }
+        const city = (input.city ||
+            (input.location ? input.location.split(",")[0]?.trim() : "Indore") ||
+            "Indore").toString().trim();
+        const state = (input.state ||
+            (input.location ? input.location.split(",")[1]?.trim() : "") ||
+            "").toString().trim();
+        const country = (input.country ||
+            (input.location ? input.location.split(",")[2]?.trim() : "India") ||
+            "India").toString().trim();
+        const timezone = ((input.timezone || "Asia/Kolkata").replace(/\s*\(.*\)/, "").trim()) ||
+            "Asia/Kolkata";
+        const loc = input.location || [city, state, country].filter(Boolean).join(", ");
         const isActive = input.status !== "Inactive" && input.isActive !== false;
-        const newPlant = {
-            id: newId,
-            plantId: newId,
-            companyId: input.companyId || "CMP-01",
-            code: plantCode,
-            name: plantName,
-            location: loc,
-            city,
-            state,
-            country,
-            timezone: `${timezone} (IST)`,
-            capacity: input.dailyCapacity || input.capacity || "350,000 Units/Day",
-            dailyCapacity: input.dailyCapacity || input.capacity || "350,000 Units/Day",
-            operatingShifts: Number(input.operatingShifts) || 3,
-            linesCount: Number(input.linesCount) || 0,
-            status: isActive ? "Active" : "Inactive",
-        };
-        if (dbTenantId) {
-            try {
-                const [created] = await database_js_1.db.insert(tenants_js_1.plants).values({
-                    tenantId: dbTenantId,
-                    code: plantCode,
-                    name: plantName,
-                    city,
-                    state,
-                    country,
-                    timezone,
-                    dailyCapacity: newPlant.dailyCapacity,
-                    isActive,
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                }).returning();
-                if (created) {
-                    newPlant.id = created.id;
-                    newPlant.plantId = created.id;
-                }
+        const dailyCapacity = input.dailyCapacity || input.capacity || "350,000 Units/Day";
+        try {
+            const [created] = await database_js_1.db
+                .insert(tenants_js_1.plants)
+                .values({
+                tenantId: dbTenantId,
+                code: plantCode,
+                name: plantName,
+                city,
+                state,
+                country,
+                timezone,
+                dailyCapacity,
+                isActive,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+            })
+                .returning();
+            if (!created) {
+                throw new Error("Plant creation returned no database record.");
             }
-            catch (err) {
-                console.error("DB createPlant error:", err.message);
-                throw new Error(`Database error saving plant: ${err.message}`);
-            }
+            const newPlant = {
+                id: created.id,
+                plantId: created.id,
+                companyId: isUuidValue(input.companyId) ? input.companyId : undefined,
+                code: created.code,
+                name: created.name,
+                location: loc,
+                city: created.city,
+                state: created.state || "",
+                country: created.country || country,
+                timezone: `${timezone} (IST)`,
+                capacity: created.dailyCapacity || dailyCapacity,
+                dailyCapacity: created.dailyCapacity || dailyCapacity,
+                operatingShifts: Number(input.operatingShifts) || 3,
+                linesCount: Number(input.linesCount) || 0,
+                status: created.isActive ? "Active" : "Inactive",
+            };
+            inMemoryPlants.unshift(newPlant);
+            return newPlant;
         }
-        inMemoryPlants.unshift(newPlant);
-        return newPlant;
+        catch (err) {
+            console.error("DB createPlant error:", err.message);
+            throw new Error(`Database error saving plant: ${err.message}`);
+        }
     }
     async updatePlant(tenantId, id, input) {
-        const idx = inMemoryPlants.findIndex((p) => matchKey(p, id, ["id", "plantId", "code", "name"]));
-        if (idx !== -1) {
-            inMemoryPlants[idx] = { ...inMemoryPlants[idx], ...input };
-        }
+        if (!isUuidValue(tenantId))
+            throw new AppError_js_1.ValidationError("Valid organization tenant is required to update a Plant.");
         try {
             const updateData = { updatedAt: new Date() };
             if (input.name)
@@ -362,34 +449,38 @@ class MasterDataService {
             }
             if (input.status !== undefined)
                 updateData.isActive = input.status === "Active" || input.status === true;
-            await database_js_1.db
+            const [updated] = await database_js_1.db
                 .update(tenants_js_1.plants)
                 .set(updateData)
-                .where((0, drizzle_orm_1.sql) `${tenants_js_1.plants.id}::text = ${id} OR ${tenants_js_1.plants.code} = ${id} OR lower(${tenants_js_1.plants.code}) = lower(${id})`);
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.sql) `${tenants_js_1.plants.id}::text = ${id}`, (0, drizzle_orm_1.eq)(tenants_js_1.plants.code, id), (0, drizzle_orm_1.sql) `lower(${tenants_js_1.plants.code}) = lower(${id})`, (0, drizzle_orm_1.eq)(tenants_js_1.plants.name, id))))
+                .returning();
+            if (!updated)
+                throw new AppError_js_1.NotFoundError("Plant", "Plant not found in the authenticated organization");
         }
         catch (err) {
-            console.warn("DB updatePlant error:", err.message);
+            if (err instanceof AppError_js_1.NotFoundError)
+                throw err;
+            console.error("DB updatePlant error:", err.message);
+            throw err;
         }
-        return idx !== -1 ? inMemoryPlants[idx] : { id, ...input };
+        return { id, ...input };
     }
     async deletePlant(tenantId, id) {
-        try {
-            // Clear FK references in production_lines & departments to prevent FK constraints
-            await database_js_1.db.execute((0, drizzle_orm_1.sql) `UPDATE public.production_lines SET plant_id = NULL WHERE plant_id::text = ${id}`);
-            await database_js_1.db.execute((0, drizzle_orm_1.sql) `UPDATE public.departments SET plant_id = NULL WHERE plant_id::text = ${id}`);
-            await database_js_1.db
-                .delete(tenants_js_1.plants)
-                .where((0, drizzle_orm_1.sql) `${tenants_js_1.plants.id}::text = ${id} OR ${tenants_js_1.plants.code} = ${id} OR lower(${tenants_js_1.plants.code}) = lower(${id}) OR ${tenants_js_1.plants.name} = ${id}`);
-        }
-        catch (err) {
-            console.warn("DB deletePlant error:", err.message);
-        }
-        const idx = inMemoryPlants.findIndex((p) => matchKey(p, id, ["id", "plantId", "code", "name"]));
-        if (idx !== -1) {
-            const deleted = inMemoryPlants.splice(idx, 1);
-            return deleted[0];
-        }
-        return { id, message: "Plant facility deleted" };
+        if (!isUuidValue(tenantId))
+            throw new AppError_js_1.ValidationError("Valid organization tenant is required to delete a Plant.");
+        const [plant] = await database_js_1.db
+            .select({ id: tenants_js_1.plants.id })
+            .from(tenants_js_1.plants)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.sql) `${tenants_js_1.plants.id}::text = ${id}`, (0, drizzle_orm_1.eq)(tenants_js_1.plants.code, id), (0, drizzle_orm_1.sql) `lower(${tenants_js_1.plants.code}) = lower(${id})`, (0, drizzle_orm_1.eq)(tenants_js_1.plants.name, id))))
+            .limit(1);
+        if (!plant)
+            throw new AppError_js_1.NotFoundError("Plant", "Plant not found in the authenticated organization");
+        // Keep dependent-row cleanup inside the authenticated tenant and resolved
+        // plant UUID. No reference belonging to another tenant is touched.
+        await database_js_1.db.execute((0, drizzle_orm_1.sql) `UPDATE public.production_lines SET plant_id = NULL WHERE tenant_id = ${tenantId}::uuid AND plant_id = ${plant.id}::uuid`);
+        await database_js_1.db.execute((0, drizzle_orm_1.sql) `UPDATE public.departments SET plant_id = NULL WHERE tenant_id = ${tenantId}::uuid AND plant_id::text = ${plant.id}`);
+        await database_js_1.db.delete(tenants_js_1.plants).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(tenants_js_1.plants.id, plant.id), (0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId)));
+        return { id: plant.id, message: "Plant facility deleted" };
     }
     // ==========================================
     // 3. DEPARTMENTS (STRICTLY public.departments)
@@ -459,7 +550,7 @@ class MasterDataService {
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.departments
-        SET 
+        SET
           name = COALESCE(${input.name || null}, name),
           code = COALESCE(${input.code ? String(input.code).trim().toUpperCase() : null}, code),
           dept_head = COALESCE(${input.deptHead || input.managerName || null}, dept_head),
@@ -491,13 +582,13 @@ class MasterDataService {
     // ==========================================
     async listLines(tenantId, plantId) {
         try {
-            let query = (0, drizzle_orm_1.sql) `SELECT pl.*, p.name as plant_name, p.code as plant_code 
-                      FROM public.production_lines pl 
+            let query = (0, drizzle_orm_1.sql) `SELECT pl.*, p.name as plant_name, p.code as plant_code
+                      FROM public.production_lines pl
                       LEFT JOIN public.plants p ON pl.plant_id = p.id`;
             if (plantId && plantId !== "ALL" && plantId !== "undefined") {
-                query = (0, drizzle_orm_1.sql) `SELECT pl.*, p.name as plant_name, p.code as plant_code 
-                    FROM public.production_lines pl 
-                    LEFT JOIN public.plants p ON pl.plant_id = p.id 
+                query = (0, drizzle_orm_1.sql) `SELECT pl.*, p.name as plant_name, p.code as plant_code
+                    FROM public.production_lines pl
+                    LEFT JOIN public.plants p ON pl.plant_id = p.id
                     WHERE pl.plant_id::text = ${plantId} OR p.name = ${plantId} OR p.code = ${plantId}`;
             }
             query = (0, drizzle_orm_1.sql) `${query} ORDER BY pl.created_at ASC`;
@@ -617,7 +708,7 @@ class MasterDataService {
             const newType = input.type || input.lineType || null;
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.production_lines
-        SET 
+        SET
           name = COALESCE(${input.name || null}, name),
           code = COALESCE(${input.code || input.lineCode || null}, code),
           line_type = COALESCE(${newType}, line_type),
@@ -629,7 +720,7 @@ class MasterDataService {
             try {
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
           UPDATE public.lines
-          SET 
+          SET
             name = COALESCE(${input.name || null}, name),
             code = COALESCE(${input.code || input.lineCode || null}, code),
             line_type = COALESCE(${newType}, line_type),
@@ -747,7 +838,7 @@ class MasterDataService {
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.work_centers
-        SET 
+        SET
           name = COALESCE(${input.name || null}, name),
           code = COALESCE(${input.code || null}, code),
           category = COALESCE(${input.category || null}, category),
@@ -826,7 +917,7 @@ class MasterDataService {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         INSERT INTO public.operations (operation_code, name, sequence, department, std_duration_min, setup_duration_min, status, created_at, updated_at)
         VALUES (${codeVal}, ${nameVal}, ${seq}, ${dept}, ${stdDur}, ${setupDur}, ${stat}, NOW(), NOW())
-        ON CONFLICT (operation_code) DO UPDATE 
+        ON CONFLICT (operation_code) DO UPDATE
         SET name = EXCLUDED.name, sequence = EXCLUDED.sequence, department = EXCLUDED.department, std_duration_min = EXCLUDED.std_duration_min, setup_duration_min = EXCLUDED.setup_duration_min, status = EXCLUDED.status, updated_at = NOW()
         RETURNING id, operation_code, name, sequence, department, std_duration_min, setup_duration_min, status
       `);
@@ -863,7 +954,7 @@ class MasterDataService {
             const stat = input.status;
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.operations
-        SET 
+        SET
           name = COALESCE(${nameVal}, name),
           sequence = COALESCE(${seq}, sequence),
           department = COALESCE(${dept}, department),
@@ -921,6 +1012,7 @@ class MasterDataService {
     // ==========================================
     async listRoutings(tenantId) {
         try {
+            const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
             const dbRoutings = await database_js_1.db
                 .select({
                 id: masterData_js_1.routings.id,
@@ -946,7 +1038,7 @@ class MasterDataService {
                 .from(masterData_js_1.routings)
                 .leftJoin(masterData_js_1.skus, (0, drizzle_orm_1.eq)(masterData_js_1.routings.skuId, masterData_js_1.skus.id))
                 .leftJoin(masterData_js_1.productionLines, (0, drizzle_orm_1.eq)(masterData_js_1.routings.lineId, masterData_js_1.productionLines.id))
-                .where(tenantId ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.tenantId, tenantId) : undefined)
+                .where(validTenant ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.tenantId, validTenant) : undefined)
                 .orderBy((0, drizzle_orm_1.desc)(masterData_js_1.routings.createdAt));
             if (dbRoutings && dbRoutings.length > 0) {
                 const allSteps = await database_js_1.db.select().from(masterData_js_1.routingSteps).orderBy((0, drizzle_orm_1.asc)(masterData_js_1.routingSteps.sequence));
@@ -967,382 +1059,347 @@ class MasterDataService {
                     });
                     stepsByRoutingId.set(step.routingId, list);
                 }
-                const mapped = dbRoutings.map((r) => ({
+                return dbRoutings.map((r) => ({
                     id: r.id,
                     routingId: r.id,
                     routingCode: r.routingCode,
                     skuId: r.skuId,
-                    skuCode: r.skuCode || "SKU-5001",
-                    skuName: r.skuName || "Product",
-                    lineId: r.lineId || "LIN-01",
-                    lineCode: r.lineCode || "LINE-1",
-                    lineName: r.lineName || "Line 1",
+                    skuCode: r.skuCode || "",
+                    skuName: r.skuName || "Finished Product",
+                    lineId: r.lineId || "",
+                    lineCode: r.lineCode || "",
+                    lineName: r.lineName || "Unassigned Line",
                     revision: r.revision,
                     approvalStatus: r.approvalStatus,
                     status: r.status,
                     stdRunRateBPH: r.stdRunRateBPH,
                     setupDurationMin: r.setupDurationMin,
                     expectedYieldPct: Number(r.expectedYieldPct),
-                    effectiveFrom: r.effectiveFrom ? r.effectiveFrom.toISOString().substring(0, 10) : "2024-01-01",
-                    effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().substring(0, 10) : "2030-12-31",
+                    effectiveFrom: r.effectiveFrom ? r.effectiveFrom.toISOString().substring(0, 10) : null,
+                    effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().substring(0, 10) : null,
                     notes: r.notes || "",
                     steps: stepsByRoutingId.get(r.id) || [],
                 }));
-                return mapped;
             }
         }
         catch (err) {
-            console.warn("Could not query DB routings, falling back to memory:", err.message);
+            console.warn("Could not query DB routings:", err.message);
         }
-        return tenantId ? [] : inMemoryRoutings;
+        return [];
     }
     async getRoutingById(tenantId, id) {
-        try {
-            const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-            const condition = isUUID ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.id, id) : (0, drizzle_orm_1.eq)(masterData_js_1.routings.routingCode, id);
-            const [r] = await database_js_1.db
-                .select({
-                id: masterData_js_1.routings.id,
-                routingCode: masterData_js_1.routings.routingCode,
-                skuId: masterData_js_1.routings.skuId,
-                skuCode: masterData_js_1.skus.skuCode,
-                skuName: masterData_js_1.skus.name,
-                lineId: masterData_js_1.routings.lineId,
-                lineCode: masterData_js_1.productionLines.code,
-                lineName: masterData_js_1.productionLines.name,
-                revision: masterData_js_1.routings.revision,
-                approvalStatus: masterData_js_1.routings.approvalStatus,
-                status: masterData_js_1.routings.status,
-                stdRunRateBPH: masterData_js_1.routings.stdRunRateBph,
-                setupDurationMin: masterData_js_1.routings.setupDurationMin,
-                expectedYieldPct: masterData_js_1.routings.expectedYieldPct,
-                effectiveFrom: masterData_js_1.routings.effectiveFrom,
-                effectiveTo: masterData_js_1.routings.effectiveTo,
-                notes: masterData_js_1.routings.notes,
-                createdAt: masterData_js_1.routings.createdAt,
-                updatedAt: masterData_js_1.routings.updatedAt,
-            })
-                .from(masterData_js_1.routings)
-                .leftJoin(masterData_js_1.skus, (0, drizzle_orm_1.eq)(masterData_js_1.routings.skuId, masterData_js_1.skus.id))
-                .leftJoin(masterData_js_1.productionLines, (0, drizzle_orm_1.eq)(masterData_js_1.routings.lineId, masterData_js_1.productionLines.id))
-                .where(condition)
-                .limit(1);
-            if (r) {
-                const steps = await database_js_1.db
-                    .select()
-                    .from(masterData_js_1.routingSteps)
-                    .where((0, drizzle_orm_1.eq)(masterData_js_1.routingSteps.routingId, r.id))
-                    .orderBy((0, drizzle_orm_1.asc)(masterData_js_1.routingSteps.sequence));
-                return {
-                    id: r.id,
-                    routingId: r.id,
-                    routingCode: r.routingCode,
-                    skuId: r.skuId,
-                    skuCode: r.skuCode || "SKU-5001",
-                    skuName: r.skuName || "Product",
-                    lineId: r.lineId || "LIN-01",
-                    lineCode: r.lineCode || "LINE-1",
-                    lineName: r.lineName || "Line 1",
-                    revision: r.revision,
-                    approvalStatus: r.approvalStatus,
-                    status: r.status,
-                    stdRunRateBPH: r.stdRunRateBPH,
-                    setupDurationMin: r.setupDurationMin,
-                    expectedYieldPct: Number(r.expectedYieldPct),
-                    effectiveFrom: r.effectiveFrom ? r.effectiveFrom.toISOString().substring(0, 10) : "2024-01-01",
-                    effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().substring(0, 10) : "2030-12-31",
-                    notes: r.notes || "",
-                    steps: steps.map((s) => ({
-                        id: s.id,
-                        sequence: s.sequence,
-                        operationCode: s.operationCode,
-                        operationName: s.operationName,
-                        workCenterId: s.workCenterId,
-                        stdDurationMin: Number(s.stdDurationMin),
-                        setupDurationMin: Number(s.setupDurationMin),
-                        crewSize: s.crewSize,
-                        isQualityGate: s.isQualityGate,
-                        instructions: s.instructions,
-                    })),
-                };
-            }
-        }
-        catch (err) {
-            console.warn("DB getRoutingById fallback:", err.message);
-        }
-        const found = inMemoryRoutings.find((r) => matchKey(r, id, ["id", "routingId", "routingCode"]));
-        return found || null;
+        const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
+        const isUUID = isUuidValue(id);
+        const idCond = isUUID ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.id, id) : (0, drizzle_orm_1.eq)(masterData_js_1.routings.routingCode, id);
+        const condition = validTenant ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.routings.tenantId, validTenant), idCond) : idCond;
+        const [r] = await database_js_1.db
+            .select({
+            id: masterData_js_1.routings.id,
+            routingCode: masterData_js_1.routings.routingCode,
+            skuId: masterData_js_1.routings.skuId,
+            skuCode: masterData_js_1.skus.skuCode,
+            skuName: masterData_js_1.skus.name,
+            lineId: masterData_js_1.routings.lineId,
+            lineCode: masterData_js_1.productionLines.code,
+            lineName: masterData_js_1.productionLines.name,
+            revision: masterData_js_1.routings.revision,
+            approvalStatus: masterData_js_1.routings.approvalStatus,
+            status: masterData_js_1.routings.status,
+            stdRunRateBPH: masterData_js_1.routings.stdRunRateBph,
+            setupDurationMin: masterData_js_1.routings.setupDurationMin,
+            expectedYieldPct: masterData_js_1.routings.expectedYieldPct,
+            effectiveFrom: masterData_js_1.routings.effectiveFrom,
+            effectiveTo: masterData_js_1.routings.effectiveTo,
+            notes: masterData_js_1.routings.notes,
+        })
+            .from(masterData_js_1.routings)
+            .leftJoin(masterData_js_1.skus, (0, drizzle_orm_1.eq)(masterData_js_1.routings.skuId, masterData_js_1.skus.id))
+            .leftJoin(masterData_js_1.productionLines, (0, drizzle_orm_1.eq)(masterData_js_1.routings.lineId, masterData_js_1.productionLines.id))
+            .where(condition)
+            .limit(1);
+        if (!r)
+            return null;
+        const steps = await database_js_1.db
+            .select()
+            .from(masterData_js_1.routingSteps)
+            .where((0, drizzle_orm_1.eq)(masterData_js_1.routingSteps.routingId, r.id))
+            .orderBy((0, drizzle_orm_1.asc)(masterData_js_1.routingSteps.sequence));
+        return {
+            id: r.id,
+            routingId: r.id,
+            routingCode: r.routingCode,
+            skuId: r.skuId,
+            skuCode: r.skuCode || "",
+            skuName: r.skuName || "Finished Product",
+            lineId: r.lineId || "",
+            lineCode: r.lineCode || "",
+            lineName: r.lineName || "Unassigned Line",
+            revision: r.revision,
+            approvalStatus: r.approvalStatus,
+            status: r.status,
+            stdRunRateBPH: r.stdRunRateBPH,
+            setupDurationMin: r.setupDurationMin,
+            expectedYieldPct: Number(r.expectedYieldPct),
+            effectiveFrom: r.effectiveFrom ? r.effectiveFrom.toISOString().substring(0, 10) : null,
+            effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().substring(0, 10) : null,
+            notes: r.notes || "",
+            steps: steps.map((s) => ({
+                id: s.id,
+                sequence: s.sequence,
+                operationCode: s.operationCode,
+                operationName: s.operationName,
+                workCenterId: s.workCenterId,
+                stdDurationMin: Number(s.stdDurationMin),
+                setupDurationMin: Number(s.setupDurationMin),
+                crewSize: s.crewSize,
+                isQualityGate: s.isQualityGate,
+                instructions: s.instructions,
+            })),
+        };
     }
     async createRouting(tenantId, input) {
-        try {
-            let resolvedTenantId = tenantId;
-            if (!resolvedTenantId) {
-                const [defaultTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
-                resolvedTenantId = defaultTenant?.id;
-            }
-            const isUuid = (val) => typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
-            let resolvedSkuId = input.skuId;
-            let skuCode = input.skuCode;
-            let skuName = input.skuName;
-            if (!isUuid(resolvedSkuId)) {
-                const rawSku = input.skuCode || input.skuId || "";
-                const [sku] = await database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, rawSku), (0, drizzle_orm_1.eq)(masterData_js_1.skus.name, rawSku), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.skuCode, `%${rawSku}%`))).limit(1);
-                if (sku) {
-                    resolvedSkuId = sku.id;
-                    skuCode = sku.skuCode;
-                    skuName = sku.name;
-                }
-                else {
-                    const [firstSku] = await database_js_1.db.select().from(masterData_js_1.skus).limit(1);
-                    if (firstSku) {
-                        resolvedSkuId = firstSku.id;
-                        skuCode = firstSku.skuCode;
-                        skuName = firstSku.name;
-                    }
-                }
-            }
-            else {
-                const [sku] = await database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_1.eq)(masterData_js_1.skus.id, resolvedSkuId)).limit(1);
-                if (sku) {
-                    skuCode = sku.skuCode;
-                    skuName = sku.name;
-                }
-            }
-            let resolvedLineId = input.lineId;
-            let lineCode = input.lineCode;
-            let lineName = input.lineName;
-            if (!isUuid(resolvedLineId)) {
-                const rawLine = input.lineCode || input.lineId || "LINE-1";
-                const [line] = await database_js_1.db.select().from(masterData_js_1.productionLines).where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.code, rawLine), (0, drizzle_orm_1.ilike)(masterData_js_1.productionLines.code, `%${rawLine}%`), (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.name, rawLine))).limit(1);
-                if (line) {
-                    resolvedLineId = line.id;
-                    lineCode = line.code;
-                    lineName = line.name;
-                }
-                else {
-                    const [firstLine] = await database_js_1.db.select().from(masterData_js_1.productionLines).limit(1);
-                    if (firstLine) {
-                        resolvedLineId = firstLine.id;
-                        lineCode = firstLine.code;
-                        lineName = firstLine.name;
-                    }
-                }
-            }
-            else {
-                const [line] = await database_js_1.db.select().from(masterData_js_1.productionLines).where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.id, resolvedLineId)).limit(1);
-                if (line) {
-                    lineCode = line.code;
-                    lineName = line.name;
-                }
-            }
-            const routingCode = (input.routingCode || `RTG-${skuCode || "5000"}-L1`).toUpperCase();
-            const resolvedPlantId = isUuid(input.plantId) ? input.plantId : null;
-            if (resolvedTenantId && resolvedSkuId) {
-                const [inserted] = await database_js_1.db
-                    .insert(masterData_js_1.routings)
-                    .values({
-                    tenantId: resolvedTenantId,
-                    plantId: resolvedPlantId,
-                    routingCode,
-                    skuId: resolvedSkuId,
-                    lineId: resolvedLineId || null,
-                    revision: input.revision || "R1",
-                    approvalStatus: input.approvalStatus || "Approved",
-                    status: input.status || "Active",
-                    stdRunRateBph: Number(input.stdRunRateBPH || input.stdRunRateBph) || 12000,
-                    setupDurationMin: Number(input.setupDurationMin) || 45,
-                    expectedYieldPct: String(input.expectedYieldPct || "98.50"),
-                    effectiveFrom: input.effectiveFrom ? new Date(input.effectiveFrom) : null,
-                    effectiveTo: input.effectiveTo ? new Date(input.effectiveTo) : null,
-                    notes: input.notes || null,
-                })
-                    .returning();
-                const createdSteps = [];
-                if (Array.isArray(input.steps) && input.steps.length > 0) {
-                    for (const s of input.steps) {
-                        const [st] = await database_js_1.db
-                            .insert(masterData_js_1.routingSteps)
-                            .values({
-                            routingId: inserted.id,
-                            sequence: Number(s.sequence) || 10,
-                            operationCode: s.operationCode || "OP-10",
-                            operationName: s.operationName || "Operation",
-                            workCenterId: s.workCenterId || null,
-                            stdDurationMin: String(s.stdDurationMin || "15.00"),
-                            setupDurationMin: String(s.setupDurationMin || "10.00"),
-                            crewSize: Number(s.crewSize) || 2,
-                            isQualityGate: Boolean(s.isQualityGate),
-                            instructions: s.instructions || null,
-                        })
-                            .returning();
-                        createdSteps.push({
-                            id: st.id,
-                            sequence: st.sequence,
-                            operationCode: st.operationCode,
-                            operationName: st.operationName,
-                            workCenterId: st.workCenterId,
-                            stdDurationMin: Number(st.stdDurationMin),
-                            setupDurationMin: Number(st.setupDurationMin),
-                            crewSize: st.crewSize,
-                            isQualityGate: st.isQualityGate,
-                            instructions: st.instructions,
-                        });
-                    }
-                }
-                const newRtg = {
-                    id: inserted.id,
-                    routingId: inserted.id,
-                    routingCode: inserted.routingCode,
-                    skuId: inserted.skuId,
-                    skuCode: skuCode || "SKU-5001",
-                    skuName: skuName || "Product",
-                    lineId: inserted.lineId || "LIN-01",
-                    lineCode: lineCode || "LINE-1",
-                    lineName: lineName || "Line 1",
-                    revision: inserted.revision,
-                    approvalStatus: inserted.approvalStatus,
-                    status: inserted.status,
-                    stdRunRateBPH: inserted.stdRunRateBph,
-                    setupDurationMin: inserted.setupDurationMin,
-                    expectedYieldPct: Number(inserted.expectedYieldPct),
-                    effectiveFrom: input.effectiveFrom || new Date().toISOString().substring(0, 10),
-                    effectiveTo: input.effectiveTo || "2030-12-31",
-                    notes: inserted.notes || "",
-                    steps: createdSteps,
-                };
-                inMemoryRoutings.unshift(newRtg);
-                return newRtg;
+        let resolvedTenantId = isUuidValue(tenantId) ? tenantId : undefined;
+        if (!resolvedTenantId) {
+            const [defaultTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
+            resolvedTenantId = defaultTenant?.id;
+        }
+        if (!resolvedTenantId)
+            throw new AppError_js_1.ValidationError("Tenant context is required to create a routing.");
+        // 1. Validate Finished Product SKU strictly (never create or silently fallback)
+        const rawSku = String(input.skuId || input.skuCode || "").trim();
+        if (!rawSku)
+            throw new AppError_js_1.ValidationError("Finished Product SKU is required.");
+        const skuMatchCond = isUuidValue(rawSku)
+            ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, resolvedTenantId), (0, drizzle_orm_1.eq)(masterData_js_1.skus.id, rawSku))
+            : (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, resolvedTenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, rawSku), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, rawSku)));
+        const [sku] = await database_js_1.db.select().from(masterData_js_1.skus).where(skuMatchCond).limit(1);
+        if (!sku)
+            throw new AppError_js_1.NotFoundError("Finished Product SKU", `SKU "${rawSku}" not found in Item Master.`);
+        const skuCat = (sku.category || "").toUpperCase();
+        if (["RAW_MATERIAL", "PACKAGING"].includes(skuCat)) {
+            throw new AppError_js_1.BusinessRuleError(`SKU "${sku.skuCode}" (${sku.category}) cannot have a finished-product routing.`);
+        }
+        // 2. Validate Production Line strictly
+        const rawLine = String(input.lineId || input.lineCode || "").trim();
+        if (!rawLine)
+            throw new AppError_js_1.ValidationError("Production Line is required.");
+        const lineMatchCond = isUuidValue(rawLine)
+            ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, resolvedTenantId), (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.id, rawLine))
+            : (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, resolvedTenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.code, rawLine), (0, drizzle_orm_1.ilike)(masterData_js_1.productionLines.name, rawLine)));
+        const [line] = await database_js_1.db.select().from(masterData_js_1.productionLines).where(lineMatchCond).limit(1);
+        if (!line)
+            throw new AppError_js_1.NotFoundError("Production Line", `Production line "${rawLine}" not found.`);
+        // 3. Validate Run Rate, Setup Time, Yield, and Steps
+        const stdRunRateBph = Number(input.stdRunRateBPH ?? input.stdRunRateBph);
+        if (!Number.isFinite(stdRunRateBph) || stdRunRateBph <= 0) {
+            throw new AppError_js_1.ValidationError("Standard Run Rate must be a positive number.");
+        }
+        const setupDurationMin = Number(input.setupDurationMin ?? 0);
+        if (!Number.isFinite(setupDurationMin) || setupDurationMin < 0) {
+            throw new AppError_js_1.ValidationError("Setup Time must be 0 or greater.");
+        }
+        const expectedYieldPct = Number(input.expectedYieldPct ?? 98.5);
+        if (!Number.isFinite(expectedYieldPct) || expectedYieldPct <= 0 || expectedYieldPct > 100) {
+            throw new AppError_js_1.ValidationError("Expected Yield % must be between 0 and 100.");
+        }
+        const stepsInput = Array.isArray(input.steps) ? input.steps : [];
+        for (let i = 0; i < stepsInput.length; i++) {
+            if (!String(stepsInput[i].operationName || stepsInput[i].stepName || "").trim()) {
+                throw new AppError_js_1.ValidationError(`Production Step #${i + 1} must have a step name.`);
             }
         }
-        catch (err) {
-            console.warn("DB createRouting error, falling back to memory:", err.message);
+        // 4. Auto-generate Routing Code & Revision
+        const existingForSkuLine = await database_js_1.db
+            .select({ id: masterData_js_1.routings.id, revision: masterData_js_1.routings.revision, routingCode: masterData_js_1.routings.routingCode })
+            .from(masterData_js_1.routings)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.routings.tenantId, resolvedTenantId), (0, drizzle_orm_1.eq)(masterData_js_1.routings.skuId, sku.id), (0, drizzle_orm_1.eq)(masterData_js_1.routings.lineId, line.id)));
+        const maxRev = existingForSkuLine.reduce((max, r) => {
+            const m = String(r.revision || "").match(/(\d+)/);
+            return m ? Math.max(max, Number(m[1])) : max;
+        }, 0);
+        const revision = String(input.revision || `R${maxRev + 1}`).trim();
+        const cleanSku = sku.skuCode.replace(/[^A-Za-z0-9-]/g, "").toUpperCase();
+        const cleanLine = line.code.replace(/[^A-Za-z0-9-]/g, "").toUpperCase();
+        const routingCode = String(input.routingCode || `RTG-${cleanSku}-${cleanLine}-${revision}`).trim().toUpperCase();
+        const approvalStatus = input.approvalStatus || "Draft";
+        const status = input.status || (approvalStatus === "Approved" ? "Active" : "Draft");
+        const resolvedPlantId = isUuidValue(input.plantId) ? input.plantId : null;
+        const [inserted] = await database_js_1.db
+            .insert(masterData_js_1.routings)
+            .values({
+            tenantId: resolvedTenantId,
+            plantId: resolvedPlantId,
+            routingCode,
+            skuId: sku.id,
+            lineId: line.id,
+            revision,
+            approvalStatus,
+            status,
+            stdRunRateBph: Math.round(stdRunRateBph),
+            setupDurationMin: Math.round(setupDurationMin),
+            expectedYieldPct: expectedYieldPct.toFixed(2),
+            effectiveFrom: input.effectiveFrom ? new Date(input.effectiveFrom) : new Date(),
+            effectiveTo: input.effectiveTo ? new Date(input.effectiveTo) : null,
+            notes: input.notes || null,
+        })
+            .returning();
+        const createdSteps = [];
+        for (let idx = 0; idx < stepsInput.length; idx++) {
+            const s = stepsInput[idx];
+            const seq = Number(s.sequence) || (idx + 1) * 10;
+            const wcId = isUuidValue(s.workCenterId) ? s.workCenterId : null;
+            const [st] = await database_js_1.db
+                .insert(masterData_js_1.routingSteps)
+                .values({
+                routingId: inserted.id,
+                sequence: seq,
+                operationCode: s.operationCode || `OP-${seq}`,
+                operationName: String(s.operationName || s.stepName).trim(),
+                workCenterId: wcId,
+                stdDurationMin: String(Number(s.stdDurationMin ?? 0)),
+                setupDurationMin: String(Number(s.setupDurationMin ?? 0)),
+                crewSize: Number(s.crewSize) || 1,
+                isQualityGate: Boolean(s.isQualityGate),
+                instructions: s.instructions || null,
+            })
+                .returning();
+            createdSteps.push({
+                id: st.id,
+                sequence: st.sequence,
+                operationCode: st.operationCode,
+                operationName: st.operationName,
+                workCenterId: st.workCenterId,
+                stdDurationMin: Number(st.stdDurationMin),
+                setupDurationMin: Number(st.setupDurationMin),
+                crewSize: st.crewSize,
+                isQualityGate: st.isQualityGate,
+                instructions: st.instructions,
+            });
         }
-        const newId = `RTG-00${inMemoryRoutings.length + 1}`;
-        const newRtg = {
-            id: newId,
-            routingId: newId,
-            routingCode: (input.routingCode || `RTG-${input.skuCode || "5000"}-L1`).toUpperCase(),
-            skuId: input.skuId,
-            skuCode: input.skuCode || "SKU-5001",
-            skuName: input.skuName || "Product",
-            lineId: input.lineId || "LIN-01",
-            lineCode: input.lineCode || "LINE-1",
-            lineName: input.lineName || "High-Speed Bottling Line 1",
-            revision: input.revision || "R1",
-            approvalStatus: input.approvalStatus || "Approved",
-            status: input.status || "Active",
-            stdRunRateBPH: Number(input.stdRunRateBPH || input.stdRunRateBph) || 38000,
-            setupDurationMin: Number(input.setupDurationMin) || 30,
-            expectedYieldPct: Number(input.expectedYieldPct) || 99.0,
-            effectiveFrom: input.effectiveFrom || new Date().toISOString().substring(0, 10),
-            effectiveTo: input.effectiveTo || "2030-12-31",
-            steps: input.steps || [],
+        return {
+            id: inserted.id,
+            routingId: inserted.id,
+            routingCode: inserted.routingCode,
+            skuId: inserted.skuId,
+            skuCode: sku.skuCode,
+            skuName: sku.name,
+            lineId: inserted.lineId,
+            lineCode: line.code,
+            lineName: line.name,
+            revision: inserted.revision,
+            approvalStatus: inserted.approvalStatus,
+            status: inserted.status,
+            stdRunRateBPH: inserted.stdRunRateBph,
+            setupDurationMin: inserted.setupDurationMin,
+            expectedYieldPct: Number(inserted.expectedYieldPct),
+            effectiveFrom: inserted.effectiveFrom ? inserted.effectiveFrom.toISOString().substring(0, 10) : null,
+            effectiveTo: inserted.effectiveTo ? inserted.effectiveTo.toISOString().substring(0, 10) : null,
+            notes: inserted.notes || "",
+            steps: createdSteps,
         };
-        inMemoryRoutings.unshift(newRtg);
-        return newRtg;
     }
     async updateRouting(tenantId, id, input) {
-        try {
-            const updateData = { updatedAt: new Date() };
-            if (input.routingCode)
-                updateData.routingCode = input.routingCode.toUpperCase();
-            if (input.revision)
-                updateData.revision = input.revision;
-            if (input.approvalStatus)
-                updateData.approvalStatus = input.approvalStatus;
-            if (input.status)
-                updateData.status = input.status;
-            if (input.stdRunRateBPH || input.stdRunRateBph)
-                updateData.stdRunRateBph = Number(input.stdRunRateBPH || input.stdRunRateBph);
-            if (input.setupDurationMin)
-                updateData.setupDurationMin = Number(input.setupDurationMin);
-            if (input.expectedYieldPct)
-                updateData.expectedYieldPct = String(input.expectedYieldPct);
-            if (input.effectiveFrom)
-                updateData.effectiveFrom = new Date(input.effectiveFrom);
-            if (input.effectiveTo)
-                updateData.effectiveTo = new Date(input.effectiveTo);
-            if (input.notes !== undefined)
-                updateData.notes = input.notes;
-            const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-            const condition = isUUID ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.id, id) : (0, drizzle_orm_1.eq)(masterData_js_1.routings.routingCode, id);
-            const [updated] = await database_js_1.db
-                .update(masterData_js_1.routings)
-                .set(updateData)
-                .where(condition)
-                .returning();
-            if (updated) {
-                if (Array.isArray(input.steps)) {
-                    await database_js_1.db.delete(masterData_js_1.routingSteps).where((0, drizzle_orm_1.eq)(masterData_js_1.routingSteps.routingId, updated.id));
-                    for (const s of input.steps) {
-                        await database_js_1.db.insert(masterData_js_1.routingSteps).values({
-                            routingId: updated.id,
-                            sequence: Number(s.sequence) || 10,
-                            operationCode: s.operationCode || "OP-10",
-                            operationName: s.operationName || "Operation",
-                            workCenterId: s.workCenterId || null,
-                            stdDurationMin: String(s.stdDurationMin || "15.00"),
-                            setupDurationMin: String(s.setupDurationMin || "10.00"),
-                            crewSize: Number(s.crewSize) || 2,
-                            isQualityGate: Boolean(s.isQualityGate),
-                            instructions: s.instructions || null,
-                        });
-                    }
+        const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
+        const isUUID = isUuidValue(id);
+        const idCond = isUUID ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.id, id) : (0, drizzle_orm_1.eq)(masterData_js_1.routings.routingCode, id);
+        const condition = validTenant ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.routings.tenantId, validTenant), idCond) : idCond;
+        const [existing] = await database_js_1.db.select().from(masterData_js_1.routings).where(condition).limit(1);
+        if (!existing)
+            throw new AppError_js_1.NotFoundError("Production Routing");
+        const hasContentEdits = input.steps !== undefined ||
+            input.stdRunRateBPH !== undefined ||
+            input.stdRunRateBph !== undefined ||
+            input.setupDurationMin !== undefined ||
+            input.expectedYieldPct !== undefined ||
+            input.lineId !== undefined ||
+            input.skuId !== undefined ||
+            input.notes !== undefined;
+        if (existing.approvalStatus === "Approved" && hasContentEdits) {
+            throw new AppError_js_1.BusinessRuleError(`Routing ${existing.routingCode} (${existing.revision}) is Approved and cannot be overwritten. Create a new revision instead.`);
+        }
+        const updateData = { updatedAt: new Date() };
+        if (input.routingCode)
+            updateData.routingCode = String(input.routingCode).trim().toUpperCase();
+        if (input.revision)
+            updateData.revision = String(input.revision).trim();
+        if (input.approvalStatus)
+            updateData.approvalStatus = input.approvalStatus;
+        if (input.status)
+            updateData.status = input.status;
+        if (input.lineId && isUuidValue(input.lineId))
+            updateData.lineId = input.lineId;
+        if (input.stdRunRateBPH !== undefined || input.stdRunRateBph !== undefined) {
+            const rr = Number(input.stdRunRateBPH ?? input.stdRunRateBph);
+            if (!Number.isFinite(rr) || rr <= 0)
+                throw new AppError_js_1.ValidationError("Standard Run Rate must be a positive number.");
+            updateData.stdRunRateBph = Math.round(rr);
+        }
+        if (input.setupDurationMin !== undefined) {
+            const st = Number(input.setupDurationMin);
+            if (!Number.isFinite(st) || st < 0)
+                throw new AppError_js_1.ValidationError("Setup Time must be 0 or greater.");
+            updateData.setupDurationMin = Math.round(st);
+        }
+        if (input.expectedYieldPct !== undefined) {
+            const y = Number(input.expectedYieldPct);
+            if (!Number.isFinite(y) || y <= 0 || y > 100)
+                throw new AppError_js_1.ValidationError("Expected Yield % must be between 0 and 100.");
+            updateData.expectedYieldPct = y.toFixed(2);
+        }
+        if (input.effectiveFrom)
+            updateData.effectiveFrom = new Date(input.effectiveFrom);
+        if (input.effectiveTo)
+            updateData.effectiveTo = new Date(input.effectiveTo);
+        if (input.notes !== undefined)
+            updateData.notes = input.notes;
+        const [updated] = await database_js_1.db
+            .update(masterData_js_1.routings)
+            .set(updateData)
+            .where((0, drizzle_orm_1.eq)(masterData_js_1.routings.id, existing.id))
+            .returning();
+        if (Array.isArray(input.steps)) {
+            for (let i = 0; i < input.steps.length; i++) {
+                if (!String(input.steps[i].operationName || input.steps[i].stepName || "").trim()) {
+                    throw new AppError_js_1.ValidationError(`Production Step #${i + 1} must have a step name.`);
                 }
-                return await this.getRoutingById(tenantId, updated.id);
+            }
+            await database_js_1.db.delete(masterData_js_1.routingSteps).where((0, drizzle_orm_1.eq)(masterData_js_1.routingSteps.routingId, updated.id));
+            for (let idx = 0; idx < input.steps.length; idx++) {
+                const s = input.steps[idx];
+                const seq = Number(s.sequence) || (idx + 1) * 10;
+                const wcId = isUuidValue(s.workCenterId) ? s.workCenterId : null;
+                await database_js_1.db.insert(masterData_js_1.routingSteps).values({
+                    routingId: updated.id,
+                    sequence: seq,
+                    operationCode: s.operationCode || `OP-${seq}`,
+                    operationName: String(s.operationName || s.stepName).trim(),
+                    workCenterId: wcId,
+                    stdDurationMin: String(Number(s.stdDurationMin ?? 0)),
+                    setupDurationMin: String(Number(s.setupDurationMin ?? 0)),
+                    crewSize: Number(s.crewSize) || 1,
+                    isQualityGate: Boolean(s.isQualityGate),
+                    instructions: s.instructions || null,
+                });
             }
         }
-        catch (err) {
-            console.warn("DB updateRouting error, falling back to memory:", err.message);
-        }
-        const idx = inMemoryRoutings.findIndex((r) => matchKey(r, id, ["id", "routingId", "routingCode", "skuCode", "name"]));
-        if (idx === -1) {
-            const fallback = {
-                id,
-                routingId: id,
-                routingCode: input.routingCode || id,
-                skuCode: input.skuCode || "SKU-5001",
-                skuName: input.skuName || "Product",
-                lineId: input.lineId || "LIN-01",
-                lineName: input.lineName || "Line 1",
-                revision: input.revision || "R1",
-                approvalStatus: input.approvalStatus || "Approved",
-                effectiveFrom: input.effectiveFrom || "2024-01-01",
-                effectiveTo: input.effectiveTo || "2030-12-31",
-                stdRunRateBPH: 38000,
-                setupDurationMin: 30,
-                expectedYieldPct: 99.0,
-                status: "Active",
-            };
-            inMemoryRoutings.push(fallback);
-            return fallback;
-        }
-        inMemoryRoutings[idx] = {
-            ...inMemoryRoutings[idx],
-            ...input,
-            id: inMemoryRoutings[idx].id,
-            routingId: inMemoryRoutings[idx].routingId || inMemoryRoutings[idx].id,
-        };
-        return inMemoryRoutings[idx];
+        return await this.getRoutingById(validTenant, updated.id);
     }
     async updateRoutingStatus(tenantId, id, input) {
         return this.updateRouting(tenantId, id, input);
     }
     async deleteRouting(tenantId, id) {
-        try {
-            const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-            const condition = isUUID ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.id, id) : (0, drizzle_orm_1.eq)(masterData_js_1.routings.routingCode, id);
-            await database_js_1.db.delete(masterData_js_1.routings).where(condition);
+        const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
+        const isUUID = isUuidValue(id);
+        const idCond = isUUID ? (0, drizzle_orm_1.eq)(masterData_js_1.routings.id, id) : (0, drizzle_orm_1.eq)(masterData_js_1.routings.routingCode, id);
+        const condition = validTenant ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.routings.tenantId, validTenant), idCond) : idCond;
+        const [existing] = await database_js_1.db.select().from(masterData_js_1.routings).where(condition).limit(1);
+        if (!existing)
+            throw new AppError_js_1.NotFoundError("Production Routing");
+        if (existing.approvalStatus === "Approved") {
+            throw new AppError_js_1.BusinessRuleError("Approved routings cannot be deleted to preserve audit history.");
         }
-        catch (err) {
-            console.warn("DB deleteRouting error:", err.message);
-        }
-        const idx = inMemoryRoutings.findIndex((r) => matchKey(r, id, ["id", "routingId", "routingCode", "skuCode", "name"]));
-        if (idx !== -1) {
-            const deleted = inMemoryRoutings.splice(idx, 1);
-            return deleted[0];
-        }
-        return { id, message: "Routing deleted" };
+        await database_js_1.db.delete(masterData_js_1.routings).where((0, drizzle_orm_1.eq)(masterData_js_1.routings.id, existing.id));
+        return { id: existing.id, message: "Routing deleted" };
     }
     // ==========================================
     // 8. PRODUCT FAMILIES
@@ -1392,7 +1449,13 @@ class MasterDataService {
         const name = String(input.name || "Product Family").trim();
         const category = input.category || "Finished Goods";
         const description = input.description || "";
-        const plantId = input.plantId || "PLT-01";
+        const rawPlant = input.plantId ? String(input.plantId).trim() : "";
+        let plantId = isUuidValue(rawPlant) ? rawPlant : null;
+        if (!plantId && rawPlant && isUuidValue(tenantId)) {
+            const [p] = await database_js_1.db.select({ id: tenants_js_1.plants.id }).from(tenants_js_1.plants).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId), (0, drizzle_orm_1.eq)(tenants_js_1.plants.code, rawPlant))).limit(1);
+            if (p)
+                plantId = p.id;
+        }
         const allergenRisk = input.allergenRisk || "None";
         const standardMargin = input.standardMargin || "55.0%";
         const status = input.status || "Active";
@@ -1474,7 +1537,7 @@ class MasterDataService {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.product_families
-        SET 
+        SET
           name = COALESCE(${input.name || null}, name),
           code = COALESCE(${input.code || null}, code),
           category = COALESCE(${input.category || null}, category),
@@ -1600,7 +1663,7 @@ class MasterDataService {
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.uoms
-        SET 
+        SET
           name = COALESCE(${input.name || null}, name),
           code = COALESCE(${input.uomCode || input.code || null}, code),
           category = COALESCE(${input.category || input.type || null}, category),
@@ -1645,7 +1708,7 @@ class MasterDataService {
     async listPackConfigs(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id, pack_code, name, sku_id, sku_code, sku_name,
           units_per_pack, pack_type, case_configuration,
           pallet_configuration, pallet_count, packaging_uom,
@@ -1755,7 +1818,7 @@ class MasterDataService {
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.packaging
-        SET 
+        SET
           pack_code = COALESCE(${input.packCode || input.code || null}, pack_code),
           name = COALESCE(${input.name || null}, name),
           sku_id = COALESCE(${input.skuId || null}, sku_id),
@@ -1807,7 +1870,7 @@ class MasterDataService {
     async listLineTargets(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           target_id AS "targetId",
           plant_id AS "plantId",
@@ -2016,7 +2079,7 @@ class MasterDataService {
     async listChangeoverRules(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           matrix_id AS "matrixId",
           from_sku_id AS "fromSkuId",
@@ -2100,7 +2163,7 @@ class MasterDataService {
           notes = EXCLUDED.notes,
           status = EXCLUDED.status,
           updated_at = NOW()
-        RETURNING 
+        RETURNING
           id,
           matrix_id AS "matrixId",
           from_sku_id AS "fromSkuId",
@@ -2190,7 +2253,7 @@ class MasterDataService {
           status = COALESCE(${status}, status),
           updated_at = NOW()
         WHERE id::text = ${id} OR matrix_id = ${id} OR lower(matrix_id) = lower(${id})
-        RETURNING 
+        RETURNING
           id,
           matrix_id AS "matrixId",
           from_sku_id AS "fromSkuId",
@@ -2225,7 +2288,7 @@ class MasterDataService {
     async deleteChangeoverRule(tenantId, id) {
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        DELETE FROM public.changeover_rules 
+        DELETE FROM public.changeover_rules
         WHERE id::text = ${id} OR matrix_id = ${id} OR lower(matrix_id) = lower(${id})
       `);
         }
@@ -2246,7 +2309,7 @@ class MasterDataService {
     async listSanitationClasses(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           class_id AS "classId",
           sanitation_id AS "sanitationId",
@@ -2638,63 +2701,62 @@ class MasterDataService {
         return [];
     }
     async createSku(tenantId, input) {
-        const newId = `SKU-00${inMemorySkus.length + 1}`;
-        const newSku = {
-            id: newId,
-            skuId: newId,
-            skuCode: input.skuCode || input.code || `SKU-500${inMemorySkus.length + 1}`,
-            code: input.skuCode || input.code || `SKU-500${inMemorySkus.length + 1}`,
-            name: input.name,
-            category: input.category || "Finished Goods",
-            itemType: input.itemType || "Finished Good",
-            familyId: input.familyId || "",
-            family: input.family || "",
-            uom: input.uom || "Bottles",
-            plantId: input.plantId || "PLT-01",
-            stdCost: Number(input.stdCost || input.standardCost) || 0.50,
-            revision: input.revision || "R1",
-            status: input.status || "Active",
-            approvalStatus: input.approvalStatus || "Approved",
+        let tId = isUuidValue(tenantId) ? tenantId : undefined;
+        if (!tId) {
+            const [firstTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
+            tId = firstTenant?.id;
+        }
+        if (!tId)
+            throw new AppError_js_1.ValidationError("Tenant context is required to create an Item.");
+        const skuCode = String(input.skuCode || input.code || `SKU-${Date.now().toString().slice(-5)}`).trim();
+        const name = String(input.name || "").trim();
+        if (!name)
+            throw new AppError_js_1.ValidationError("Item Name is required.");
+        // Prevent duplicate Item Codes within the same tenant
+        const [existingDup] = await database_js_1.db
+            .select({ id: masterData_js_1.skus.id })
+            .from(masterData_js_1.skus)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, tId), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.skuCode, skuCode)))
+            .limit(1);
+        if (existingDup) {
+            throw new AppError_js_1.ConflictError(`Item Code "${skuCode}" already exists in Item Master.`);
+        }
+        const cat = input.category || "Finished Goods";
+        const costRaw = String(input.stdCost ?? input.standardCost ?? "0").replace(/[^\d.]/g, "");
+        const uom = String(input.uom || "Units").trim();
+        const plantId = (input.plantId && isUuidValue(input.plantId)) ? input.plantId : null;
+        const familyId = isUuidValue(input.familyId) ? input.familyId : null;
+        const [insertedSku] = await database_js_1.db.insert(masterData_js_1.skus).values({
+            tenantId: tId,
+            plantId,
+            skuCode,
+            name,
+            category: cat,
+            uom,
+            standardCost: isNaN(Number(costRaw)) ? "0" : costRaw,
             shelfLifeDays: Number(input.shelfLifeDays) || 365,
-            packConfigCode: input.packConfigCode || "PCK-5001-24",
-            packSize: input.packSize || "24 x 500ml",
-            eligibleLineIds: input.eligibleLineIds || ["LIN-01", "LIN-02"],
-            stdRunRateBPH: Number(input.stdRunRateBPH) || 38000,
-            expectedYieldPct: Number(input.expectedYieldPct) || 99.0,
+            familyId,
+            isActive: (input.status || "Active") !== "Inactive",
+        }).returning();
+        const newSku = {
+            id: insertedSku.id,
+            skuId: insertedSku.id,
+            skuCode: insertedSku.skuCode,
+            code: insertedSku.skuCode,
+            name: insertedSku.name,
+            category: insertedSku.category,
+            itemType: input.itemType || insertedSku.category,
+            familyId: insertedSku.familyId || "",
+            family: input.family || "",
+            uom: insertedSku.uom,
+            plantId: insertedSku.plantId || "",
+            stdCost: Number(insertedSku.standardCost) || 0,
+            revision: input.revision || "R1",
+            status: insertedSku.isActive ? "Active" : "Inactive",
+            approvalStatus: input.approvalStatus || "Approved",
+            shelfLifeDays: insertedSku.shelfLifeDays || 365,
         };
         inMemorySkus.unshift(newSku);
-        try {
-            // Use tenantId from request; if missing, fallback to first tenant in DB
-            let tId = tenantId;
-            if (!tId) {
-                const [firstTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
-                tId = firstTenant?.id;
-            }
-            if (!tId)
-                throw new Error("No tenantId available to persist SKU");
-            const cat = input.category || newSku.category || "Finished Goods";
-            const costRaw = String(newSku.stdCost || "0").replace(/[^\d.]/g, "");
-            const [insertedSku] = await database_js_1.db.insert(masterData_js_1.skus).values({
-                tenantId: tId,
-                plantId: (newSku.plantId && newSku.plantId.includes("-") && newSku.plantId.length > 20) ? newSku.plantId : null,
-                skuCode: newSku.skuCode,
-                name: newSku.name,
-                category: cat,
-                uom: newSku.uom,
-                standardCost: isNaN(Number(costRaw)) ? "0" : costRaw,
-                shelfLifeDays: newSku.shelfLifeDays,
-                familyId: isUuidValue(input.familyId) ? input.familyId : null,
-                isActive: newSku.status !== "Inactive",
-            }).returning();
-            if (insertedSku) {
-                newSku.id = insertedSku.id;
-                newSku.skuId = insertedSku.id;
-            }
-        }
-        catch (err) {
-            console.warn("DB insert sku error:", err.message);
-            throw new Error(`Database error saving SKU: ${err.message}`);
-        }
         return newSku;
     }
     async updateSku(tenantId, id, input) {
@@ -2776,93 +2838,209 @@ class MasterDataService {
         }
         return deleted;
     }
+    async detectCircularBomDependency(tenantId, finishedSkuId, componentSkuIds) {
+        if (componentSkuIds.some((cid) => cid === finishedSkuId)) {
+            throw new AppError_js_1.BusinessRuleError("Circular BOM dependency detected: a product cannot consume itself.");
+        }
+        const tenantBoms = await database_js_1.db
+            .select({ id: masterData_js_1.boms.id, skuId: masterData_js_1.boms.skuId })
+            .from(masterData_js_1.boms)
+            .where((0, drizzle_orm_1.eq)(masterData_js_1.boms.tenantId, tenantId));
+        if (tenantBoms.length === 0)
+            return;
+        const allItems = await database_js_1.db
+            .select({ bomId: masterData_js_1.bomItems.bomId, componentSkuId: masterData_js_1.bomItems.componentSkuId })
+            .from(masterData_js_1.bomItems);
+        const bomToSku = new Map(tenantBoms.map((b) => [b.id, b.skuId]));
+        const skuToChildren = new Map();
+        for (const item of allItems) {
+            const parentSku = bomToSku.get(item.bomId);
+            if (!parentSku || !item.componentSkuId)
+                continue;
+            const set = skuToChildren.get(parentSku) || new Set();
+            set.add(item.componentSkuId);
+            skuToChildren.set(parentSku, set);
+        }
+        const visited = new Set();
+        const queue = [...componentSkuIds];
+        while (queue.length > 0) {
+            const curr = queue.shift();
+            if (curr === finishedSkuId) {
+                throw new AppError_js_1.BusinessRuleError("Circular BOM dependency detected: an ingredient indirectly references the finished product.");
+            }
+            if (visited.has(curr))
+                continue;
+            visited.add(curr);
+            const children = skuToChildren.get(curr);
+            if (children) {
+                for (const ch of children)
+                    queue.push(ch);
+            }
+        }
+    }
+    async resolveIngredientSkus(tenantId, finishedSkuId, rawComponents) {
+        if (!Array.isArray(rawComponents) || rawComponents.length === 0) {
+            throw new AppError_js_1.ValidationError("At least one ingredient component is required.");
+        }
+        const tenantSkus = await database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, tenantId));
+        const skuById = new Map(tenantSkus.map((s) => [s.id, s]));
+        const skuByCode = new Map(tenantSkus.map((s) => [s.skuCode.toLowerCase(), s]));
+        const resolved = [];
+        for (let i = 0; i < rawComponents.length; i++) {
+            const comp = rawComponents[i];
+            const rawRef = String(comp.skuId || comp.componentSkuId || comp.skuCode || "").trim();
+            const matched = (isUuidValue(rawRef) ? skuById.get(rawRef) : undefined) ||
+                (rawRef ? skuByCode.get(rawRef.toLowerCase()) : undefined) ||
+                (comp.name ? tenantSkus.find((s) => s.name.toLowerCase() === String(comp.name).trim().toLowerCase()) : undefined);
+            if (!matched) {
+                throw new AppError_js_1.NotFoundError("Ingredient SKU", `Ingredient #${i + 1} ("${comp.name || rawRef}") does not exist in Item Master. Register it in Item Master first.`);
+            }
+            const cat = (matched.category || "").toUpperCase();
+            if (cat === "FINISHED_GOODS" || cat === "FINISHED_GOOD") {
+                throw new AppError_js_1.BusinessRuleError(`SKU "${matched.skuCode}" (${matched.name}) is a Finished Good and cannot be used as a BOM ingredient.`);
+            }
+            const qty = Number(comp.quantity);
+            if (!Number.isFinite(qty) || qty <= 0) {
+                throw new AppError_js_1.ValidationError(`Ingredient "${matched.name}" quantity must be greater than 0.`);
+            }
+            const uom = String(comp.uom || matched.uom || "Kg").trim();
+            const scrapPct = Math.max(0, Number(String(comp.scrapFactor ?? comp.scrapPercentage ?? 0).replace(/[^\d.]/g, "")) || 0);
+            const standardCost = Number(matched.standardCost) || 0;
+            const qtyInSkuUom = convertQtyBetweenUnits(qty, uom, matched.uom);
+            const totalCost = Math.round(qtyInSkuUom * standardCost * 100) / 100;
+            resolved.push({
+                componentSkuId: matched.id,
+                skuCode: matched.skuCode,
+                name: matched.name,
+                quantity: qty,
+                uom,
+                scrapPercentage: scrapPct,
+                stage: comp.type || comp.stage || "MIXING",
+                standardCost,
+                totalCost,
+            });
+        }
+        await this.detectCircularBomDependency(tenantId, finishedSkuId, resolved.map((r) => r.componentSkuId));
+        return resolved;
+    }
     async listBoms(tenantId) {
         try {
-            // Fetch ALL BOMs from DB (no strict tenant filter) so data is always visible.
-            const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
-          b.id,
-          COALESCE(b.bom_number, b.name, b.id::text) AS bom_number,
-          b.name,
-          b.version,
-          b.batch_size,
-          b.batch_uom,
-          b.yield_percent,
-          b.status,
-          COALESCE(b.approval_status, 'Approved') AS approval_status,
-          b.created_by,
-          b.created_at,
-          b.updated_at,
-          s.id AS sku_id,
-          s.sku_code,
-          s.name AS sku_name
-        FROM public.boms b
-        LEFT JOIN public.skus s ON b.sku_id = s.id
-        ORDER BY b.created_at DESC
-      `);
-            const rows = res?.rows || (Array.isArray(res) ? res : []);
-            if (rows && rows.length > 0) {
-                // Also fetch bom_items for each bom
-                let allItems = [];
-                try {
-                    const itemsRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            SELECT 
-              bi.id, bi.bom_id, bi.component_sku_id, bi.quantity, bi.scrap_percentage, bi.uom, bi.sequence, bi.stage,
-              COALESCE(bi.component_name, s.name) AS component_name,
-              COALESCE(bi.sku_code, s.sku_code) AS sku_code
-            FROM public.bom_items bi
-            LEFT JOIN public.skus s ON bi.component_sku_id = s.id
-            ORDER BY bi.sequence ASC
+            const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
+            const res = validTenant
+                ? await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+            SELECT
+              b.id, b.tenant_id, COALESCE(b.bom_number, b.name, b.id::text) AS bom_number,
+              b.name, b.version, b.batch_size, b.batch_uom, b.yield_percent,
+              b.is_default, b.status, COALESCE(b.approval_status, 'Draft') AS approval_status,
+              b.effective_date, b.created_by, b.created_at, b.updated_at,
+              s.id AS sku_id, s.sku_code, s.name AS sku_name, s.uom AS sku_uom, s.plant_id AS sku_plant_id
+            FROM public.boms b
+            LEFT JOIN public.skus s ON b.sku_id = s.id
+            WHERE b.tenant_id = ${validTenant}
+            ORDER BY b.created_at DESC
+          `)
+                : await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+            SELECT
+              b.id, b.tenant_id, COALESCE(b.bom_number, b.name, b.id::text) AS bom_number,
+              b.name, b.version, b.batch_size, b.batch_uom, b.yield_percent,
+              b.is_default, b.status, COALESCE(b.approval_status, 'Draft') AS approval_status,
+              b.effective_date, b.created_by, b.created_at, b.updated_at,
+              s.id AS sku_id, s.sku_code, s.name AS sku_name, s.uom AS sku_uom, s.plant_id AS sku_plant_id
+            FROM public.boms b
+            LEFT JOIN public.skus s ON b.sku_id = s.id
+            ORDER BY b.created_at DESC
           `);
-                    allItems = itemsRes?.rows || (Array.isArray(itemsRes) ? itemsRes : []);
-                }
-                catch (itemErr) {
-                    console.warn("DB list bom_items error:", itemErr.message);
-                }
-                return rows.map((r) => {
-                    const bomItems = allItems.filter((it) => String(it.bom_id) === String(r.id));
-                    const components = bomItems.length > 0
-                        ? bomItems.map((bi) => ({
-                            id: String(bi.id),
-                            skuId: bi.component_sku_id ? String(bi.component_sku_id) : undefined,
-                            skuCode: bi.sku_code || "ING-1001",
-                            name: bi.component_name || "Component Ingredient",
-                            quantity: Number(bi.quantity) || 100,
-                            uom: bi.uom || "Kg",
-                            scrapFactor: `${bi.scrap_percentage || 0}%`,
-                            type: bi.stage || "Ingredient"
-                        }))
-                        : [
-                            { id: `cmp-${r.id}`, skuId: r.sku_id ? String(r.sku_id) : "SKU-101", skuCode: r.sku_code || "ING-1001", name: r.sku_name || "Active Recipe Component", quantity: 1, uom: r.batch_uom || "Liters" }
-                        ];
-                    const statusDisplay = (r.status || "ACTIVE").toUpperCase() === "ACTIVE" ? "Active" : (r.status || "Active");
+            const rows = res?.rows || (Array.isArray(res) ? res : []);
+            if (!rows || rows.length === 0)
+                return [];
+            const itemsRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+        SELECT
+          bi.id, bi.bom_id, bi.component_sku_id, bi.quantity, bi.scrap_percentage, bi.uom, bi.sequence, bi.stage,
+          COALESCE(s.name, bi.component_name) AS component_name,
+          COALESCE(s.sku_code, bi.sku_code) AS sku_code,
+          COALESCE(s.standard_cost, 0) AS standard_cost,
+          COALESCE(s.uom, bi.uom) AS sku_uom
+        FROM public.bom_items bi
+        LEFT JOIN public.skus s ON bi.component_sku_id = s.id
+        ORDER BY bi.sequence ASC
+      `);
+            const allItems = itemsRes?.rows || (Array.isArray(itemsRes) ? itemsRes : []);
+            // Group versions by sku_id for version history
+            const versionsBySku = new Map();
+            for (const r of rows) {
+                if (!r.sku_id)
+                    continue;
+                const list = versionsBySku.get(String(r.sku_id)) || [];
+                list.push({
+                    id: String(r.id),
+                    bomNumber: r.bom_number,
+                    revision: r.version || "v1.0",
+                    status: r.approval_status || "Draft",
+                    createdBy: r.created_by || "System",
+                    date: r.created_at ? new Date(r.created_at).toISOString().substring(0, 10) : "",
+                    changes: `Batch ${Number(r.batch_size || 0).toLocaleString()} ${r.batch_uom || "Units"} (Yield ${Number(r.yield_percent || 0).toFixed(2)}%)`,
+                    approvedBy: r.approval_status === "Approved" ? "QA / Engineering" : "-",
+                });
+                versionsBySku.set(String(r.sku_id), list);
+            }
+            return rows.map((r) => {
+                const bomItemsRows = allItems.filter((it) => String(it.bom_id) === String(r.id));
+                const components = bomItemsRows.map((bi) => {
+                    const qty = Number(bi.quantity) || 0;
+                    const uom = bi.uom || "Kg";
+                    const stdCost = Number(bi.standard_cost) || 0;
+                    const normQty = convertQtyBetweenUnits(qty, uom, bi.sku_uom || uom);
+                    const totalCost = Math.round(normQty * stdCost * 100) / 100;
                     return {
-                        id: String(r.id),
-                        bomId: String(r.id),
-                        bomNumber: r.bom_number || `BOM-${String(r.id).substring(0, 4)}`,
-                        finishedSkuId: r.sku_id ? String(r.sku_id) : "SKU-001",
-                        finishedSkuCode: r.sku_code || "SKU-5001",
-                        finishedSkuName: r.name || r.sku_name || "Finished Meat Product",
-                        revision: r.version || "R1",
-                        batchSize: `${Number(r.batch_size || 10000).toLocaleString()} ${r.batch_uom || 'LBS'}`,
-                        yieldTarget: `${Number(r.yield_percent || 99.0).toFixed(1)}%`,
-                        expectedYieldPct: Number(r.yield_percent) || 99.0,
-                        status: statusDisplay,
-                        approvalStatus: r.approval_status || "Approved",
-                        createdBy: r.created_by || "Alex Morgan",
-                        lastUpdated: r.updated_at ? new Date(r.updated_at).toISOString().substring(0, 10) : new Date().toISOString().substring(0, 10),
-                        components,
-                        revisionHistory: [
-                            { revision: r.version || "R1", status: r.approval_status || "Approved", createdBy: r.created_by || "Alex Morgan", date: new Date(r.created_at).toISOString().substring(0, 10), changes: "Formulation active in PostgreSQL public.boms", approvedBy: "Dr. Rachel Thorne" }
-                        ]
+                        id: String(bi.id),
+                        skuId: bi.component_sku_id ? String(bi.component_sku_id) : undefined,
+                        skuCode: bi.sku_code || "",
+                        name: bi.component_name || "Ingredient",
+                        quantity: qty,
+                        uom,
+                        standardCost: stdCost,
+                        totalCost,
+                        scrapFactor: `${bi.scrap_percentage || 0}%`,
+                        type: bi.stage || "MIXING",
                     };
                 });
-            }
+                const totalMaterialCost = Math.round(components.reduce((sum, c) => sum + (c.totalCost || 0), 0) * 100) / 100;
+                const batchSizeNum = Number(r.batch_size) || 0;
+                const batchUom = r.batch_uom || r.sku_uom || "Kg";
+                const yieldNum = Number(r.yield_percent) || 0;
+                const statusDisplay = (r.status || "Draft").toUpperCase() === "ACTIVE" ? "Active" : (r.status || "Draft");
+                return {
+                    id: String(r.id),
+                    bomId: String(r.id),
+                    bomNumber: r.bom_number,
+                    name: r.name || r.bom_number,
+                    skuId: r.sku_id ? String(r.sku_id) : "",
+                    plantId: r.sku_plant_id ? String(r.sku_plant_id) : "",
+                    finishedSkuId: r.sku_id ? String(r.sku_id) : "",
+                    finishedSkuCode: r.sku_code || "",
+                    finishedSkuName: r.sku_name || r.name || "Finished Product",
+                    revision: r.version || "v1.0",
+                    batchSizeNum,
+                    batchUom,
+                    batchSize: `${batchSizeNum.toLocaleString()} ${batchUom}`,
+                    expectedYieldPct: yieldNum,
+                    yieldTarget: `${yieldNum.toFixed(2)}%`,
+                    effectiveDate: r.effective_date ? new Date(r.effective_date).toISOString().substring(0, 10) : (r.created_at ? new Date(r.created_at).toISOString().substring(0, 10) : ""),
+                    status: statusDisplay,
+                    approvalStatus: r.approval_status || "Draft",
+                    isDefault: Boolean(r.is_default),
+                    totalMaterialCost,
+                    createdBy: r.created_by || "System",
+                    lastUpdated: r.updated_at ? new Date(r.updated_at).toISOString().substring(0, 10) : "",
+                    components,
+                    revisionHistory: versionsBySku.get(String(r.sku_id)) || [],
+                };
+            });
         }
         catch (err) {
             console.warn("DB listBoms error:", err.message);
+            return [];
         }
-        return [];
     }
     async getBomById(tenantId, id) {
         const list = await this.listBoms(tenantId);
@@ -2872,240 +3050,188 @@ class MasterDataService {
         return found;
     }
     async createBom(tenantId, input) {
-        try {
-            // 1. Resolve tenantId
-            let resolvedTenantId = tenantId;
-            if (resolvedTenantId) {
-                const [tCheck] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).where((0, drizzle_orm_1.eq)(tenants_js_1.tenants.id, resolvedTenantId)).limit(1);
-                if (!tCheck)
-                    resolvedTenantId = undefined;
-            }
-            if (!resolvedTenantId) {
-                const [firstTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
-                resolvedTenantId = firstTenant?.id;
-            }
-            if (!resolvedTenantId)
-                throw new Error("No tenant available");
-            // 2. Resolve or create finished product SKU
-            let skuId = null;
-            if (input.finishedSkuId || input.skuId) {
-                const rawSku = input.finishedSkuId || input.skuId;
-                const isUuid = rawSku && rawSku.length === 36 && rawSku.includes("-");
-                const condition = isUuid
-                    ? (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.id, rawSku), (0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, rawSku), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, rawSku))
-                    : (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, rawSku), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, rawSku));
-                const [skuMatch] = await database_js_1.db.select({ id: masterData_js_1.skus.id }).from(masterData_js_1.skus).where(condition).limit(1);
-                if (skuMatch)
-                    skuId = skuMatch.id;
-            }
-            if (!skuId && input.finishedSkuName) {
-                const [nameMatch] = await database_js_1.db.select({ id: masterData_js_1.skus.id }).from(masterData_js_1.skus).where((0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, input.finishedSkuName)).limit(1);
-                if (nameMatch)
-                    skuId = nameMatch.id;
-            }
-            if (!skuId) {
-                const [fallbackSku] = await database_js_1.db.select({ id: masterData_js_1.skus.id }).from(masterData_js_1.skus).limit(1);
-                if (fallbackSku) {
-                    skuId = fallbackSku.id;
-                }
-                else {
-                    throw new Error("No SKU available in database. Please register an SKU first in SKU Master.");
-                }
-            }
-            // 3. Prepare BOM fields
-            const bomNumber = String(input.bomNumber || `BOM-${Math.floor(5000 + Math.random() * 900)}`).trim();
-            const name = String(input.finishedSkuName || input.name || bomNumber).trim();
-            const version = input.revision || "R1";
-            const batchSizeNum = Number(String(input.batchSize || "10000").replace(/[^\d.]/g, "")) || 10000;
-            const batchUom = String(input.batchSize || "").toLowerCase().includes("liter") ? "Liters" : "Units";
-            const yieldNum = Number(String(input.yieldTarget || input.yieldPercent || "99.0").replace(/[^\d.]/g, "")) || 99.0;
-            const status = input.status || "Draft";
-            const approvalStatus = input.approvalStatus || (status === "Active" ? "Approved" : "Draft");
-            const createdBy = input.createdBy || "Sarah Jenkins";
-            // 4. Insert into public.boms
-            const [inserted] = await database_js_1.db.insert(masterData_js_1.boms).values({
-                tenantId: resolvedTenantId,
-                skuId: skuId,
-                bomNumber,
-                name,
-                version,
-                batchSize: String(batchSizeNum),
-                batchUom,
-                yieldPercent: String(yieldNum),
-                status,
-                approvalStatus,
-                createdBy,
-                isDefault: true,
-            }).returning();
-            const newBomId = inserted.id;
-            // 5. Insert components
-            const componentsRes = [];
-            if (Array.isArray(input.components) && input.components.length > 0) {
-                for (let i = 0; i < input.components.length; i++) {
-                    const comp = input.components[i];
-                    let compSkuId = null;
-                    if (comp.skuId || comp.skuCode) {
-                        const raw = comp.skuId || comp.skuCode;
-                        const isUuid = raw && raw.length === 36 && raw.includes("-");
-                        const condition = isUuid
-                            ? (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.id, raw), (0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, raw), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, comp.name || ""))
-                            : (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, raw), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, comp.name || ""));
-                        const [cMatch] = await database_js_1.db.select({ id: masterData_js_1.skus.id }).from(masterData_js_1.skus).where(condition).limit(1);
-                        if (cMatch)
-                            compSkuId = cMatch.id;
-                    }
-                    if (!compSkuId && comp.name) {
-                        const [cMatch] = await database_js_1.db.select({ id: masterData_js_1.skus.id }).from(masterData_js_1.skus).where((0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, comp.name)).limit(1);
-                        if (cMatch)
-                            compSkuId = cMatch.id;
-                    }
-                    if (!compSkuId) {
-                        try {
-                            const [newCompSku] = await database_js_1.db.insert(masterData_js_1.skus).values({
-                                tenantId: resolvedTenantId,
-                                skuCode: comp.skuCode || `ING-${Date.now().toString().slice(-4)}-${i}`,
-                                name: comp.name || "Recipe Component",
-                                category: "RAW_MATERIAL",
-                                uom: comp.uom || "Kg",
-                                standardCost: "5.00",
-                                isActive: true,
-                            }).returning({ id: masterData_js_1.skus.id });
-                            if (newCompSku)
-                                compSkuId = newCompSku.id;
-                        }
-                        catch { }
-                    }
-                    const [insItem] = await database_js_1.db.insert(masterData_js_1.bomItems).values({
-                        bomId: newBomId,
-                        componentSkuId: compSkuId || skuId,
-                        componentName: comp.name || "Component Ingredient",
-                        skuCode: comp.skuCode || "ING-1001",
-                        quantity: String(Number(comp.quantity) || 100),
-                        scrapPercentage: String(Number(String(comp.scrapFactor || "0.5").replace(/[^\d.]/g, "")) || 0.5),
-                        uom: comp.uom || "Kg",
-                        sequence: i + 1,
-                        stage: comp.type || "MIXING",
-                    }).returning();
-                    componentsRes.push({
-                        id: insItem?.id || `cmp-${i}`,
-                        skuId: compSkuId || skuId,
-                        skuCode: comp.skuCode || "ING-1001",
-                        name: comp.name || "Component Ingredient",
-                        quantity: Number(comp.quantity) || 100,
-                        uom: comp.uom || "Kg",
-                        scrapFactor: `${comp.scrapFactor || "0.5%"}`,
-                        type: comp.type || "MIXING"
-                    });
-                }
-            }
-            return {
-                id: newBomId,
-                bomId: newBomId,
-                bomNumber,
-                finishedSkuId: skuId,
-                finishedSkuName: name,
-                finishedSkuCode: input.finishedSkuCode || "SKU-5001",
-                revision: version,
-                batchSize: `${batchSizeNum.toLocaleString()} ${batchUom}`,
-                yieldTarget: `${yieldNum.toFixed(1)}%`,
-                status: status === "ACTIVE" ? "Active" : status,
-                approvalStatus,
-                components: componentsRes.length > 0 ? componentsRes : (input.components || []),
-                createdBy,
-                lastUpdated: new Date().toISOString().substring(0, 10),
-                revisionHistory: [
-                    { revision: version, status: approvalStatus, createdBy, date: new Date().toISOString().substring(0, 10), changes: "Initial BOM Draft Formulation registered in DB.", approvedBy: approvalStatus === "Approved" ? "Dr. Rachel Thorne" : "-" }
-                ]
-            };
+        let resolvedTenantId = isUuidValue(tenantId) ? tenantId : undefined;
+        if (!resolvedTenantId) {
+            const [firstTenant] = await database_js_1.db.select({ id: tenants_js_1.tenants.id }).from(tenants_js_1.tenants).limit(1);
+            resolvedTenantId = firstTenant?.id;
         }
-        catch (err) {
-            console.warn("DB createBom error:", err.message);
-            throw err;
+        if (!resolvedTenantId)
+            throw new AppError_js_1.ValidationError("Tenant context is required to create a BOM.");
+        // 1. Validate Finished Product SKU strictly (must exist in Item Master)
+        const rawSku = String(input.finishedSkuId || input.skuId || input.finishedSkuCode || "").trim();
+        if (!rawSku)
+            throw new AppError_js_1.ValidationError("Finished Product SKU is required.");
+        const skuMatchCond = isUuidValue(rawSku)
+            ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, resolvedTenantId), (0, drizzle_orm_1.eq)(masterData_js_1.skus.id, rawSku))
+            : (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, resolvedTenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.skus.skuCode, rawSku), (0, drizzle_orm_1.ilike)(masterData_js_1.skus.name, rawSku)));
+        const [finishedSku] = await database_js_1.db.select().from(masterData_js_1.skus).where(skuMatchCond).limit(1);
+        if (!finishedSku) {
+            throw new AppError_js_1.NotFoundError("Finished Product SKU", `Finished Product "${rawSku}" not found in Item Master.`);
         }
+        const fgCat = (finishedSku.category || "").toUpperCase();
+        if (["RAW_MATERIAL", "PACKAGING"].includes(fgCat)) {
+            throw new AppError_js_1.BusinessRuleError(`SKU "${finishedSku.skuCode}" (${finishedSku.category}) is not a Finished Good.`);
+        }
+        // 2. Validate Ingredients strictly against existing Item Master & check circular dependencies
+        const resolvedComponents = await this.resolveIngredientSkus(resolvedTenantId, finishedSku.id, input.components || []);
+        // 3. Batch size, UOM, and Yield % = (Expected Output / Normalized Total Input) * 100
+        const batchSizeNum = Number(String(input.batchSizeNum ?? input.batchSize ?? "").replace(/[^\d.]/g, ""));
+        if (!Number.isFinite(batchSizeNum) || batchSizeNum <= 0) {
+            throw new AppError_js_1.ValidationError("Batch Size must be a positive number.");
+        }
+        const batchUom = String(input.batchUom ||
+            (String(input.batchSize || "").replace(/[\d,.\s]/g, "").trim()) ||
+            finishedSku.uom ||
+            "Kg").trim();
+        const calculatedYield = calculateNormalizedYieldPercent(batchSizeNum, batchUom, resolvedComponents);
+        const rawYieldInput = input.expectedYieldPct ?? input.yieldPercent ?? input.yieldTarget;
+        const parsedYield = rawYieldInput !== undefined && rawYieldInput !== ""
+            ? Number(String(rawYieldInput).replace(/[^\d.]/g, ""))
+            : calculatedYield;
+        const yieldNum = Number.isFinite(parsedYield) && parsedYield > 0 ? Math.min(100, Math.round(parsedYield * 100) / 100) : calculatedYield;
+        // 4. Auto-generate BOM Number and Version
+        const existingBoms = await database_js_1.db
+            .select({ id: masterData_js_1.boms.id, version: masterData_js_1.boms.version, bomNumber: masterData_js_1.boms.bomNumber })
+            .from(masterData_js_1.boms)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.boms.tenantId, resolvedTenantId), (0, drizzle_orm_1.eq)(masterData_js_1.boms.skuId, finishedSku.id)));
+        const maxVer = existingBoms.reduce((max, b) => {
+            const m = String(b.version || "").match(/(\d+)/);
+            return m ? Math.max(max, Number(m[1])) : max;
+        }, 0);
+        const version = String(input.revision || input.version || `v${maxVer + 1}.0`).trim();
+        const cleanSkuCode = finishedSku.skuCode.replace(/[^A-Za-z0-9-]/g, "").toUpperCase();
+        const bomNumber = String(input.bomNumber || `BOM-${cleanSkuCode}-${version.toUpperCase().replace(/[^A-Z0-9]/g, "")}`).trim();
+        const approvalStatus = input.approvalStatus || (input.status === "Active" ? "Approved" : "Draft");
+        const status = input.status || (approvalStatus === "Approved" ? "Active" : "Draft");
+        const isDefault = approvalStatus === "Approved";
+        const effectiveDate = input.effectiveDate ? new Date(input.effectiveDate) : new Date();
+        const createdBy = input.createdBy || "Sarah Jenkins";
+        const [inserted] = await database_js_1.db.insert(masterData_js_1.boms).values({
+            tenantId: resolvedTenantId,
+            skuId: finishedSku.id,
+            bomNumber,
+            name: finishedSku.name,
+            version,
+            batchSize: batchSizeNum.toFixed(2),
+            batchUom,
+            yieldPercent: yieldNum.toFixed(2),
+            status,
+            approvalStatus,
+            effectiveDate,
+            createdBy,
+            isDefault,
+        }).returning();
+        for (let i = 0; i < resolvedComponents.length; i++) {
+            const comp = resolvedComponents[i];
+            await database_js_1.db.insert(masterData_js_1.bomItems).values({
+                bomId: inserted.id,
+                componentSkuId: comp.componentSkuId,
+                componentName: comp.name,
+                skuCode: comp.skuCode,
+                quantity: String(comp.quantity),
+                scrapPercentage: String(comp.scrapPercentage),
+                uom: comp.uom,
+                sequence: i + 1,
+                stage: comp.stage,
+            });
+        }
+        return await this.getBomById(resolvedTenantId, inserted.id);
     }
     async updateBom(tenantId, id, input) {
-        try {
-            const updates = { updatedAt: new Date() };
-            if (input.bomNumber)
-                updates.bomNumber = input.bomNumber;
-            if (input.finishedSkuName || input.name)
-                updates.name = input.finishedSkuName || input.name;
-            if (input.batchSize)
-                updates.batchSize = String(Number(String(input.batchSize).replace(/[^\d.]/g, "")) || 10000);
-            if (input.yieldTarget || input.yieldPercent)
-                updates.yieldPercent = String(Number(String(input.yieldTarget || input.yieldPercent).replace(/[^\d.]/g, "")) || 99.0);
-            if (input.status)
-                updates.status = input.status;
-            if (input.approvalStatus)
-                updates.approvalStatus = input.approvalStatus;
-            if (input.revision)
-                updates.version = input.revision;
-            const [foundBom] = await database_js_1.db.select().from(masterData_js_1.boms).where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.boms.id, id), (0, drizzle_orm_1.eq)(masterData_js_1.boms.bomNumber, id), (0, drizzle_orm_1.eq)(masterData_js_1.boms.name, id))).limit(1);
-            if (foundBom) {
-                await database_js_1.db.update(masterData_js_1.boms).set(updates).where((0, drizzle_orm_1.eq)(masterData_js_1.boms.id, foundBom.id));
-                if (Array.isArray(input.components) && input.components.length > 0) {
-                    await database_js_1.db.delete(masterData_js_1.bomItems).where((0, drizzle_orm_1.eq)(masterData_js_1.bomItems.bomId, foundBom.id));
-                    for (let i = 0; i < input.components.length; i++) {
-                        const comp = input.components[i];
-                        await database_js_1.db.insert(masterData_js_1.bomItems).values({
-                            bomId: foundBom.id,
-                            componentSkuId: foundBom.skuId,
-                            componentName: comp.name || "Component Ingredient",
-                            skuCode: comp.skuCode || "ING-1001",
-                            quantity: String(Number(comp.quantity) || 100),
-                            scrapPercentage: String(Number(String(comp.scrapFactor || "0.5").replace(/[^\d.]/g, "")) || 0.5),
-                            uom: comp.uom || "Kg",
-                            sequence: i + 1,
-                            stage: comp.type || "MIXING",
-                        });
-                    }
-                }
-            }
-            else {
-                await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          UPDATE public.boms
-          SET 
-            bom_number = COALESCE(${updates.bomNumber || null}, bom_number),
-            name = COALESCE(${updates.name || null}, name),
-            batch_size = COALESCE(${updates.batchSize != null ? updates.batchSize : null}, batch_size),
-            yield_percent = COALESCE(${updates.yieldPercent != null ? updates.yieldPercent : null}, yield_percent),
-            status = COALESCE(${updates.status || null}, status),
-            approval_status = COALESCE(${updates.approvalStatus || null}, approval_status),
-            version = COALESCE(${updates.version || null}, version),
-            updated_at = now()
-          WHERE id::text = ${id} OR bom_number = ${id} OR name = ${id}
-        `);
-            }
-            return { id, ...input, message: "BOM updated in public.boms" };
+        const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
+        const isUuid = isUuidValue(id);
+        const idCond = isUuid ? (0, drizzle_orm_1.eq)(masterData_js_1.boms.id, id) : (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.boms.bomNumber, id), (0, drizzle_orm_1.eq)(masterData_js_1.boms.name, id));
+        const whereCond = validTenant ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.boms.tenantId, validTenant), idCond) : idCond;
+        const [foundBom] = await database_js_1.db.select().from(masterData_js_1.boms).where(whereCond).limit(1);
+        if (!foundBom)
+            throw new AppError_js_1.NotFoundError("BOM Recipe");
+        const hasRecipeEdits = input.components !== undefined ||
+            input.batchSize !== undefined ||
+            input.batchSizeNum !== undefined ||
+            input.batchUom !== undefined ||
+            input.yieldTarget !== undefined ||
+            input.yieldPercent !== undefined ||
+            input.expectedYieldPct !== undefined ||
+            input.effectiveDate !== undefined ||
+            input.finishedSkuId !== undefined;
+        if (foundBom.approvalStatus === "Approved" && hasRecipeEdits) {
+            throw new AppError_js_1.BusinessRuleError(`BOM ${foundBom.bomNumber || foundBom.id} (${foundBom.version}) is Approved and cannot be modified directly. Create a new BOM version instead.`);
         }
-        catch (err) {
-            console.warn("DB updateBom error:", err.message);
-            return { id, ...input };
+        const updates = { updatedAt: new Date() };
+        if (input.bomNumber)
+            updates.bomNumber = String(input.bomNumber).trim();
+        if (input.revision || input.version)
+            updates.version = String(input.revision || input.version).trim();
+        if (input.effectiveDate)
+            updates.effectiveDate = new Date(input.effectiveDate);
+        if (input.batchSizeNum !== undefined || input.batchSize !== undefined) {
+            const bSize = Number(String(input.batchSizeNum ?? input.batchSize).replace(/[^\d.]/g, ""));
+            if (!Number.isFinite(bSize) || bSize <= 0)
+                throw new AppError_js_1.ValidationError("Batch Size must be a positive number.");
+            updates.batchSize = bSize.toFixed(2);
         }
+        if (input.batchUom)
+            updates.batchUom = String(input.batchUom).trim();
+        if (input.expectedYieldPct !== undefined || input.yieldPercent !== undefined || input.yieldTarget !== undefined) {
+            const y = Number(String(input.expectedYieldPct ?? input.yieldPercent ?? input.yieldTarget).replace(/[^\d.]/g, ""));
+            if (!Number.isFinite(y) || y <= 0 || y > 100)
+                throw new AppError_js_1.ValidationError("Expected Yield % must be between 0 and 100.");
+            updates.yieldPercent = y.toFixed(2);
+        }
+        if (input.status)
+            updates.status = input.status;
+        if (input.approvalStatus) {
+            updates.approvalStatus = input.approvalStatus;
+            if (input.approvalStatus === "Approved") {
+                updates.isDefault = true;
+                if (!input.status)
+                    updates.status = "Active";
+            }
+            else if (input.approvalStatus === "Draft" || input.approvalStatus === "Rejected") {
+                updates.isDefault = false;
+            }
+        }
+        if (Array.isArray(input.components)) {
+            const resolvedComponents = await this.resolveIngredientSkus(foundBom.tenantId, foundBom.skuId, input.components);
+            await database_js_1.db.delete(masterData_js_1.bomItems).where((0, drizzle_orm_1.eq)(masterData_js_1.bomItems.bomId, foundBom.id));
+            for (let i = 0; i < resolvedComponents.length; i++) {
+                const comp = resolvedComponents[i];
+                await database_js_1.db.insert(masterData_js_1.bomItems).values({
+                    bomId: foundBom.id,
+                    componentSkuId: comp.componentSkuId,
+                    componentName: comp.name,
+                    skuCode: comp.skuCode,
+                    quantity: String(comp.quantity),
+                    scrapPercentage: String(comp.scrapPercentage),
+                    uom: comp.uom,
+                    sequence: i + 1,
+                    stage: comp.stage,
+                });
+            }
+        }
+        await database_js_1.db.update(masterData_js_1.boms).set(updates).where((0, drizzle_orm_1.eq)(masterData_js_1.boms.id, foundBom.id));
+        return await this.getBomById(foundBom.tenantId, foundBom.id);
     }
     async deleteBom(tenantId, id) {
-        try {
-            const [foundBom] = await database_js_1.db.select().from(masterData_js_1.boms).where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.boms.id, id), (0, drizzle_orm_1.eq)(masterData_js_1.boms.bomNumber, id), (0, drizzle_orm_1.eq)(masterData_js_1.boms.name, id))).limit(1);
-            if (foundBom) {
-                await database_js_1.db.delete(masterData_js_1.bomItems).where((0, drizzle_orm_1.eq)(masterData_js_1.bomItems.bomId, foundBom.id));
-                await database_js_1.db.delete(masterData_js_1.boms).where((0, drizzle_orm_1.eq)(masterData_js_1.boms.id, foundBom.id));
-            }
-            else {
-                await database_js_1.db.execute((0, drizzle_orm_1.sql) `DELETE FROM public.bom_items WHERE bom_id IN (SELECT id FROM public.boms WHERE id::text = ${id} OR bom_number = ${id})`);
-                await database_js_1.db.execute((0, drizzle_orm_1.sql) `DELETE FROM public.boms WHERE id::text = ${id} OR bom_number = ${id} OR name = ${id}`);
-            }
-            return { id, message: "BOM deleted from public.boms" };
+        const validTenant = isUuidValue(tenantId) ? tenantId : undefined;
+        const isUuid = isUuidValue(id);
+        const idCond = isUuid ? (0, drizzle_orm_1.eq)(masterData_js_1.boms.id, id) : (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.boms.bomNumber, id), (0, drizzle_orm_1.eq)(masterData_js_1.boms.name, id));
+        const whereCond = validTenant ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.boms.tenantId, validTenant), idCond) : idCond;
+        const [foundBom] = await database_js_1.db.select().from(masterData_js_1.boms).where(whereCond).limit(1);
+        if (!foundBom)
+            throw new AppError_js_1.NotFoundError("BOM Recipe");
+        if (foundBom.approvalStatus === "Approved") {
+            throw new AppError_js_1.BusinessRuleError("Approved BOMs cannot be deleted to preserve historical audit records.");
         }
-        catch (err) {
-            console.warn("DB deleteBom error:", err.message);
-            return { id, message: "BOM deleted" };
-        }
+        await database_js_1.db.delete(masterData_js_1.bomItems).where((0, drizzle_orm_1.eq)(masterData_js_1.bomItems.bomId, foundBom.id));
+        await database_js_1.db.delete(masterData_js_1.boms).where((0, drizzle_orm_1.eq)(masterData_js_1.boms.id, foundBom.id));
+        return { id: foundBom.id, message: "BOM deleted from public.boms" };
     }
     async listAssetTypes(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT id, name, code, description, created_at 
-        FROM public.asset_types 
+        SELECT id, name, code, description, created_at
+        FROM public.asset_types
         ORDER BY name ASC
       `);
             const rows = res?.rows || (Array.isArray(res) ? res : []);
@@ -3159,7 +3285,7 @@ class MasterDataService {
             const code = (input.code || name.replace(/[^A-Z0-9]/gi, "").substring(0, 8)).toUpperCase();
             const description = input.description || "";
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        UPDATE public.asset_types 
+        UPDATE public.asset_types
         SET name = ${name}, code = ${code}, description = ${description}, updated_at = NOW()
         WHERE id::text = ${id} OR code = ${id}
         RETURNING *
@@ -3192,8 +3318,8 @@ class MasterDataService {
     async listCriticalityLevels(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT id, name, code, description, created_at 
-        FROM public.criticality_levels 
+        SELECT id, name, code, description, created_at
+        FROM public.criticality_levels
         ORDER BY name ASC
       `);
             const rows = res?.rows || (Array.isArray(res) ? res : []);
@@ -3605,8 +3731,8 @@ class MasterDataService {
                 }
                 else {
                     query = (0, drizzle_orm_1.sql) `
-            SELECT * FROM public.staff 
-            WHERE plant_id IS NULL 
+            SELECT * FROM public.staff
+            WHERE plant_id IS NULL
                OR plant_id::text = ${plantId}
                OR plant_id IN (SELECT id FROM public.plants WHERE code = ${plantId} OR id::text = ${plantId})
                OR NOT EXISTS (SELECT 1 FROM public.plants WHERE id::text = ${plantId})
@@ -3719,7 +3845,7 @@ class MasterDataService {
             const condition = isUuid ? (0, drizzle_orm_1.sql) `id::text = ${id}` : (0, drizzle_orm_1.sql) `employee_code = ${id}`;
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         UPDATE public.staff
-        SET 
+        SET
           name = COALESCE(${input.name || null}, name),
           designation = COALESCE(${input.designation || input.role || null}, designation),
           role = COALESCE(${input.role || input.designation || null}, role),
@@ -3754,7 +3880,7 @@ class MasterDataService {
     async listQualitySpecs(tenantId, skuIdFilter) {
         try {
             const dbRows = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           qs.id,
           qs.tenant_id,
           qs.sku_id,
@@ -3912,7 +4038,7 @@ class MasterDataService {
     async listLabourStandards(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           standard_id AS "standardId",
           line_id AS "lineId",
@@ -4044,7 +4170,7 @@ class MasterDataService {
     async listEmployeeSkills(tenantId, plantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           employee_id AS "employeeId",
           name,
@@ -4247,7 +4373,7 @@ class MasterDataService {
     async listCCPLimits(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           ccp_number AS "ccpNumber",
           process_step AS "processStep",
@@ -4361,7 +4487,7 @@ class MasterDataService {
     async listStorageResources(tenantId, plantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           resource_id AS "resourceId",
           resource_code AS "resourceCode",
@@ -4533,7 +4659,7 @@ class MasterDataService {
     async listStorageTypes(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id,
           type_code AS "typeCode",
           name,

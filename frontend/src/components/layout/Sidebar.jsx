@@ -256,6 +256,24 @@ export function Sidebar() {
     }
   }, [location.pathname]);
 
+  // Body scroll lock while mobile/tablet drawer is open & auto-close above 1024px
+  React.useEffect(() => {
+    if (mobileMenuOpen) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      const handleResize = () => {
+        if (window.innerWidth > 1024) {
+          setMobileMenuOpen(false);
+        }
+      };
+      window.addEventListener("resize", handleResize);
+      return () => {
+        document.body.style.overflow = prevOverflow;
+        window.removeEventListener("resize", handleResize);
+      };
+    }
+  }, [mobileMenuOpen, setMobileMenuOpen]);
+
   const cmmsContext = useCMMS();
   const { workOrders = [] } = cmmsContext || {};
 
@@ -460,19 +478,20 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Mobile Backdrop */}
+      {/* Mobile & Tablet Backdrop */}
       {mobileMenuOpen && (
         <div
           className="mobile-backdrop-overlay"
           onClick={() => setMobileMenuOpen(false)}
           style={{
             position: "fixed",
-            top: "52px",
+            top: "var(--app-header-height, 58px)",
             left: 0,
             right: 0,
             bottom: 0,
             backgroundColor: "rgba(43, 29, 17, 0.45)",
             backdropFilter: "blur(4px)",
+            WebkitBackdropFilter: "blur(4px)",
             zIndex: 990
           }}
         />
@@ -480,31 +499,11 @@ export function Sidebar() {
 
       <aside
         className={`app-sidebar ${mobileMenuOpen ? "mobile-open" : ""} ${isCollapsed ? "collapsed" : ""}`}
-        style={{
-          width: isCollapsed ? "68px" : "260px",
-          transition: "width 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          backgroundColor: "var(--bg-sidebar)",
-          borderRight: "1px solid var(--border-subtle)"
-        }}
       >
-        {/* TOP BRAND HEADER */}
-        <div>
-          {/* Header block (logo/collapse button) removed to save space */}
-
+        {/* Navigation Container */}
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
           {/* DYNAMIC NAVIGATION MENU ACCORDING TO ROLE */}
-          <nav
-            style={{
-              padding: "12px 10px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "4px",
-              overflowY: "auto",
-              maxHeight: "calc(100vh - 140px)"
-            }}
-          >
+          <nav className="app-sidebar-nav">
             {/* Retain the legacy administrator markup as an unreachable fallback; the active admin UI uses NAVIGATION_CONFIG below. */}
             {currentRole?.id === "admin_legacy" ? (
               <>
@@ -973,12 +972,13 @@ export function Sidebar() {
         {/* BOTTOM USER PROFILE CARD & ROLE IDENTIFIER */}
         <div
           style={{
-            padding: "12px",
+            padding: "12px 12px max(12px, var(--safe-bottom))",
             borderTop: "1px solid var(--border-subtle)",
             display: "flex",
             alignItems: "center",
             justifyContent: isCollapsed ? "center" : "space-between",
-            backgroundColor: "var(--bg-card-subtle)"
+            backgroundColor: "var(--bg-card-subtle)",
+            flexShrink: 0
           }}
         >
           {!isCollapsed ? (

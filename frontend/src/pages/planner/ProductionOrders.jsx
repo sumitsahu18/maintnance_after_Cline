@@ -25,11 +25,9 @@ import {
   ArrowRight,
   Sparkles,
   Filter,
-  RefreshCw,
   Play,
   Pause,
-  Check,
-  Download
+  Check
 } from "lucide-react";
 
 export function ProductionOrders() {
@@ -54,7 +52,6 @@ export function ProductionOrders() {
     recipeVersion: "R1 (Standard Blend)"
   });
 
-  const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
@@ -111,7 +108,6 @@ export function ProductionOrders() {
 
   // Fetch production orders from backend API
   const fetchOrders = useCallback(async () => {
-    setIsLoading(true);
     try {
       const res = await productionService.getOrders();
       const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : []));
@@ -126,8 +122,6 @@ export function ProductionOrders() {
       if (ctxOrders.length > 0) {
         setOrders(ctxOrders);
       }
-    } finally {
-      setIsLoading(false);
     }
   }, [ctxOrders, setCtxOrders]);
 
@@ -351,35 +345,11 @@ export function ProductionOrders() {
     }
   };
 
-  // Export CSV handler
-  const handleExportCSV = () => {
-    addToast("Exporting Production Orders to CSV...", "info");
-    let csv = "Order Number,Product Name,Product Code,Line,Target Quantity,Produced Quantity,Progress %,Planned Start,Status\n";
-    filteredOrders.forEach((po) => {
-      const target = Number(po.targetQuantity) || 1;
-      const produced = Number(po.producedQuantity) || 0;
-      const pct = Math.min(100, Math.round((produced / target) * 100));
-      const pName = typeof po.productName === "string" ? po.productName : po.sku?.name || "Product";
-      const pCode = typeof po.productCode === "string" ? po.productCode : po.sku?.skuCode || "SKU";
-      const pLine = typeof po.line === "object" ? po.line?.name || "Line 1" : po.line || "Line 1";
-      const start = po.startTime ? String(po.startTime).substring(0, 10) : po.plannedStart ? String(po.plannedStart).substring(0, 10) : "2026-08-31";
-      csv += `"${po.orderNumber || po.id}","${pName}","${pCode}","${pLine}",${po.targetQuantity || 0},${produced},${pct}%,"${start}","${po.status || "SCHEDULED"}"\n`;
-    });
-
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Production_Orders_${new Date().toISOString().substring(0, 10)}.csv`;
-    a.click();
-    addToast("Production Orders CSV downloaded successfully!", "success");
-  };
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "280px", flex: "1 1 360px" }}>
+        <div style={{ minWidth: "min(100%, 280px)", flex: "1 1 360px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Supply Planning Production Orders
@@ -389,25 +359,6 @@ export function ProductionOrders() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <Button
-            variant="secondary"
-            icon={RefreshCw}
-            onClick={() => { fetchOrders(); fetchProcessingBatches(); }}
-            disabled={isLoading}
-            style={{ fontSize: "13px", padding: "8px 14px", fontWeight: 700 }}
-          >
-            {isLoading ? "Refreshing..." : "Refresh"}
-          </Button>
-
-          <Button
-            variant="secondary"
-            icon={Download}
-            onClick={handleExportCSV}
-            style={{ fontSize: "13px", padding: "8px 14px", fontWeight: 700 }}
-          >
-            Export CSV
-          </Button>
-
           <Button
             variant="secondary"
             icon={Plus}
@@ -433,7 +384,7 @@ export function ProductionOrders() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -535,7 +486,7 @@ export function ProductionOrders() {
         {activeTab === "PACKAGING" && (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
-              <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
+              <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: "1 1 280px" }}>
                 <Search
                   size={15}
                   color="var(--text-muted)"
@@ -816,7 +767,7 @@ export function ProductionOrders() {
       {isBatchModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsBatchModalOpen(false)} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(38, 22, 3, 0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
           <div className="modal-content" style={{ backgroundColor: "#FFFFFF", borderRadius: "14px", width: "100%", maxWidth: "500px", padding: "24px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <h3 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>Create Bulk Processing Batch</h3>
               <button onClick={() => setIsBatchModalOpen(false)} style={{ border: "none", background: "none", cursor: "pointer" }}><X size={20} /></button>
             </div>
@@ -850,7 +801,7 @@ export function ProductionOrders() {
       {isLinkModalOpen && selectedBatchForLink && (
         <div className="modal-backdrop" onClick={() => setIsLinkModalOpen(false)} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(38, 22, 3, 0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }}>
           <div className="modal-content" style={{ backgroundColor: "#FFFFFF", borderRadius: "14px", width: "100%", maxWidth: "500px", padding: "24px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <h3 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>Link Batch to Packaging Order</h3>
               <button onClick={() => setIsLinkModalOpen(false)} style={{ border: "none", background: "none", cursor: "pointer" }}><X size={20} /></button>
             </div>
@@ -915,7 +866,7 @@ export function ProductionOrders() {
             {/* Modal Header */}
             <div
               style={{
-                display: "flex",
+                display: "flex", flexWrap: "wrap", gap: "8px",
                 justifyContent: "space-between",
                 alignItems: "center",
                 padding: "16px 20px",
@@ -957,7 +908,7 @@ export function ProductionOrders() {
 
               {/* Centralized Master SKU Selection */}
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>
                     Master SKU Selection (Single Source of Truth) *
                   </label>
@@ -981,14 +932,13 @@ export function ProductionOrders() {
 
               {/* Resolved SKU Details Preview Card */}
               {selectedSku && (
-                <div
+                <div className="responsive-split-3"
                   style={{
                     backgroundColor: "rgba(200, 149, 71, 0.08)",
                     border: "1px dashed #C89547",
                     borderRadius: "8px",
                     padding: "10px 12px",
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
+                    display: "grid", 
                     gap: "10px",
                     fontSize: "11px"
                   }}
@@ -1015,7 +965,7 @@ export function ProductionOrders() {
               )}
 
               {/* Assigned Line / Work Center from Master Lines */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                     Assigned Work Center / Line *
@@ -1051,7 +1001,7 @@ export function ProductionOrders() {
               </div>
 
               {/* Date & Priority */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                     Planned Start Date

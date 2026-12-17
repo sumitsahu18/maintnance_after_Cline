@@ -193,7 +193,7 @@ export function AIAnalytics() {
 
       {/* Predictive Insights Cards (Tagged with Fact / Calculation / Estimate / AI Recommendation) */}
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h3 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)" }}>
               Active Predictive Recommendations & Anomalies
@@ -296,7 +296,7 @@ export function AIAnalytics() {
 
       {/* Natural Language Manufacturing Assistant & Q&A */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <div style={{ padding: "8px", borderRadius: "8px", backgroundColor: "rgba(56, 189, 248, 0.15)", color: "#38BDF8" }}>
               <Bot size={18} />

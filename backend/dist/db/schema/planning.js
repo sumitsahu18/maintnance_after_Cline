@@ -12,6 +12,7 @@ exports.customerOrders = (0, pg_core_1.pgTable)("customer_orders", {
     customerName: (0, pg_core_1.varchar)("customer_name", { length: 255 }).notNull(), // "Kroger Supermarkets"
     skuId: (0, pg_core_1.uuid)("sku_id").references(() => masterData_1.skus.id, { onDelete: "restrict" }).notNull(),
     quantity: (0, pg_core_1.numeric)("quantity", { precision: 12, scale: 2 }).notNull(),
+    uom: (0, pg_core_1.varchar)("uom", { length: 50 }),
     priority: (0, pg_core_1.varchar)("priority", { length: 50 }).default("NORMAL"), // "URGENT", "NORMAL", "LOW"
     requestedDate: (0, pg_core_1.timestamp)("requested_date").notNull(),
     scheduledDate: (0, pg_core_1.timestamp)("scheduled_date"),
@@ -30,12 +31,14 @@ exports.forecasts = (0, pg_core_1.pgTable)("forecasts", {
     promoUplift: (0, pg_core_1.numeric)("promo_uplift", { precision: 12, scale: 2 }).default("0.00"),
     overrideQuantity: (0, pg_core_1.numeric)("override_quantity", { precision: 12, scale: 2 }),
     finalForecast: (0, pg_core_1.numeric)("final_forecast", { precision: 12, scale: 2 }).notNull(),
+    uom: (0, pg_core_1.varchar)("uom", { length: 50 }),
     mapeAccuracy: (0, pg_core_1.numeric)("mape_accuracy", { precision: 5, scale: 2 }).default("94.60"),
     modelType: (0, pg_core_1.varchar)("model_type", { length: 100 }).default("EXPONENTIAL_SMOOTHING"),
     owner: (0, pg_core_1.varchar)("owner", { length: 255 }).default("Sarah Jenkins"),
     reason: (0, pg_core_1.text)("reason"),
     status: (0, pg_core_1.varchar)("status", { length: 50 }).default("Submitted"),
     createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
+    updatedAt: (0, pg_core_1.timestamp)("updated_at").defaultNow().notNull(),
 });
 exports.apsSchedules = (0, pg_core_1.pgTable)("aps_schedules", {
     id: (0, pg_core_1.uuid)("id").defaultRandom().primaryKey(),
@@ -51,8 +54,19 @@ exports.apsSchedules = (0, pg_core_1.pgTable)("aps_schedules", {
     quantity: (0, pg_core_1.numeric)("quantity", { precision: 12, scale: 2 }).notNull(),
     changeoverMinutes: (0, pg_core_1.integer)("changeover_minutes").default(30),
     cipRequired: (0, pg_core_1.boolean)("cip_required").default(false),
-    status: (0, pg_core_1.varchar)("status", { length: 50 }).default("DRAFT").notNull(), // "DRAFT", "PUBLISHED", "LOCKED", "COMPLETED"
+    status: (0, pg_core_1.varchar)("status", { length: 50 }).default("DRAFT").notNull(), // "DRAFT", "APPROVED", "PUBLISHED", "LOCKED", "COMPLETED"
     sequenceNumber: (0, pg_core_1.integer)("sequence_number").default(1),
+    orderNumber: (0, pg_core_1.varchar)("order_number", { length: 100 }),
+    mrpRequirementId: (0, pg_core_1.uuid)("mrp_requirement_id"),
+    workingDays: (0, pg_core_1.integer)("working_days").default(5),
+    shiftsPerDay: (0, pg_core_1.integer)("shifts_per_day").default(2),
+    materialStatus: (0, pg_core_1.varchar)("material_status", { length: 50 }).default("READY"),
+    materialOverride: (0, pg_core_1.boolean)("material_override").default(false),
+    overrideAuthorizedBy: (0, pg_core_1.varchar)("override_authorized_by", { length: 255 }),
+    overrideReason: (0, pg_core_1.text)("override_reason"),
+    approvedBy: (0, pg_core_1.varchar)("approved_by", { length: 255 }),
+    approvedAt: (0, pg_core_1.timestamp)("approved_at"),
+    notes: (0, pg_core_1.text)("notes"),
     createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, pg_core_1.timestamp)("updated_at").defaultNow().notNull(),
 });
@@ -72,8 +86,14 @@ exports.mrpRequirements = (0, pg_core_1.pgTable)("mrp_requirements", {
     scheduledReceipts: (0, pg_core_1.numeric)("scheduled_receipts", { precision: 14, scale: 4 }).default("0.00"),
     netShortage: (0, pg_core_1.numeric)("net_shortage", { precision: 14, scale: 4 }).notNull(),
     requiredDate: (0, pg_core_1.timestamp)("required_date").notNull(),
-    status: (0, pg_core_1.varchar)("status", { length: 50 }).default("SHORTAGE_ALERT"), // "CRITICAL", "SHORTAGE_ALERT", "COVERED"
+    status: (0, pg_core_1.varchar)("status", { length: 50 }).default("SHORTAGE_ALERT"), // "CRITICAL", "SHORTAGE_ALERT", "COVERED", "APPROVED"
     suggestedAction: (0, pg_core_1.varchar)("suggested_action", { length: 255 }),
+    requiresPurchaseOrder: (0, pg_core_1.boolean)("requires_purchase_order").default(false),
+    supplierName: (0, pg_core_1.varchar)("supplier_name", { length: 255 }),
+    leadTimeDays: (0, pg_core_1.integer)("lead_time_days"),
+    approvedBy: (0, pg_core_1.varchar)("approved_by", { length: 255 }),
+    approvedAt: (0, pg_core_1.timestamp)("approved_at"),
+    calculationTrace: (0, pg_core_1.jsonb)("calculation_trace"),
     calculatedAt: (0, pg_core_1.timestamp)("calculated_at").defaultNow().notNull(),
 });
 exports.purchaseRequisitions = (0, pg_core_1.pgTable)("purchase_requisitions", {

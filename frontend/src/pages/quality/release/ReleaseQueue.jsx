@@ -128,7 +128,7 @@ export function ReleaseQueue() {
       </div>
 
       {/* KPI Overview Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
         <Card interactive onClick={() => document.getElementById("qa-release-table")?.scrollIntoView({ behavior: "smooth", block: "start" })} style={{ padding: "14px 18px", borderRadius: "12px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
             <span style={{ fontSize: "12.5px", color: "#6B5B4E", fontWeight: 600 }}>Batches Pending Approval</span>

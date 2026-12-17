@@ -73,14 +73,14 @@ async function createLiveNotification(payload) {
         await database_js_1.db.execute((0, drizzle_orm_1.sql) `
       INSERT INTO public.notifications (tenant_id, plant_id, title, message, category, severity, is_read, link_url, created_at)
       VALUES (
-        ${validTenant}, 
-        ${validPlant}, 
-        ${payload.title}, 
-        ${payload.message}, 
-        ${payload.category || 'system'}, 
-        ${payload.severity || 'INFO'}, 
-        false, 
-        ${payload.linkUrl || '/operator/dashboard'}, 
+        ${validTenant},
+        ${validPlant},
+        ${payload.title},
+        ${payload.message},
+        ${payload.category || 'system'},
+        ${payload.severity || 'INFO'},
+        false,
+        ${payload.linkUrl || '/operator/dashboard'},
         NOW()
       )
     `);
@@ -945,7 +945,7 @@ class DashboardsService {
             else if (id && typeof id === 'string') {
                 const cleanId = id.replace('BD-', '').toLowerCase();
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          DELETE FROM public.downtime_logs 
+          DELETE FROM public.downtime_logs
           WHERE id::text ILIKE ${'%' + cleanId + '%'}
         `);
             }
@@ -1146,11 +1146,11 @@ class DashboardsService {
         const client = await database_js_1.pool.connect();
         try {
             // 1. Fetch live Hour-by-Hour pitch logs with stage
-            const hbRes = await client.query(`SELECT pitch_id as "pitchId", hour_window as "hour", target_units as "target", actual_units as "actual", 
-                delta, cumulative_delta as "cumulativeDelta", stage, variance_reason as "reason", 
-                corrective_action as "action", 
+            const hbRes = await client.query(`SELECT pitch_id as "pitchId", hour_window as "hour", target_units as "target", actual_units as "actual",
+                delta, cumulative_delta as "cumulativeDelta", stage, variance_reason as "reason",
+                corrective_action as "action",
                 CASE WHEN delta >= 0 THEN 'Ahead' ELSE 'Behind' END as status
-         FROM pm_hb_logs 
+         FROM pm_hb_logs
          WHERE plant_id = $1 OR $1 IS NULL
          ORDER BY id ASC;`, [plantId || 'PLT-01']);
             const hourlyLedger = hbRes.rows.map((r) => ({
@@ -1230,7 +1230,7 @@ class DashboardsService {
                 activeLot: null,
             }));
             // 4. Telemetry and OEE summary from DB
-            const teleRes = await client.query(`SELECT count(*) as total, 
+            const teleRes = await client.query(`SELECT count(*) as total,
                 COALESCE(avg(efficiency_percent), 0) as avg_eff,
                 COALESCE(sum(produced_count), 0) as total_produced,
                 COALESCE(sum(scrap_count), 0) as total_scrap
@@ -1597,15 +1597,15 @@ class DashboardsService {
         try {
             if (payload.orderNumber) {
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          UPDATE production_orders 
-          SET target_quantity = ${payload.overrideTarget}, updated_at = NOW() 
+          UPDATE production_orders
+          SET target_quantity = ${payload.overrideTarget}, updated_at = NOW()
           WHERE order_number = ${payload.orderNumber} AND tenant_id = ${validTenant}
         `);
             }
             else {
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          UPDATE production_orders 
-          SET target_quantity = ${payload.overrideTarget}, updated_at = NOW() 
+          UPDATE production_orders
+          SET target_quantity = ${payload.overrideTarget}, updated_at = NOW()
           WHERE tenant_id = ${validTenant}
         `);
             }
@@ -1635,7 +1635,7 @@ class DashboardsService {
         // 1. Get Production Deficit
         try {
             const orderRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT target_quantity, produced_quantity FROM production_orders 
+        SELECT target_quantity, produced_quantity FROM production_orders
         WHERE status IN ('Running', 'RUNNING', 'Scheduled', 'SCHEDULED')
         ORDER BY created_at DESC LIMIT 1
       `);
@@ -1652,7 +1652,7 @@ class DashboardsService {
         // 2. Get Recent Downtime Reason
         try {
             const downtimeRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT reason_code, comments FROM downtime_logs 
+        SELECT reason_code, comments FROM downtime_logs
         ORDER BY start_time DESC LIMIT 1
       `);
             if (downtimeRes.rows && downtimeRes.rows[0]) {
@@ -1668,8 +1668,8 @@ class DashboardsService {
         let logs = [];
         try {
             const plansRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT id, scenario_name, type, projected_recovery_units, status, created_at 
-        FROM pm_recovery_plans 
+        SELECT id, scenario_name, type, projected_recovery_units, status, created_at
+        FROM pm_recovery_plans
         ORDER BY created_at DESC LIMIT 20
       `);
             countermeasures = (plansRes.rows || []).map((p) => ({
@@ -2245,10 +2245,10 @@ class DashboardsService {
             }
             // 2. Query HB Attainment from public.pm_hb_logs
             const hbRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT target_units, actual_units 
-        FROM pm_hb_logs 
+        SELECT target_units, actual_units
+        FROM pm_hb_logs
         WHERE tenant_id = ${validTenant}
-        ORDER BY created_at DESC 
+        ORDER BY created_at DESC
         LIMIT 1
       `);
             let scadaTelemetry = {
@@ -2274,10 +2274,10 @@ class DashboardsService {
             };
             // 4. Quality & Material Status from public.ccp_checks
             const ccpRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT ccp_name, actual_value, uom, status 
-        FROM ccp_checks 
-        WHERE tenant_id = ${validTenant} 
-        ORDER BY checked_at DESC 
+        SELECT ccp_name, actual_value, uom, status
+        FROM ccp_checks
+        WHERE tenant_id = ${validTenant}
+        ORDER BY checked_at DESC
         LIMIT 2
       `);
             let qualityMaterial = {
@@ -2450,10 +2450,10 @@ class DashboardsService {
             if (dbStatus === 'FINISHED' || dbStatus === 'COMPLETED')
                 dbStatus = 'COMPLETED';
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        UPDATE production_orders 
+        UPDATE production_orders
         SET status = ${dbStatus},
             actual_end = CASE WHEN ${dbStatus} = 'COMPLETED' THEN NOW() ELSE actual_end END,
-            updated_at = NOW() 
+            updated_at = NOW()
         WHERE (id::text = ${jobId} OR order_number = ${jobId}) AND tenant_id = ${validTenant}::uuid
       `);
         }
@@ -2472,16 +2472,16 @@ class DashboardsService {
         try {
             const res = validTenant
                 ? await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            SELECT 
-              po.id, 
-              po.order_number as "orderNumber", 
-              po.status, 
+            SELECT
+              po.id,
+              po.order_number as "orderNumber",
+              po.status,
               po.uom as "poUom",
-              po.produced_quantity as "producedQuantity", 
+              po.produced_quantity as "producedQuantity",
               po.target_quantity as "targetQuantity",
               po.scrap_quantity as "scrapQuantity",
               po.line_id as "lineId",
-              s.sku_code as "productCode", 
+              s.sku_code as "productCode",
               s.name as "productName",
               s.uom as "skuUom",
               pl.name as "lineName",
@@ -2502,24 +2502,24 @@ class DashboardsService {
               ORDER BY created_at DESC LIMIT 1
             ) dl ON true
             WHERE po.tenant_id = ${validTenant}::uuid
-            ORDER BY CASE 
-              WHEN po.status = 'RUNNING' OR po.status = 'Running' THEN 1 
-              WHEN po.status LIKE 'PAUSE%' OR po.status LIKE 'Pause%' THEN 2 
-              WHEN po.status = 'PENDING' OR po.status = 'Scheduled' OR po.status = 'SCHEDULED' THEN 3 
-              ELSE 4 
+            ORDER BY CASE
+              WHEN po.status = 'RUNNING' OR po.status = 'Running' THEN 1
+              WHEN po.status LIKE 'PAUSE%' OR po.status LIKE 'Pause%' THEN 2
+              WHEN po.status = 'PENDING' OR po.status = 'Scheduled' OR po.status = 'SCHEDULED' THEN 3
+              ELSE 4
             END, po.created_at DESC
           `)
                 : await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            SELECT 
-              po.id, 
-              po.order_number as "orderNumber", 
-              po.status, 
+            SELECT
+              po.id,
+              po.order_number as "orderNumber",
+              po.status,
               po.uom as "poUom",
-              po.produced_quantity as "producedQuantity", 
+              po.produced_quantity as "producedQuantity",
               po.target_quantity as "targetQuantity",
               po.scrap_quantity as "scrapQuantity",
               po.line_id as "lineId",
-              s.sku_code as "productCode", 
+              s.sku_code as "productCode",
               s.name as "productName",
               s.uom as "skuUom",
               pl.name as "lineName",
@@ -2539,11 +2539,11 @@ class DashboardsService {
               WHERE order_id = po.id
               ORDER BY created_at DESC LIMIT 1
             ) dl ON true
-            ORDER BY CASE 
-              WHEN po.status = 'RUNNING' OR po.status = 'Running' THEN 1 
-              WHEN po.status LIKE 'PAUSE%' OR po.status LIKE 'Pause%' THEN 2 
-              WHEN po.status = 'PENDING' OR po.status = 'Scheduled' OR po.status = 'SCHEDULED' THEN 3 
-              ELSE 4 
+            ORDER BY CASE
+              WHEN po.status = 'RUNNING' OR po.status = 'Running' THEN 1
+              WHEN po.status LIKE 'PAUSE%' OR po.status LIKE 'Pause%' THEN 2
+              WHEN po.status = 'PENDING' OR po.status = 'Scheduled' OR po.status = 'SCHEDULED' THEN 3
+              ELSE 4
             END, po.created_at DESC
           `);
             const assetsRes = validTenant
@@ -2667,7 +2667,7 @@ class DashboardsService {
             }
             const assetNote = payload.assetId ? `Active asset: ${payload.assetId}` : null;
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        UPDATE production_orders 
+        UPDATE production_orders
         SET status = 'RUNNING',
             actual_start = COALESCE(actual_start, NOW()),
             notes = CASE
@@ -2675,7 +2675,7 @@ class DashboardsService {
               WHEN notes IS NULL OR notes = '' THEN ${assetNote}
               ELSE notes || ' | ' || ${assetNote}
             END,
-            updated_at = NOW() 
+            updated_at = NOW()
         WHERE id = ${targetRow.id}::uuid
       `);
         }
@@ -2718,24 +2718,65 @@ class DashboardsService {
     async getWorkInstructions(tenantId, targetOrderNumber) {
         const isTenantActive = (0, tenantContext_js_1.isValidUuid)(tenantId);
         const validTenant = isTenantActive ? tenantId : null;
-        let activeOrderNumber = isTenantActive ? "" : "PO-2026-904";
-        let productName = isTenantActive ? "No Assigned Order" : "Standard SKU Product";
-        let productCode = isTenantActive ? "N/A" : "SKU-PROD";
-        let lineName = isTenantActive ? "No Assigned Line" : "Line 1 (Aseptic Bottling)";
-        let workInstructions = isTenantActive ? "No active work instructions for this tenant." : "SOP-PKG-042: High-Speed Aseptic Cold Fill & Nitrogen Flush Procedures v4.1";
+        let hasActiveOrder = false;
+        let activeOrderNumber = "";
+        let productName = "";
+        let productCode = "";
+        let lineName = "";
+        let workInstructions = "";
         let acknowledged = false;
         let stepsList = [];
+        let allOrders = [];
         try {
-            // 1. Fetch target order (or fallback to active order) from public.production_orders joined with public.skus and public.production_lines
-            let activeRes;
+            const ordersRes = validTenant
+                ? await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+            SELECT
+              po.id,
+              po.order_number as "orderNumber",
+              po.status,
+              s.sku_code as "productCode",
+              s.name as "productName",
+              pl.name as "lineName"
+            FROM public.production_orders po
+            LEFT JOIN public.skus s ON po.sku_id = s.id
+            LEFT JOIN public.production_lines pl ON po.line_id = pl.id
+            WHERE po.tenant_id = ${validTenant}::uuid
+              AND UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED')
+            ORDER BY CASE
+              WHEN UPPER(po.status) = 'RUNNING' THEN 1
+              WHEN UPPER(po.status) LIKE 'PAUSE%' THEN 2
+              ELSE 3
+            END, po.created_at DESC
+          `)
+                : await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+            SELECT
+              po.id,
+              po.order_number as "orderNumber",
+              po.status,
+              s.sku_code as "productCode",
+              s.name as "productName",
+              pl.name as "lineName"
+            FROM public.production_orders po
+            LEFT JOIN public.skus s ON po.sku_id = s.id
+            LEFT JOIN public.production_lines pl ON po.line_id = pl.id
+            WHERE UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED')
+            ORDER BY CASE
+              WHEN UPPER(po.status) = 'RUNNING' THEN 1
+              WHEN UPPER(po.status) LIKE 'PAUSE%' THEN 2
+              ELSE 3
+            END, po.created_at DESC
+          `);
+            allOrders = ordersRes?.rows || (Array.isArray(ordersRes) ? ordersRes : []);
+            // 1. Fetch target order (or fallback to active order) from public.production_orders
+            let rows = [];
             if (targetOrderNumber && targetOrderNumber.trim()) {
                 const cleanOrd = targetOrderNumber.trim();
-                activeRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
-            po.id, 
-            po.order_number as "orderNumber", 
-            s.sku_code as "productCode", 
-            s.name as "productName", 
+                const activeRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+          SELECT
+            po.id,
+            po.order_number as "orderNumber",
+            s.sku_code as "productCode",
+            s.name as "productName",
             pl.name as "lineName"
           FROM public.production_orders po
           LEFT JOIN public.skus s ON po.sku_id = s.id
@@ -2743,44 +2784,38 @@ class DashboardsService {
           WHERE ${validTenant ? (0, drizzle_orm_1.sql) `po.tenant_id = ${validTenant}::uuid AND` : (0, drizzle_orm_1.sql) ``} (po.order_number = ${cleanOrd} OR po.id::text = ${cleanOrd} OR po.order_number ILIKE ${'%' + cleanOrd + '%'})
           LIMIT 1
         `);
+                rows = activeRes?.rows || (Array.isArray(activeRes) ? activeRes : []);
             }
-            let rows = activeRes?.rows || (Array.isArray(activeRes) ? activeRes : []);
-            if ((!rows || rows.length === 0) && validTenant) {
-                // Fallback to active/latest order strictly scoped to the same tenant
-                const fallbackRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
-            po.id, 
-            po.order_number as "orderNumber", 
-            s.sku_code as "productCode", 
-            s.name as "productName", 
-            pl.name as "lineName"
-          FROM public.production_orders po
-          LEFT JOIN public.skus s ON po.sku_id = s.id
-          LEFT JOIN public.production_lines pl ON po.line_id = pl.id
-          WHERE po.tenant_id = ${validTenant}::uuid
-          ORDER BY CASE WHEN po.status = 'RUNNING' OR po.status = 'Running' THEN 1 ELSE 2 END, po.created_at DESC
-          LIMIT 1
-        `);
-                const fallbackRows = fallbackRes?.rows || (Array.isArray(fallbackRes) ? fallbackRes : []);
-                if (fallbackRows.length > 0) {
-                    rows = fallbackRows;
-                }
+            if (rows.length === 0 && allOrders.length > 0) {
+                rows = [allOrders[0]];
             }
-            if (rows && rows.length > 0) {
-                const row = rows[0];
-                activeOrderNumber = row.orderNumber || activeOrderNumber;
-                productName = row.productName || productName;
-                productCode = row.productCode || productCode;
-                lineName = row.lineName || lineName;
-                workInstructions = `SOP-${productCode}: High-Speed Standard Operating Procedure & Safety Clearance`;
+            if (rows.length === 0) {
+                return {
+                    hasActiveOrder: false,
+                    activeOrderNumber: "",
+                    orderNumber: "",
+                    productName: "",
+                    productCode: "",
+                    lineName: "",
+                    workInstructions: "",
+                    acknowledged: false,
+                    steps: [],
+                    allOrders: []
+                };
             }
+            const row = rows[0];
+            hasActiveOrder = true;
+            activeOrderNumber = row.orderNumber || "";
+            productName = row.productName || "Production Item";
+            productCode = row.productCode || "SKU";
+            lineName = row.lineName || "Assigned Line";
             // 2. Fetch routing / SOP instructions from public.routings & public.routing_steps
             const rtgRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT r.id, r.routing_code, r.notes 
-        FROM public.routings r 
+        SELECT r.id, r.routing_code, r.notes
+        FROM public.routings r
         LEFT JOIN public.skus s ON r.sku_id = s.id
         WHERE s.sku_code = ${productCode} OR s.name = ${productName}
-        ORDER BY r.created_at DESC 
+        ORDER BY r.created_at DESC
         LIMIT 1
       `);
             const rtgRows = rtgRes?.rows || (Array.isArray(rtgRes) ? rtgRes : []);
@@ -2792,15 +2827,15 @@ class DashboardsService {
                 if (rtgRows[0]?.id)
                     routingId = rtgRows[0].id;
             }
-            workInstructions = `SOP-${routingCode} [Order: ${activeOrderNumber}]: Standard Operating Procedure & Line Controls (${productName})`;
+            workInstructions = `SOP-${routingCode}: Standard Operating Procedure & Line Controls (${productName})`;
             // Fetch dynamic SOP steps from public.routing_steps table
             if (routingId) {
                 const stepsRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
-            sequence, 
-            operation_code as "opCode", 
-            operation_name as "opName", 
-            instructions, 
+          SELECT
+            sequence,
+            operation_code as "opCode",
+            operation_name as "opName",
+            instructions,
             is_quality_gate as "isQualityGate"
           FROM public.routing_steps
           WHERE routing_id = ${routingId}
@@ -2810,37 +2845,38 @@ class DashboardsService {
                 if (sRows.length > 0) {
                     stepsList = sRows.map((st, idx) => ({
                         title: `${idx + 1}. ${st.opCode ? st.opCode + ': ' : ''}${st.opName}`,
-                        text: `${st.instructions || 'Follow standard operating guidelines.'}${st.isQualityGate ? ' [Critical Quality Control Gate]' : ''}`
+                        text: st.instructions || "Follow standard operating guidelines.",
+                        isQualityGate: Boolean(st.isQualityGate)
                     }));
                 }
             }
             if (stepsList.length === 0) {
                 stepsList = [
-                    { title: `1. Pre-Start Sanitation & Line Clearance (${lineName})`, text: `Verify that QA pre-op sanitation clearance is approved for ${lineName}. Inspect equipment contact surfaces before starting order ${activeOrderNumber || "—"}.` },
-                    { title: `2. Material & Formulation Verification (${productCode})`, text: `Confirm required raw materials and lot tags for ${productName} (${productCode}) are staged and verified at ${lineName}.` },
-                    { title: `3. Machine Setup & Operating Controls (${activeOrderNumber || "Active Order"})`, text: `Verify machine parameters, safety guards, and target operating settings for order ${activeOrderNumber || "—"} on ${lineName}.` },
-                    { title: `4. In-Process Quality Checks (${productName})`, text: `Perform scheduled quality and CCP checks in the Quality Checks tab for ${productName} (${productCode}) as per plant QA frequency.` },
-                    { title: `5. Shift Change & Lot Handoff (${activeOrderNumber || "Active Order"})`, text: `Log produced and scrap quantities in Production Entry, record any downtime reasons, and complete shift handoff for ${activeOrderNumber || "—"}.` }
+                    { title: `1. Pre-Start Sanitation & Line Clearance`, text: `Verify that QA pre-op sanitation clearance is approved for ${lineName}. Inspect equipment contact surfaces before starting order ${activeOrderNumber}.` },
+                    { title: `2. Material & Formulation Verification`, text: `Confirm required raw materials and lot tags for ${productName} (${productCode}) are staged and verified at ${lineName}.` },
+                    { title: `3. Machine Setup & Operating Controls`, text: `Verify machine parameters, safety guards, and target operating settings for order ${activeOrderNumber} on ${lineName}.` },
+                    { title: `4. In-Process Quality Checks`, text: `Perform scheduled quality and CCP checks in the Quality Checks tab for ${productName} (${productCode}) as per plant QA frequency.` },
+                    { title: `5. Output Logging & Shift Handoff`, text: `Log produced and scrap quantities in Production Entry, record any downtime reasons, and complete shift handoff for ${activeOrderNumber}.` }
                 ];
             }
             // 3. Check SOP clearance acknowledgment status from public.digital_signatures
             if (activeOrderNumber) {
                 const sigRes = validTenant
                     ? await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-              SELECT id, signed_at 
-              FROM public.digital_signatures 
+              SELECT id, signed_at
+              FROM public.digital_signatures
               WHERE tenant_id = ${validTenant}::uuid
                 AND entity_type = 'WORK_INSTRUCTION_SOP'
                 AND (comments ILIKE ${'%' + activeOrderNumber + '%'} OR entity_id = ${workInstructions} OR entity_id = ${activeOrderNumber})
-              ORDER BY signed_at DESC 
+              ORDER BY signed_at DESC
               LIMIT 1
             `)
                     : await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-              SELECT id, signed_at 
-              FROM public.digital_signatures 
+              SELECT id, signed_at
+              FROM public.digital_signatures
               WHERE entity_type = 'WORK_INSTRUCTION_SOP'
                 AND (comments ILIKE ${'%' + activeOrderNumber + '%'} OR entity_id = ${workInstructions} OR entity_id = ${activeOrderNumber})
-              ORDER BY signed_at DESC 
+              ORDER BY signed_at DESC
               LIMIT 1
             `);
                 const sigRows = sigRes?.rows || (Array.isArray(sigRes) ? sigRes : []);
@@ -2853,6 +2889,7 @@ class DashboardsService {
             console.warn("getWorkInstructions DB error:", e.message);
         }
         return {
+            hasActiveOrder,
             activeOrderNumber,
             orderNumber: activeOrderNumber,
             productName,
@@ -2860,7 +2897,8 @@ class DashboardsService {
             lineName,
             workInstructions,
             acknowledged,
-            steps: stepsList
+            steps: stepsList,
+            allOrders
         };
     }
     async acknowledgeWorkInstructions(tenantId, payload) {
@@ -2926,16 +2964,16 @@ class DashboardsService {
             if (targetOrderNumber && targetOrderNumber.trim()) {
                 const cleanOrd = targetOrderNumber.trim();
                 activeRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
-            po.id, 
-            po.order_number as "orderNumber", 
+          SELECT
+            po.id,
+            po.order_number as "orderNumber",
             po.target_quantity as "targetQuantity",
             po.produced_quantity as "producedQuantity",
             po.scrap_quantity as "scrapQuantity",
             po.status,
             s.id as "skuId",
-            s.sku_code as "productCode", 
-            s.name as "productName", 
+            s.sku_code as "productCode",
+            s.name as "productName",
             s.uom as "unit",
             pl.name as "lineName"
           FROM public.production_orders po
@@ -2950,16 +2988,16 @@ class DashboardsService {
             if ((!rows || rows.length === 0) && !targetOrderNumber) {
                 // Fallback to active/non-completed order in DB
                 const fallbackRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
-            po.id, 
-            po.order_number as "orderNumber", 
+          SELECT
+            po.id,
+            po.order_number as "orderNumber",
             po.target_quantity as "targetQuantity",
             po.produced_quantity as "producedQuantity",
             po.scrap_quantity as "scrapQuantity",
             po.status,
             s.id as "skuId",
-            s.sku_code as "productCode", 
-            s.name as "productName", 
+            s.sku_code as "productCode",
+            s.name as "productName",
             s.uom as "unit",
             pl.name as "lineName"
           FROM public.production_orders po
@@ -2999,9 +3037,9 @@ class DashboardsService {
             // Fetch active/non-completed production orders from the DB for dropdown
             const allOrdersRes = validTenant
                 ? await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            SELECT 
-              po.id, 
-              po.order_number as "orderNumber", 
+            SELECT
+              po.id,
+              po.order_number as "orderNumber",
               s.name as "productName",
               s.sku_code as "skuCode",
               pl.name as "lineName",
@@ -3018,9 +3056,9 @@ class DashboardsService {
             ORDER BY po.created_at DESC
           `)
                 : await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            SELECT 
-              po.id, 
-              po.order_number as "orderNumber", 
+            SELECT
+              po.id,
+              po.order_number as "orderNumber",
               s.name as "productName",
               s.sku_code as "skuCode",
               pl.name as "lineName",
@@ -3040,7 +3078,7 @@ class DashboardsService {
             let batchData = null;
             if (orderId) {
                 const batchRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
+          SELECT
             b.id,
             b.batch_number as "batchNumber",
             b.recipe_version as "recipeVersion",
@@ -3065,7 +3103,7 @@ class DashboardsService {
             let recipeName = "";
             if (skuId) {
                 const bomRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
+          SELECT
             b.name as "recipeName",
             bi.component_name as "componentName",
             bi.sku_code as "skuCode",
@@ -3091,7 +3129,7 @@ class DashboardsService {
             }
             // Fetch real WIP Lots from inventory_lots
             const lotsRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           il.id,
           il.lot_number as "lotNumber",
           il.lot_type as "lotType",
@@ -3116,11 +3154,11 @@ class DashboardsService {
             let recentLogs = [];
             if (orderId) {
                 const logsRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT 
-            sl.id, 
-            sl.shift_code as "shiftCode", 
-            sl.good_units_produced as "goodUnits", 
-            sl.scrap_units_produced as "scrapUnits", 
+          SELECT
+            sl.id,
+            sl.shift_code as "shiftCode",
+            sl.good_units_produced as "goodUnits",
+            sl.scrap_units_produced as "scrapUnits",
             sl.logged_at as "loggedAt",
             u.first_name as "firstName",
             u.last_name as "lastName"
@@ -3199,8 +3237,8 @@ class DashboardsService {
             if (payload.orderId || payload.orderNumber) {
                 const searchVal = payload.orderId || payload.orderNumber;
                 const ordRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT id, plant_id, line_id, produced_quantity, scrap_quantity 
-          FROM public.production_orders 
+          SELECT id, plant_id, line_id, produced_quantity, scrap_quantity
+          FROM public.production_orders
           WHERE id::text = ${searchVal} OR order_number = ${searchVal}
           LIMIT 1
         `);
@@ -3210,9 +3248,9 @@ class DashboardsService {
             }
             if (!targetOrder) {
                 const fallbackRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT id, plant_id, line_id, produced_quantity, scrap_quantity 
-          FROM public.production_orders 
-          ORDER BY CASE WHEN status = 'RUNNING' OR status = 'Running' THEN 1 ELSE 2 END, created_at DESC 
+          SELECT id, plant_id, line_id, produced_quantity, scrap_quantity
+          FROM public.production_orders
+          ORDER BY CASE WHEN status = 'RUNNING' OR status = 'Running' THEN 1 ELSE 2 END, created_at DESC
           LIMIT 1
         `);
                 const rows = fallbackRes?.rows || (Array.isArray(fallbackRes) ? fallbackRes : []);
@@ -3226,7 +3264,7 @@ class DashboardsService {
                 // Dynamic lookup valid operator user in this tenant
                 let operatorId = null;
                 const userRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT id FROM public.users 
+          SELECT id FROM public.users
           WHERE tenant_id = ${tenantIdForLog} AND email LIKE '%operator%'
           LIMIT 1
         `);
@@ -3257,7 +3295,7 @@ class DashboardsService {
                 // 2. Update produced_quantity and scrap_quantity in public.production_orders table
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
           UPDATE public.production_orders
-          SET 
+          SET
             produced_quantity = COALESCE(produced_quantity, 0) + ${goodUnits},
             scrap_quantity = COALESCE(scrap_quantity, 0) + ${scrapUnits},
             updated_at = NOW()
@@ -3314,11 +3352,11 @@ class DashboardsService {
         const { validTenant } = await resolveValidTenantAndPlant(tenantId);
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
-          dl.id, 
-          COALESCE(a.asset_code, dl.asset_id::text, 'LINE') as "assetId", 
-          COALESCE(a.name, dl.reason_code, 'Line Stoppage') as "assetName", 
-          COALESCE(dl.category, dl.reason_code, 'UNPLANNED_STOPPAGE') as "failureCategory", 
+        SELECT
+          dl.id,
+          COALESCE(a.asset_code, dl.asset_id::text, 'LINE') as "assetId",
+          COALESCE(a.name, dl.reason_code, 'Line Stoppage') as "assetName",
+          COALESCE(dl.category, dl.reason_code, 'UNPLANNED_STOPPAGE') as "failureCategory",
           dl.start_time as "startTime"
         FROM public.downtime_logs dl
         LEFT JOIN public.assets a ON dl.asset_id = a.id
@@ -3350,7 +3388,7 @@ class DashboardsService {
         }
         else if (payload.assetId) {
             const aRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT id FROM public.assets 
+        SELECT id FROM public.assets
         WHERE tenant_id = ${validTenant}::uuid
           AND (asset_code = ${payload.assetId} OR id::text = ${payload.assetId} OR name ILIKE ${'%' + payload.assetId + '%'})
         LIMIT 1
@@ -3406,7 +3444,7 @@ class DashboardsService {
         const { validTenant } = await resolveValidTenantAndPlant(tenantId);
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           to_char(checked_at, 'HH24:MI') as time,
           MAX(CASE WHEN ccp_code = 'CCP-1' THEN actual_value::text || ' ' || COALESCE(uom, '°C') END) as brix,
           MAX(CASE WHEN ccp_code = 'CCP-2' THEN actual_value::text || ' ' || COALESCE(uom, '°C') END) as ph,
@@ -3542,7 +3580,7 @@ class DashboardsService {
         const { validTenant } = await resolveValidTenantAndPlant(tenantId);
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           entity_id as id,
           meaning as status,
           comments,
@@ -3606,13 +3644,13 @@ class DashboardsService {
             throw new Error("No operator user found for this tenant.");
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const activeRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-      SELECT entity_id as id, comments 
-      FROM public.digital_signatures 
-      WHERE tenant_id = ${validTenant}::uuid 
-        AND entity_type = 'MATERIAL_REQUISITION' 
+      SELECT entity_id as id, comments
+      FROM public.digital_signatures
+      WHERE tenant_id = ${validTenant}::uuid
+        AND entity_type = 'MATERIAL_REQUISITION'
         AND meaning != 'Delivered'
         AND (comments ILIKE ${'%' + payload.sku + '%'} OR entity_id = ${payload.id || ''})
-      ORDER BY signed_at DESC 
+      ORDER BY signed_at DESC
       LIMIT 1
     `);
         const activeRows = activeRes?.rows || (Array.isArray(activeRes) ? activeRes : []);
@@ -3678,7 +3716,7 @@ class DashboardsService {
         const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
         try {
             const existing = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT comments FROM public.digital_signatures 
+        SELECT comments FROM public.digital_signatures
         WHERE tenant_id = ${validTenant} AND entity_type = 'MATERIAL_REQUISITION' AND entity_id = ${id}
         LIMIT 1
       `);
@@ -3711,8 +3749,8 @@ class DashboardsService {
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         DELETE FROM public.digital_signatures
-        WHERE tenant_id = ${validTenant} 
-          AND entity_type = 'MATERIAL_REQUISITION' 
+        WHERE tenant_id = ${validTenant}
+          AND entity_type = 'MATERIAL_REQUISITION'
           AND (entity_id = ${id} OR comments ILIKE ${'%' + id + '%'})
       `);
         }
@@ -3755,7 +3793,7 @@ class DashboardsService {
                         id: row.lot_number,
                         item: `${row.sku_code || 'SKU'} — ${row.sku_name || 'Finished Good'}`,
                         producedDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-                        quantity: `${row.current_quantity || 1200} ${row.uom || 'Bottles'}`,
+                        quantity: `${row.current_quantity || 1200} ${row.uom || 'Cases'}`,
                         qaStatus: row.status || "RELEASED",
                         storageBin: "BIN-Z2-R14"
                     };
@@ -3765,7 +3803,7 @@ class DashboardsService {
                         type: "Raw Material Lot",
                         id: row.lot_number,
                         item: `${row.sku_code || 'RM'} — ${row.sku_name || 'Ingredient Lot'}`,
-                        supplier: row.supplier_name || "Valley Organic Farms Co.",
+                        supplier: row.supplier_name || "Canadian Prime Meats Ltd.",
                         expiryDate: "2026-12-15",
                         qaStatus: row.status || "RELEASED",
                         allergenFree: "Yes"
@@ -3814,7 +3852,7 @@ class DashboardsService {
                 id: code,
                 item: `Finished Goods Pallet (${code})`,
                 producedDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-                quantity: "1,200 Bottles",
+                quantity: "1,200 Cases",
                 qaStatus: "RELEASED",
                 storageBin: "BIN-Z2-R14"
             };
@@ -3855,8 +3893,8 @@ class DashboardsService {
         let dbAssets = [];
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT id, asset_code as "assetCode", name, status 
-        FROM public.assets 
+        SELECT id, asset_code as "assetCode", name, status
+        FROM public.assets
         ORDER BY created_at ASC
       `);
             dbAssets = res.rows || res;
@@ -3886,14 +3924,14 @@ class DashboardsService {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         INSERT INTO public.exceptions (tenant_id, plant_id, exception_code, severity, module, title, description, status, reported_at)
         VALUES (
-          ${validTenant}, 
-          ${validPlant}, 
-          ${ticketId}, 
-          ${payload.severity || 'P1'}, 
-          'PRODUCTION', 
-          ${(payload.issueType || 'Operational Issue') + ': ' + (payload.assetId || 'FM-001')}, 
-          ${payload.description || 'No description provided'}, 
-          'ACTIVE', 
+          ${validTenant},
+          ${validPlant},
+          ${ticketId},
+          ${payload.severity || 'P1'},
+          'PRODUCTION',
+          ${(payload.issueType || 'Operational Issue') + ': ' + (payload.assetId || 'FM-001')},
+          ${payload.description || 'No description provided'},
+          'ACTIVE',
           NOW()
         )
       `);
@@ -3952,14 +3990,14 @@ class DashboardsService {
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
           INSERT INTO public.exceptions (tenant_id, plant_id, exception_code, severity, module, title, description, status, reported_at)
           VALUES (
-            ${validTenant}, 
-            ${validPlant}, 
-            ${ticketId}, 
-            'P1', 
-            'SAFETY', 
-            ${'EMERGENCY: ' + (payload.hazardType || 'Safety Hazard')}, 
-            'Priority P1 Emergency Maintenance Broadcast Dispatched', 
-            'ACTIVE', 
+            ${validTenant},
+            ${validPlant},
+            ${ticketId},
+            'P1',
+            'SAFETY',
+            ${'EMERGENCY: ' + (payload.hazardType || 'Safety Hazard')},
+            'Priority P1 Emergency Maintenance Broadcast Dispatched',
+            'ACTIVE',
             NOW()
           )
         `);
@@ -3999,13 +4037,13 @@ class DashboardsService {
                     await database_js_1.db.execute((0, drizzle_orm_1.sql) `
             INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
             VALUES (
-              ${validTenant}, 
-              ${validPlant}, 
-              ${validUser}, 
-              'EMERGENCY_MAINTENANCE_CALL', 
-              ${ticketId}, 
-              'EMERGENCY_PAGER_BROADCAST', 
-              ${payload.hazardType || 'Emergency Hazard'}, 
+              ${validTenant},
+              ${validPlant},
+              ${validUser},
+              'EMERGENCY_MAINTENANCE_CALL',
+              ${ticketId},
+              'EMERGENCY_PAGER_BROADCAST',
+              ${payload.hazardType || 'Emergency Hazard'},
               NOW()
             )
           `);
@@ -4040,16 +4078,16 @@ class DashboardsService {
         try {
             const { validTenant } = await resolveValidTenantAndPlant(tenantId);
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
-          id, 
-          shift_from as "shiftFrom", 
-          shift_to as "shiftTo", 
-          handed_over_by as "handedOverBy", 
-          received_by as "receivedBy", 
-          notes, 
-          signature_status as "status", 
+        SELECT
+          id,
+          shift_from as "shiftFrom",
+          shift_to as "shiftTo",
+          handed_over_by as "handedOverBy",
+          received_by as "receivedBy",
+          notes,
+          signature_status as "status",
           TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI') as "timestamp"
-        FROM public.pm_shift_handoffs 
+        FROM public.pm_shift_handoffs
         WHERE tenant_id = ${validTenant}::uuid
         ORDER BY created_at DESC
       `);
@@ -4134,7 +4172,7 @@ class DashboardsService {
     async getOperatorNotifications(tenantId) {
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT 
+        SELECT
           id::text as id,
           title,
           message as msg,
@@ -4239,9 +4277,9 @@ class DashboardsService {
             let uRows = uRes?.rows || (Array.isArray(uRes) ? uRes : []);
             if (uRows.length === 0) {
                 const fallbackRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT id, first_name, last_name, email, phone 
-          FROM public.users 
-          WHERE tenant_id = ${validTenant} 
+          SELECT id, first_name, last_name, email, phone
+          FROM public.users
+          WHERE tenant_id = ${validTenant}
           LIMIT 1
         `);
                 uRows = fallbackRes?.rows || (Array.isArray(fallbackRes) ? fallbackRes : []);
@@ -4257,8 +4295,8 @@ class DashboardsService {
             let sRes = null;
             if (staffEmail) {
                 sRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT employee_code, name, designation, shift_code, phone, email, certifications 
-          FROM public.staff 
+          SELECT employee_code, name, designation, shift_code, phone, email, certifications
+          FROM public.staff
           WHERE tenant_id = ${validTenant} AND LOWER(email) = ${staffEmail}
           LIMIT 1
         `);
@@ -4266,9 +4304,9 @@ class DashboardsService {
             let sRows = sRes?.rows || (Array.isArray(sRes) ? sRes : []);
             if (sRows.length === 0) {
                 const fallbackStaff = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT employee_code, name, designation, shift_code, phone, email, certifications 
-          FROM public.staff 
-          WHERE tenant_id = ${validTenant} 
+          SELECT employee_code, name, designation, shift_code, phone, email, certifications
+          FROM public.staff
+          WHERE tenant_id = ${validTenant}
           LIMIT 1
         `);
                 sRows = fallbackStaff?.rows || (Array.isArray(fallbackStaff) ? fallbackStaff : []);
@@ -4281,9 +4319,9 @@ class DashboardsService {
         }
         try {
             const pRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        SELECT name 
-        FROM public.plants 
-        WHERE tenant_id = ${validTenant} 
+        SELECT name
+        FROM public.plants
+        WHERE tenant_id = ${validTenant}
         LIMIT 1
       `);
             const pRows = pRes?.rows || (Array.isArray(pRes) ? pRes : []);
@@ -4334,7 +4372,7 @@ class DashboardsService {
                 }
                 if (firstName !== null) {
                     await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            UPDATE public.users 
+            UPDATE public.users
             SET first_name = ${firstName},
                 last_name = ${lastName},
                 email = ${payload.email ? payload.email : (0, drizzle_orm_1.sql) `email`},
@@ -4345,7 +4383,7 @@ class DashboardsService {
                 }
                 else if (payload.email || payload.phone) {
                     await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-            UPDATE public.users 
+            UPDATE public.users
             SET email = ${payload.email ? payload.email : (0, drizzle_orm_1.sql) `email`},
                 phone = ${payload.phone ? payload.phone : (0, drizzle_orm_1.sql) `phone`},
                 updated_at = NOW()
@@ -4464,7 +4502,7 @@ class DashboardsService {
             try {
                 const { validTenant: pbTenant } = await resolveValidTenantAndPlant(tenantId);
                 const pbRes = await database_js_1.pool.query(`
-          SELECT 
+          SELECT
             b.id,
             b.batch_number as "batchNumber",
             b.recipe_version as "recipeVersion",
@@ -6427,7 +6465,7 @@ class DashboardsService {
             if (payload.orderId || payload.orderNumber) {
                 const searchVal = payload.orderId || payload.orderNumber;
                 const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT * FROM public.production_orders 
+          SELECT * FROM public.production_orders
           WHERE tenant_id = ${validTenant}::uuid AND (id::text = ${searchVal} OR order_number = ${searchVal})
           LIMIT 1
         `);
@@ -6437,7 +6475,7 @@ class DashboardsService {
             }
             if (!targetOrder) {
                 const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          SELECT * FROM public.production_orders 
+          SELECT * FROM public.production_orders
           WHERE tenant_id = ${validTenant}::uuid
           ORDER BY CASE WHEN status = 'RUNNING' OR status = 'Running' THEN 1 ELSE 2 END, updated_at DESC NULLS LAST
           LIMIT 1
@@ -6451,7 +6489,7 @@ class DashboardsService {
                 const nextNotes = payload.speedBPM ? `Live Running Speed: ${payload.speedBPM} BPM` : targetOrder.notes;
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
           UPDATE public.production_orders
-          SET 
+          SET
             status = ${upperStatus},
             produced_quantity = ${String(payload.producedQuantity)},
             scrap_quantity = ${String(payload.scrapQuantity)},
@@ -7677,7 +7715,7 @@ class DashboardsService {
             const progress = Math.min(100, Math.round((stepNo / 4) * 100));
             const status = stepNo >= 4 ? "Completed" : "In Process";
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        UPDATE public.batches 
+        UPDATE public.batches
         SET current_step = ${stepNo}, progress_percent = ${progress}, status = ${status}, updated_at = NOW()
         WHERE batch_number = ${batchIdent} OR id::text = ${batchIdent}
       `);
@@ -7790,7 +7828,7 @@ class DashboardsService {
           INSERT INTO public.inventory_lots (
             id, tenant_id, plant_id, lot_number, sku_id, lot_type, initial_quantity, current_quantity, reserved_quantity, uom, status, location_bin_id, created_at, updated_at
           ) VALUES (
-            gen_random_uuid(), ${validTenant}::uuid, ${plantId}::uuid, ${lotNumber}, 
+            gen_random_uuid(), ${validTenant}::uuid, ${plantId}::uuid, ${lotNumber},
             COALESCE((SELECT sku_id FROM public.batches WHERE batch_number = ${bNumber} LIMIT 1), (SELECT id FROM public.skus WHERE sku_code = 'SKU-BAC-82B' LIMIT 1)),
             'WIP', ${volume}, ${volume}, 0, 'lbs', 'RELEASED',
             (SELECT id FROM public.location_bins LIMIT 1), NOW(), NOW()
@@ -7798,7 +7836,7 @@ class DashboardsService {
         `);
                 // Mark batch as completed
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-          UPDATE public.batches 
+          UPDATE public.batches
           SET status = 'Completed', current_step = 4, progress_percent = 100, completed_at = NOW(), updated_at = NOW()
           WHERE batch_number = ${bNumber} OR id::text = ${bNumber}
         `);
@@ -7909,7 +7947,7 @@ class DashboardsService {
           INSERT INTO public.inventory_lots (
             id, tenant_id, plant_id, lot_number, sku_id, lot_type, initial_quantity, current_quantity, reserved_quantity, uom, status, location_bin_id, created_at, updated_at
           ) VALUES (
-            gen_random_uuid(), ${validTenant}::uuid, ${plantId}::uuid, ${palletNumber}, 
+            gen_random_uuid(), ${validTenant}::uuid, ${plantId}::uuid, ${palletNumber},
             COALESCE((SELECT sku_id FROM public.production_orders WHERE order_number = ${ordNum} OR id::text = ${ordNum} LIMIT 1), (SELECT id FROM public.skus WHERE sku_code = 'SKU-BAC-82B' LIMIT 1)),
             'FINISHED_GOOD', ${cases}, ${cases}, 0, 'Cases', 'RELEASED',
             COALESCE((SELECT id FROM public.location_bins WHERE bin_code = ${targetBin} LIMIT 1), (SELECT id FROM public.location_bins LIMIT 1)), NOW(), NOW()

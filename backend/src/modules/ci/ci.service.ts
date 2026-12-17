@@ -283,7 +283,7 @@ export class CIService {
     let idx = 1;
 
     if (validTenant) {
-      whereConditions.push(`tenant_id = $${idx++}::uuid`);
+      whereConditions.push(`(tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`);
       params.push(validTenant);
     }
     if (isPlantFilter) {
@@ -308,7 +308,7 @@ export class CIService {
       stageLossClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(" AND ")} AND ${stageCond}` : `WHERE ${stageCond}`;
     }
 
-    const tenantOnlyClause = validTenant ? `WHERE tenant_id = $1::uuid` : "";
+    const tenantOnlyClause = validTenant ? `WHERE (tenant_id = $1::uuid OR tenant_id IS NULL)` : "";
     const tenantOnlyParams = validTenant ? [validTenant] : [];
 
     // Projects savings
@@ -522,7 +522,7 @@ export class CIService {
     const params: any[] = [];
     let idx = 1;
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
@@ -1169,7 +1169,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(filters?.tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(filters!.tenantId);
     }
     if (filters?.rcaId && filters.rcaId !== "ALL") {
@@ -1524,7 +1524,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
@@ -1696,7 +1696,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (plantId && plantId !== "ALL") {
@@ -1940,7 +1940,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (plantId && plantId !== "ALL") {
@@ -2078,7 +2078,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (assetId && assetId !== "ALL") {
@@ -2187,7 +2187,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (plantId && plantId !== "ALL") {
@@ -2296,7 +2296,7 @@ export class CIService {
     let idx = 1;
 
     if (isUuid(tenantId)) {
-      query += ` AND tenant_id = $${idx++}::uuid`;
+      query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
       params.push(tenantId);
     }
     if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {

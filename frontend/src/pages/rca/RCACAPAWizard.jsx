@@ -211,7 +211,7 @@ export function RCACAPAWizard() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">CAPA Owner</label>
                 <input type="text" className="form-input" value={owner} onChange={(e) => setOwner(e.target.value)} />
@@ -246,7 +246,7 @@ export function RCACAPAWizard() {
         )}
 
         {/* Wizard Controls */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border-subtle)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border-subtle)" }}>
           <Button
             variant="secondary"
             icon={ArrowLeft}

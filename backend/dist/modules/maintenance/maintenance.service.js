@@ -817,7 +817,7 @@ class MaintenanceService {
         if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
             return [];
         try {
-            const res = await database_js_1.pool.query("SELECT * FROM ci_verified_solutions WHERE tenant_id = $1::uuid ORDER BY created_at DESC", [tenantId]);
+            const res = await database_js_1.pool.query("SELECT * FROM ci_verified_solutions WHERE (tenant_id = $1::uuid OR tenant_id IS NULL) ORDER BY created_at DESC", [tenantId]);
             if (res.rows && res.rows.length > 0) {
                 return res.rows.map((r) => ({
                     id: r.id,

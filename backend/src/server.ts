@@ -1,6 +1,7 @@
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { checkDatabaseConnection } from "./config/database.js";
+import { runCoreAuthMigration } from "./db/migrate-core-auth.js";
 import { migrateIntegrations } from "./migrate-integrations.js";
 import { runQualitySanitationMigration } from "./db/migrate-quality-sanitation.js";
 import { runQualityChecksMigration } from "./db/migrate-quality-checks.js";
@@ -21,7 +22,12 @@ async function start() {
   await checkDatabaseConnection();
 
   // Run startup schema verifications quietly (keep warnings/errors visible)
+  const { runMasterDataMigration } = await import("./db/migrate-master-execution.js");
+  const { runPlanningMigration } = await import("./db/migrate-warehouse-planning.js");
   const startupMigrations: Array<[string, () => Promise<unknown>]> = [
+    ["Core Auth", runCoreAuthMigration],
+    ["Master Data", runMasterDataMigration],
+    ["Planning", runPlanningMigration],
     ["Production Orders", runProductionOrdersMigration],
     ["Maintenance", runMaintenanceMigration],
     ["Integrations", migrateIntegrations],
@@ -56,6 +62,22 @@ async function start() {
       ? "✅ Database connected & schema verified."
       : `⚠️ Database connected with ${migrationWarnings} schema warning(s).`
   );
+
+  // Ensure Warehouse, Procurement, Lot Traceability & Inventory DB tables are verified
+  try {
+    const { runWarehouseMigration } = await import("./db/migrate-warehouse-planning.js");
+    await runWarehouseMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Warehouse auto-migration check warning:", err.message);
+  }
+
+  // Ensure Production Execution, CI, Plant Manager & Remaining Module DB tables are verified
+  try {
+    const { runExecutionAndModulesMigration } = await import("./db/migrate-master-execution.js");
+    await runExecutionAndModulesMigration();
+  } catch (err: any) {
+    console.warn("⚠️ Execution & Modules auto-migration check warning:", err.message);
+  }
 
   try {
     const address = await app.listen({

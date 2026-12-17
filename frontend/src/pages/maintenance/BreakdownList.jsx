@@ -768,7 +768,7 @@ export function BreakdownList() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%"
         }}
@@ -812,8 +812,8 @@ export function BreakdownList() {
       {/* Filter Toolbar */}
       <Card style={{ padding: "14px 18px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "260px" }}>
-            <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 260px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
               <input
                 type="text"
                 placeholder="Search breakdown ID, asset, symptom, failure code, tech..."
@@ -929,7 +929,7 @@ export function BreakdownList() {
             </select>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Failure Type / Category</label>
               <select
@@ -961,7 +961,7 @@ export function BreakdownList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Severity Level</label>
               <select
@@ -999,7 +999,7 @@ export function BreakdownList() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Assigned Technician</label>
               <select
@@ -1056,7 +1056,7 @@ export function BreakdownList() {
               </span>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", fontSize: "13px" }}>
               <div>
                 <span style={{ color: "var(--text-muted)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>Asset / Machine:</span>
                 <div style={{ fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>
@@ -1185,7 +1185,7 @@ export function BreakdownList() {
           subtitle="Modify incident parameters and failure details"
         >
           <form onSubmit={handleSaveEdit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Failure Classification</label>
                 <select
@@ -1213,7 +1213,7 @@ export function BreakdownList() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Severity</label>
                 <select
@@ -1244,7 +1244,7 @@ export function BreakdownList() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Reported By</label>
                 <input
@@ -1357,7 +1357,7 @@ export function BreakdownList() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Priority</label>
                 <select
@@ -1441,7 +1441,7 @@ export function BreakdownList() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Parts Replaced</label>
                 <input

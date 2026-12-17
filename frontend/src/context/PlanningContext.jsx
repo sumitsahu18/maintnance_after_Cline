@@ -1,8 +1,24 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import planningService from "../services/planningService";
+import apiClient from "../services/apiClient";
 import { useMasterData } from "./MasterDataContext";
 import { useProduction } from "./ProductionContext";
 import { useApp } from "./AppContext";
+import { useRole } from "./RoleContext";
+
+const PLANNING_ROLES = [
+  "planner",
+  "plant_manager",
+  "supervisor",
+  "line_lead",
+  "admin",
+  "company_admin",
+  "system_admin",
+  "super_admin",
+  "master_admin",
+];
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const PlanningContext = createContext();
 
@@ -167,202 +183,219 @@ export const INITIAL_APS_SCHEDULES = [
 ];
 
 export function PlanningProvider({ children }) {
-  const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
-  const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
-  const isTenantActive = Boolean(hasTenant || hasAuthToken);
+  const { isAuthenticated, authReady, authenticatedRoleId, currentRole } = useRole();
+  const activeRole = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+  const canAccessPlanning = Boolean(authReady && isAuthenticated && apiClient.getToken() && PLANNING_ROLES.includes(activeRole));
 
   const { skus = [], boms = [], lines = [], assets = [], logAudit } = useMasterData();
   const { productionOrders = [], setProductionOrders } = useProduction();
   const { addToast } = useApp();
 
-  // Local state with LocalStorage persistence
-  // Local state without LocalStorage persistence for Demand Orders to ensure single-source-of-truth from DB
+  // Single-source-of-truth DB-backed planning states
   const [demandOrders, setDemandOrders] = useState([]);
-
-  // Local state without LocalStorage persistence for Forecasts to ensure single-source-of-truth from DB
   const [forecasts, setForecasts] = useState([]);
-
-  const [scheduleVersions, setScheduleVersions] = useState(() => {
-    if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_planning_versions");
-    return saved ? JSON.parse(saved) : INITIAL_SCHEDULE_VERSIONS;
-  });
-
-  const [schedules, setSchedules] = useState(() => {
-    if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_planning_schedules");
-    return saved ? JSON.parse(saved) : INITIAL_APS_SCHEDULES;
-  });
-
-  const [materialReservations, setMaterialReservations] = useState(() => {
-    if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_planning_reservations");
-    return saved
-      ? JSON.parse(saved)
-      : [
-          {
-            reservationId: "RES-2026-001",
-            productionOrderId: "PO-2026-904",
-            orderNumber: "ORD-904-ASEPTIC-JUICE",
-            skuId: "SKU-101",
-            skuCode: "ING-1001",
-            materialName: "Liquid Cane Sugar 67°Bx",
-            requiredQty: 2040,
-            availableQty: 18500,
-            reservedQty: 2040,
-            uom: "Liters",
-            shortage: 0,
-            status: "Fully Reserved"
-          },
-          {
-            reservationId: "RES-2026-002",
-            productionOrderId: "PO-2026-904",
-            orderNumber: "ORD-904-ASEPTIC-JUICE",
-            skuId: "SKU-201",
-            skuCode: "PKG-2001",
-            materialName: "28mm Tamper-Evident HDPE Bottle Cap",
-            requiredQty: 24240,
-            availableQty: 14000,
-            reservedQty: 14000,
-            uom: "Units",
-            shortage: 10240,
-            status: "Partially Reserved"
-          },
-          {
-            reservationId: "RES-2026-003",
-            productionOrderId: "PO-2026-905",
-            orderNumber: "ORD-905-FORMULATION-BLEND",
-            skuId: "SKU-101",
-            skuCode: "ING-1001",
-            materialName: "Liquid Cane Sugar 67°Bx",
-            requiredQty: 1260,
-            availableQty: 16460,
-            reservedQty: 1260,
-            uom: "Liters",
-            shortage: 0,
-            status: "Fully Reserved"
-          }
-        ];
-  });
-
-  // Removed localStorage sync for demandOrders to enforce DB truth
-
+  const [scheduleVersions, setScheduleVersions] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+  const [materialReservations, setMaterialReservations] = useState([]);
 
   useEffect(() => {
     localStorage.removeItem("flowstate_planning_forecasts");
+    localStorage.removeItem("flowstate_planning_versions");
+    localStorage.removeItem("flowstate_planning_schedules");
+    localStorage.removeItem("flowstate_planning_reservations");
   }, []);
 
-  useEffect(() => {
-    localStorage.setItem("flowstate_planning_versions", JSON.stringify(scheduleVersions));
-  }, [scheduleVersions]);
+  const formatDateTime = useCallback((val, fallback = "") => {
+    if (!val) return fallback;
+    if (typeof val === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(val)) {
+      return val.substring(0, 16);
+    }
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return String(val);
+    return d.toISOString().substring(0, 16).replace("T", " ");
+  }, []);
 
-  useEffect(() => {
-    localStorage.setItem("flowstate_planning_schedules", JSON.stringify(schedules));
-  }, [schedules]);
+  const normalizeScheduleItem = useCallback((s) => {
+    if (!s) return s;
+    const matchedSku = skus.find((item) => item.id === s.skuId || item.skuId === s.skuId || item.skuCode === s.productCode);
+    const matchedLine = lines.find((item) => item.id === s.lineId || item.lineId === s.lineId || item.code === s.lineCode);
+    const qty = Number(s.targetQuantity ?? s.quantity ?? 0);
+    const runRate = Number(s.runRate || matchedLine?.nominalSpeedBpm || 500);
+    const changeoverMins = Number(s.changeoverMinutes ?? (s.changeoverDurationHrs != null ? Number(s.changeoverDurationHrs) * 60 : 30));
+    const changeoverHrs = s.changeoverDurationHrs != null ? Number(s.changeoverDurationHrs) : Math.round((changeoverMins / 60) * 100) / 100;
 
-  useEffect(() => {
-    localStorage.setItem("flowstate_planning_reservations", JSON.stringify(materialReservations));
-  }, [materialReservations]);
+    let prodHrs = s.productionDurationHrs != null ? Number(s.productionDurationHrs) : null;
+    if (prodHrs === null && s.startTime && s.endTime) {
+      const startMs = new Date(s.startTime).getTime();
+      const endMs = new Date(s.endTime).getTime();
+      if (!isNaN(startMs) && !isNaN(endMs) && endMs > startMs) {
+        prodHrs = Math.max(0.5, Math.round((((endMs - startMs) / 3600000) - changeoverHrs) * 10) / 10);
+      }
+    }
+    if (prodHrs === null) {
+      prodHrs = qty > 0 && runRate > 0 ? Math.round((qty / (runRate * 60)) * 10) / 10 : 8.0;
+    }
+    const totalHrs = s.totalDurationHrs != null ? Number(s.totalDurationHrs) : Math.round((prodHrs + changeoverHrs) * 10) / 10;
+    const rawId = s.id || s.scheduleId;
 
-  // Synchronize Planning & Demand with Fastify backend on mount
+    return {
+      ...s,
+      id: rawId,
+      scheduleId: s.scheduleId || rawId,
+      productionOrderId: s.productionOrderId || s.orderId || s.orderNumber || rawId,
+      orderNumber: s.orderNumber || (rawId ? `APS-${String(rawId).slice(0, 6).toUpperCase()}` : "ORD-APS"),
+      skuId: matchedSku?.skuId || matchedSku?.id || s.skuId,
+      dbSkuId: matchedSku?.id || s.skuId,
+      productCode: s.productCode || matchedSku?.skuCode || "SKU-5001",
+      productName: s.productName || matchedSku?.name || "Scheduled Product",
+      uom: s.uom || matchedSku?.uom || "Units",
+      lineId: s.lineId || matchedLine?.id || matchedLine?.lineId,
+      lineCode: s.lineCode || matchedLine?.code || matchedLine?.lineCode,
+      lineName: s.lineName || matchedLine?.name || "Production Line",
+      targetQuantity: qty,
+      quantity: qty,
+      runRate,
+      productionDurationHrs: prodHrs,
+      changeoverMinutes: changeoverMins,
+      changeoverDurationHrs: changeoverHrs,
+      changeoverReason: s.changeoverReason || (s.cipRequired ? "CIP Allergen Washout Required" : "Standard Setup & Format Adjustment"),
+      totalDurationHrs: totalHrs,
+      startTime: formatDateTime(s.startTime, new Date().toISOString().substring(0, 16).replace("T", " ")),
+      endTime: formatDateTime(s.endTime, new Date(Date.now() + totalHrs * 3600000).toISOString().substring(0, 16).replace("T", " ")),
+      status: s.status ? (s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase()) : "Scheduled",
+      capacityStatus: s.capacityStatus || "Within Limit",
+      materialStatus: s.materialStatus || "Materials Available",
+    };
+  }, [skus, lines, formatDateTime]);
+
+  const mapForecastItem = useCallback((f) => {
+    const matchedSku = skus.find((s) => s.id === f.skuId || s.skuId === f.skuId || s.skuCode === f.productCode);
+    const base = Number(f.baselineForecast ?? f.baselineDemand ?? f.baselineQty ?? 0);
+    const over = Number(f.overrideQuantity ?? f.promoUplift ?? f.overrideQty ?? 0);
+    const finalVal = Number(f.finalForecast ?? f.finalQty ?? (base + over));
+    return {
+      ...f,
+      id: f.id,
+      period: f.period,
+      plantId: f.plantId || "PLT-01",
+      skuId: matchedSku?.skuId || matchedSku?.id || f.skuId,
+      productCode: f.productCode || matchedSku?.skuCode || "SKU-5001",
+      productName: f.productName || matchedSku?.name || "Master Product SKU",
+      uom: f.uom || matchedSku?.uom || "Units",
+      historicalDemand: Number(f.historicalDemand ?? Math.round(base * 0.95)),
+      baselineForecast: base,
+      baselineDemand: base,
+      overrideQuantity: over,
+      finalForecast: finalVal,
+      mapeAccuracy: Number(f.mapeAccuracy || 94.6),
+      method: f.method || f.modelType || "Exponential Smoothing",
+      status: f.status || "Approved",
+      owner: f.owner || "Sarah Jenkins",
+      reason: f.reason || f.justification || "",
+      justification: f.justification || f.reason || "",
+      createdDate: f.createdDate || (f.createdAt ? new Date(f.createdAt).toISOString().substring(0, 10) : ""),
+      lastUpdated: f.lastUpdated || (f.updatedAt || f.createdAt ? new Date(f.updatedAt || f.createdAt).toISOString().substring(0, 10) : ""),
+    };
+  }, [skus]);
+
+  // Synchronize Planning & Demand with Fastify backend
   const refreshDemandOrders = useCallback(async () => {
+    if (!canAccessPlanning) return;
     try {
       const res = await planningService.getDemandOrders();
       const items = res?.data || res;
-      if (Array.isArray(items) && items.length > 0) {
+      if (Array.isArray(items)) {
         setDemandOrders(items);
       }
     } catch (err) {
       console.warn("Planning backend demand sync fallback:", err.message);
     }
-  }, []);
+  }, [canAccessPlanning]);
+
+  const syncPlanningBackend = useCallback(async () => {
+    if (!canAccessPlanning) {
+      return;
+    }
+    try {
+      const [remoteDemand, remoteForecasts, remoteSchedules, remoteVersions, remoteReservations] = await Promise.allSettled([
+        planningService.getDemandOrders(),
+        planningService.getForecasts(),
+        planningService.getAPSSchedules(),
+        planningService.getScheduleVersions(),
+        planningService.getMaterialReservations(),
+      ]);
+
+      if (remoteDemand.status === "fulfilled") {
+        const rawItems = remoteDemand.value?.data || remoteDemand.value;
+        if (Array.isArray(rawItems)) {
+          const mappedOrders = rawItems.map((dbOrder) => {
+            const matchedSku = skus.find((s) => s.id === dbOrder.skuId || s.skuId === dbOrder.skuId || s.skuCode === dbOrder.skuId);
+            return {
+              id: dbOrder.id,
+              orderNumber: dbOrder.orderNumber,
+              customer: dbOrder.customerName || dbOrder.customer,
+              skuId: matchedSku?.skuId || dbOrder.skuId,
+              productCode: dbOrder.productCode || matchedSku?.skuCode || "SKU-5001",
+              productName: dbOrder.productName || matchedSku?.name || "Finished Beverage",
+              quantity: Number(dbOrder.quantity),
+              uom: dbOrder.uom || matchedSku?.uom || "Bottles",
+              priority: dbOrder.priority ? (dbOrder.priority.charAt(0).toUpperCase() + dbOrder.priority.slice(1).toLowerCase()) : "Normal",
+              status: dbOrder.status === "CONFIRMED" ? "Allocated" : dbOrder.status === "OPEN" ? "Open" : (dbOrder.status ? (dbOrder.status.charAt(0).toUpperCase() + dbOrder.status.slice(1).toLowerCase()) : "Open"),
+              notes: dbOrder.deliveryAddress || dbOrder.notes || "",
+              plantId: dbOrder.plantId || "PLT-01",
+              requestedShipDate: dbOrder.requestedDate ? new Date(dbOrder.requestedDate).toISOString().substring(0, 10) : (dbOrder.requestedShipDate || "2026-09-15"),
+              requestedDate: dbOrder.requestedDate,
+              scheduledDate: dbOrder.scheduledDate,
+              createdDate: dbOrder.createdAt ? new Date(dbOrder.createdAt).toISOString().substring(0, 10) : (dbOrder.createdDate || ""),
+            };
+          });
+          setDemandOrders(mappedOrders);
+        }
+      }
+
+      if (remoteForecasts.status === "fulfilled") {
+        const rawFc = remoteForecasts.value?.data || remoteForecasts.value;
+        if (Array.isArray(rawFc)) {
+          setForecasts(rawFc.map(mapForecastItem));
+        }
+      }
+
+      if (remoteSchedules.status === "fulfilled") {
+        const items = remoteSchedules.value?.data || remoteSchedules.value;
+        if (Array.isArray(items)) {
+          setSchedules(items.map(normalizeScheduleItem));
+        }
+      }
+
+      if (remoteVersions.status === "fulfilled") {
+        const vList = remoteVersions.value?.data || remoteVersions.value;
+        if (Array.isArray(vList)) {
+          setScheduleVersions(vList);
+        }
+      }
+
+      if (remoteReservations.status === "fulfilled") {
+        const resList = remoteReservations.value?.data || remoteReservations.value;
+        if (Array.isArray(resList)) {
+          setMaterialReservations(resList);
+        }
+      }
+    } catch (err) {
+      console.warn("Planning backend sync fallback:", err.message);
+    }
+  }, [canAccessPlanning, skus, mapForecastItem, normalizeScheduleItem]);
 
   useEffect(() => {
-    async function syncPlanningBackend() {
-      try {
-        const [remoteDemand, remoteForecasts, remoteSchedules] = await Promise.allSettled([
-          planningService.getDemandOrders(),
-          planningService.getForecasts(),
-          planningService.getAPSSchedules(),
-        ]);
-
-        if (remoteDemand.status === "fulfilled") {
-          const rawItems = remoteDemand.value?.data || remoteDemand.value;
-          if (Array.isArray(rawItems)) {
-            if (rawItems.length > 0) {
-              const mappedOrders = rawItems.map((dbOrder) => {
-                const matchedSku = skus.find((s) => s.id === dbOrder.skuId || s.skuId === dbOrder.skuId || s.skuCode === dbOrder.skuId);
-                return {
-                  id: dbOrder.id,
-                  orderNumber: dbOrder.orderNumber,
-                  customer: dbOrder.customerName || dbOrder.customer,
-                  skuId: matchedSku?.skuId || dbOrder.skuId,
-                  productCode: dbOrder.productCode || matchedSku?.skuCode || "SKU-5001",
-                  productName: dbOrder.productName || matchedSku?.name || "Finished Beverage",
-                  quantity: Number(dbOrder.quantity),
-                  uom: dbOrder.uom || matchedSku?.uom || "Bottles",
-                  priority: dbOrder.priority ? (dbOrder.priority.charAt(0).toUpperCase() + dbOrder.priority.slice(1).toLowerCase()) : "Normal",
-                  status: dbOrder.status === "CONFIRMED" ? "Allocated" : dbOrder.status === "OPEN" ? "Open" : (dbOrder.status ? (dbOrder.status.charAt(0).toUpperCase() + dbOrder.status.slice(1).toLowerCase()) : "Open"),
-                  notes: dbOrder.deliveryAddress || dbOrder.notes || "",
-                  plantId: dbOrder.plantId || "PLT-01",
-                  requestedShipDate: dbOrder.requestedDate ? new Date(dbOrder.requestedDate).toISOString().substring(0, 10) : (dbOrder.requestedShipDate || "2026-09-15"),
-                  requestedDate: dbOrder.requestedDate,
-                  scheduledDate: dbOrder.scheduledDate,
-                  createdDate: dbOrder.createdAt ? new Date(dbOrder.createdAt).toISOString().substring(0, 10) : (dbOrder.createdDate || ""),
-                };
-              });
-              setDemandOrders(mappedOrders);
-            } else {
-              setDemandOrders([]);
-            }
-          }
-        }
-        if (remoteForecasts.status === "fulfilled") {
-          const rawFc = remoteForecasts.value?.data || remoteForecasts.value;
-          if (Array.isArray(rawFc)) {
-            if (rawFc.length > 0) {
-              const mappedFc = rawFc.map((f) => {
-                const matchedSku = skus.find((s) => s.id === f.skuId || s.skuId === f.skuId || s.skuCode === f.skuId);
-                return {
-                  id: f.id,
-                  period: f.period,
-                  plantId: f.plantId,
-                  skuId: matchedSku?.skuId || f.skuId,
-                  productCode: f.productCode || matchedSku?.skuCode || (f.skuId === "277c3fb7-a86d-45fd-86e8-6b813882becf" ? "PKG-CAN-330" : f.skuId === "b68145a8-825a-472c-a7f0-843061897493" ? "RM-ORG-101" : "SKU-VAL-8870"),
-                  productName: f.productName || matchedSku?.name || (f.skuId === "277c3fb7-a86d-45fd-86e8-6b813882becf" ? "330ml Slimline Aluminum Beverage Cans" : f.skuId === "b68145a8-825a-472c-a7f0-843061897493" ? "Valencia Organic Orange Juice Concentrate 65° Brix" : "Sparkling Citrus Cooler 500ml"),
-                  uom: f.uom || matchedSku?.uom || (f.skuId === "277c3fb7-a86d-45fd-86e8-6b813882becf" ? "Can" : f.skuId === "b68145a8-825a-472c-a7f0-843061897493" ? "Liters" : "Units"),
-                  historicalDemand: f.historicalDemand || Math.round(Number(f.baselineDemand || f.baselineForecast || 0) * 0.95),
-                  baselineForecast: Number(f.baselineForecast || f.baselineDemand || 0),
-                  overrideQuantity: Number(f.overrideQuantity || f.promoUplift || 0),
-                  finalForecast: Number(f.finalForecast || f.baselineDemand || 0),
-                  mapeAccuracy: Number(f.mapeAccuracy || 94.6),
-                  method: f.method || f.modelType || "Exponential Smoothing",
-                  status: f.status || "Approved",
-                  owner: f.owner || "Sarah Jenkins",
-                  reason: f.reason || f.justification || "",
-                  justification: f.justification || f.reason || "",
-                  createdDate: f.createdDate || (f.createdAt ? new Date(f.createdAt).toISOString().substring(0, 10) : ""),
-                  lastUpdated: f.lastUpdated || (f.createdAt ? new Date(f.createdAt).toISOString().substring(0, 10) : ""),
-                };
-              });
-              setForecasts(mappedFc);
-            } else {
-              setForecasts([]);
-            }
-          }
-        }
-        if (remoteSchedules.status === "fulfilled") {
-          const items = remoteSchedules.value?.data || remoteSchedules.value;
-          if (Array.isArray(items)) {
-            setSchedules(items);
-          }
-        }
-      } catch (err) {
-        console.warn("Planning backend sync fallback:", err.message);
-      }
+    if (canAccessPlanning) {
+      syncPlanningBackend();
+    } else if (authReady) {
+      setDemandOrders([]);
+      setForecasts([]);
+      setScheduleVersions([]);
+      setSchedules([]);
+      setMaterialReservations([]);
     }
-    syncPlanningBackend();
-  }, [skus]);
+  }, [authReady, canAccessPlanning, syncPlanningBackend]);
 
   useEffect(() => {
     const handleTenantChanged = () => {
@@ -374,9 +407,11 @@ export function PlanningProvider({ children }) {
       localStorage.removeItem("flowstate_planning_versions");
       localStorage.removeItem("flowstate_planning_schedules");
       localStorage.removeItem("flowstate_planning_reservations");
+      syncPlanningBackend();
     };
     window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
-  }, []);
+    return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
+  }, [syncPlanningBackend]);
 
   // ==========================================
   // 1. DEMAND ORDERS CRUD
@@ -558,83 +593,95 @@ export function PlanningProvider({ children }) {
   };
 
   // ==========================================
-  // 2. FORECAST WORKFLOW & OVERRIDES
+  // 2. FORECAST WORKFLOW & OVERRIDES (DB-BACKED)
   // ==========================================
-  const addForecast = (fcData) => {
+  const addForecast = async (fcData) => {
     const targetSku = skus.find((s) => s.skuId === fcData.skuId || s.id === fcData.skuId || s.skuCode === fcData.skuId || s.skuCode === fcData.productCode) || skus[0];
-    const baseline = Number(fcData.baselineForecast || fcData.baselineDemand || fcData.baselineQty) || 0;
-    const override = Number(fcData.overrideQuantity || fcData.overrideQty) || 0;
-    const final = Number(fcData.finalForecast || fcData.finalQty) || (baseline + override);
+    const baseline = Number(fcData.baselineForecast ?? fcData.baselineDemand ?? fcData.baselineQty) || 0;
+    const override = Number(fcData.overrideQuantity ?? fcData.promoUplift ?? fcData.overrideQty) || 0;
+    const final = Number(fcData.finalForecast ?? fcData.finalQty) || (baseline + override);
 
-    const newRecord = {
-      id: fcData.id || `FC-2026-${Math.floor(100 + Math.random() * 900)}`,
+    // If record already came back persisted with a UUID (e.g. from /forecast/run), sync directly to state
+    if (fcData.id && UUID_REGEX.test(String(fcData.id))) {
+      const normalized = mapForecastItem(fcData);
+      setForecasts((prev) => [normalized, ...prev.filter((f) => f.id !== normalized.id)]);
+      return normalized;
+    }
+
+    const res = await planningService.createForecast({
       period: fcData.period || "2026-W39",
       plantId: fcData.plantId || "PLT-01",
-      skuId: targetSku?.skuId || targetSku?.id || "SKU-001",
-      productCode: fcData.productCode || targetSku?.skuCode || "SKU-5001",
-      productName: fcData.productName || targetSku?.name || "Finished Beverage",
-      uom: fcData.uom || targetSku?.uom || "Bottles",
-      historicalDemand: Number(fcData.historicalDemand) || Math.round(baseline * 0.95),
-      baselineForecast: baseline,
+      skuId: targetSku?.id || targetSku?.skuId || fcData.skuId,
+      productCode: fcData.productCode || targetSku?.skuCode,
       baselineDemand: baseline,
-      baselineQty: baseline,
       overrideQuantity: override,
-      overrideQty: override,
       finalForecast: final,
-      finalQty: final,
+      uom: fcData.uom || targetSku?.uom || "Units",
       method: fcData.method || fcData.modelType || "Historical Moving Average",
+      modelType: fcData.modelType || fcData.method || "Historical Moving Average",
       reason: fcData.reason || fcData.justification || "Baseline Forecast generation",
-      owner: fcData.owner || "Sarah Jenkins",
-      status: fcData.status || "Draft",
-      createdDate: fcData.createdDate || new Date().toISOString().substring(0, 10),
-      lastUpdated: new Date().toISOString().substring(0, 10)
-    };
+      justification: fcData.justification || fcData.reason || "",
+      owner: fcData.owner || currentRole?.user?.name || "Planner",
+      status: fcData.status || "Submitted",
+    });
 
-    setForecasts((prev) => [newRecord, ...prev]);
-    return newRecord;
+    const created = res?.data || res;
+    const normalized = mapForecastItem({
+      ...fcData,
+      ...created,
+      productCode: created?.productCode || fcData.productCode || targetSku?.skuCode,
+      productName: created?.productName || fcData.productName || targetSku?.name,
+      uom: created?.uom || fcData.uom || targetSku?.uom,
+    });
+    setForecasts((prev) => [normalized, ...prev.filter((f) => f.id !== normalized.id)]);
+    return normalized;
   };
 
-  const applyForecastOverride = (id, overrideQty, reason, owner = "Sarah Jenkins") => {
-    setForecasts((prev) =>
-      prev.map((f) => {
-        if (f.id === id) {
-          const numOverride = Number(overrideQty) || 0;
-          const updated = {
-            ...f,
-            overrideQuantity: numOverride,
-            finalForecast: f.baselineForecast + numOverride,
-            reason: reason || f.reason,
-            owner,
-            status: "Submitted",
-            lastUpdated: new Date().toISOString().substring(0, 10)
-          };
-          if (logAudit) {
-            logAudit({
-              entityId: f.id,
-              entityType: "Forecast Override",
-              action: "Overridden",
-              oldValue: `Final: ${f.finalForecast}`,
-              newValue: `Final: ${updated.finalForecast} (Override: +${numOverride})`,
-              notes: reason
-            });
-          }
-          return updated;
-        }
-        return f;
-      })
-    );
+  const applyForecastOverride = async (id, overrideQty, reason, owner = "Sarah Jenkins") => {
+    const existing = forecasts.find((f) => f.id === id);
+    const numOverride = Number(overrideQty) || 0;
+    const base = Number(existing?.baselineForecast ?? existing?.baselineDemand ?? 0);
+    const nextFinal = base + numOverride;
+
+    const updatedDb = await planningService.updateForecast(id, {
+      overrideQuantity: numOverride,
+      finalForecast: nextFinal,
+      reason: reason || existing?.reason || "",
+      justification: reason || existing?.justification || "",
+      owner,
+      status: "Submitted",
+    });
+
+    const merged = mapForecastItem({
+      ...existing,
+      ...(updatedDb && typeof updatedDb === "object" ? updatedDb : {}),
+      id,
+      overrideQuantity: numOverride,
+      finalForecast: nextFinal,
+      reason: reason || existing?.reason || "",
+      owner,
+      status: "Submitted",
+    });
+
+    setForecasts((prev) => prev.map((f) => (f.id === id ? merged : f)));
+    if (logAudit && existing) {
+      logAudit({
+        entityId: existing.id,
+        entityType: "Forecast Override",
+        action: "Overridden",
+        oldValue: `Final: ${existing.finalForecast}`,
+        newValue: `Final: ${merged.finalForecast} (Override: +${numOverride})`,
+        notes: reason
+      });
+    }
+    return merged;
   };
 
   const approveForecast = async (id, approver = "Dr. Rachel Thorne") => {
+    await planningService.updateForecast(id, { status: "Approved" });
     setForecasts((prev) =>
       prev.map((f) => (f.id === id ? { ...f, status: "Approved", lastUpdated: new Date().toISOString().substring(0, 10) } : f))
     );
-
-    try {
-      await planningService.updateForecast(id, { status: "Approved" });
-    } catch (err) {
-      console.warn("Backend approveForecast fallback:", err.message);
-    }
 
     if (logAudit) {
       logAudit({
@@ -647,7 +694,18 @@ export function PlanningProvider({ children }) {
     }
   };
 
-  const rejectForecast = (id, reason = "Unjustified uplift") => {
+  const rejectForecast = async (id, reason = "Unjustified uplift") => {
+    const existing = forecasts.find((f) => f.id === id);
+    const base = Number(existing?.baselineForecast ?? 0);
+    const nextReason = `${existing?.reason || ""} [Rejected: ${reason}]`.trim();
+
+    await planningService.updateForecast(id, {
+      status: "Rejected",
+      overrideQuantity: 0,
+      finalForecast: base,
+      reason: nextReason,
+    });
+
     setForecasts((prev) =>
       prev.map((f) =>
         f.id === id
@@ -655,8 +713,8 @@ export function PlanningProvider({ children }) {
               ...f,
               status: "Rejected",
               overrideQuantity: 0,
-              finalForecast: f.baselineForecast,
-              reason: `${f.reason} [Rejected: ${reason}]`,
+              finalForecast: base,
+              reason: nextReason,
               lastUpdated: new Date().toISOString().substring(0, 10)
             }
           : f
@@ -775,7 +833,11 @@ export function PlanningProvider({ children }) {
   const capacityCalculations = useMemo(() => {
     return lines.map((line) => {
       const availableWeeklyHours = 120; // 5 days * 24 hours standard
-      const assignedSchedules = schedules.filter((s) => s.lineId === line.lineId && s.status !== "Completed");
+      const assignedSchedules = schedules.filter(
+        (s) =>
+          (s.lineId === line.lineId || s.lineId === line.id || (line.code && s.lineCode === line.code)) &&
+          s.status !== "Completed"
+      );
 
       const plannedHours = assignedSchedules.reduce((sum, s) => sum + (s.totalDurationHrs || s.productionDurationHrs || 8), 0);
       const remainingHours = Math.max(0, availableWeeklyHours - plannedHours);
@@ -822,102 +884,132 @@ export function PlanningProvider({ children }) {
     };
   };
 
-  const addScheduleEntry = (scheduleData) => {
-    const targetSku = skus.find((s) => (s.skuId || s.id) === scheduleData.skuId) || skus[0] || {
-      skuId: "SKU-001",
-      skuCode: "SKU-5001",
-      name: "500ml Sparkling Citrus Soda"
-    };
-    const targetLine = lines.find((l) => (l.lineId || l.id) === scheduleData.lineId) || lines[0] || {
-      lineId: "LIN-01",
-      name: "High-Speed Bottling Line 1"
-    };
+  const addScheduleEntry = async (scheduleData) => {
+    const targetSku = skus.find((s) => (s.skuId || s.id) === scheduleData.skuId || s.skuCode === scheduleData.productCode) || skus[0];
+    const targetLine = lines.find((l) => (l.lineId || l.id) === scheduleData.lineId || l.code === scheduleData.lineId) || lines[0];
 
-    const targetLineId = targetLine.lineId || targetLine.id || "LIN-01";
-
-    // Find previous order on line to calculate changeover
+    const targetLineId = targetLine?.id || targetLine?.lineId || scheduleData.lineId;
     const lineOrders = schedules.filter((s) => (s.lineId || s.id) === targetLineId);
     const lastOrder = lineOrders[lineOrders.length - 1];
     const changeover = calculateChangeover(lastOrder?.skuId, scheduleData.skuId);
 
-    const qty = Number(scheduleData.targetQuantity) || 24000;
-    const runRate = Number(scheduleData.runRate) || 500; // BPM
+    const qty = Number(scheduleData.targetQuantity ?? scheduleData.quantity) || 24000;
+    const runRate = Number(scheduleData.runRate) || Number(targetLine?.nominalSpeedBpm) || 500;
     const productionHours = Math.round((qty / (runRate * 60)) * 10) / 10;
     const totalHours = Math.round((productionHours + changeover.durationHrs) * 10) / 10;
+    const startTimeIso = scheduleData.startTime ? new Date(scheduleData.startTime).toISOString() : new Date().toISOString();
+    const endTimeIso = scheduleData.endTime
+      ? new Date(scheduleData.endTime).toISOString()
+      : new Date(new Date(startTimeIso).getTime() + totalHours * 3600000).toISOString();
 
-    const sSkuId = targetSku.skuId || targetSku.id || scheduleData.skuId || "SKU-001";
-    const sCode = targetSku.skuCode || targetSku.code || targetSku.sku_code || sSkuId;
-    const sName = targetSku.name || targetSku.productName || targetSku.skuName || "Product";
-    const lName = targetLine.name || targetLine.lineName || "Production Line";
+    const orderNumber = scheduleData.orderNumber || `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const newSchedule = {
-      scheduleId: `SCH-${Math.floor(100 + Math.random() * 900)}`,
-      productionOrderId: scheduleData.productionOrderId || scheduleData.orderNumber || `PO-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      orderNumber: scheduleData.orderNumber || `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-      skuId: sSkuId,
-      productCode: sCode,
-      productName: sName,
+    const created = await planningService.createAPSSchedule({
+      orderNumber,
+      productionOrderId: scheduleData.productionOrderId || orderNumber,
+      skuId: targetSku?.id || targetSku?.skuId || scheduleData.skuId,
+      productCode: targetSku?.skuCode || scheduleData.productCode,
+      productName: targetSku?.name || scheduleData.productName,
       lineId: targetLineId,
-      lineName: lName,
       targetQuantity: qty,
+      quantity: qty,
       runRate,
-      productionDurationHrs: productionHours,
-      changeoverDurationHrs: changeover.durationHrs,
-      changeoverReason: changeover.reason,
-      totalDurationHrs: totalHours,
-      startTime: scheduleData.startTime || new Date().toISOString().substring(0, 16).replace("T", " "),
-      endTime: scheduleData.endTime || new Date(Date.now() + totalHours * 3600000).toISOString().substring(0, 16).replace("T", " "),
-      status: "Scheduled",
-      capacityStatus: "Within Limit",
-      materialStatus: "Materials Available"
-    };
+      changeoverMinutes: Math.round(changeover.durationHrs * 60),
+      cipRequired: changeover.durationHrs >= 1.0,
+      startTime: startTimeIso,
+      endTime: endTimeIso,
+      notes: scheduleData.notes || changeover.reason,
+    });
 
-    setSchedules((prev) => [newSchedule, ...prev]);
+    const normalized = normalizeScheduleItem({
+      ...created,
+      orderNumber: created?.orderNumber || orderNumber,
+      skuId: created?.skuId || targetSku?.id || scheduleData.skuId,
+      productCode: created?.productCode || targetSku?.skuCode,
+      productName: created?.productName || targetSku?.name,
+      lineId: created?.lineId || targetLineId,
+      lineName: created?.lineName || targetLine?.name,
+      targetQuantity: created?.targetQuantity ?? created?.quantity ?? qty,
+      runRate,
+      changeoverDurationHrs: created?.changeoverDurationHrs ?? changeover.durationHrs,
+      changeoverReason: created?.changeoverReason || changeover.reason,
+    });
+
+    setSchedules((prev) => [normalized, ...prev.filter((s) => s.id !== normalized.id && s.scheduleId !== normalized.scheduleId)]);
     if (logAudit) {
       logAudit({
-        entityId: newSchedule.orderNumber,
+        entityId: normalized.orderNumber,
         entityType: "APS Schedule",
         action: "Scheduled",
-        newValue: `${newSchedule.lineName} (${newSchedule.totalDurationHrs} hrs)`,
-        notes: "Finite-capacity schedule entry added."
+        newValue: `${normalized.lineName} (${normalized.totalDurationHrs} hrs)`,
+        notes: "Finite-capacity schedule entry persisted to database."
       });
     }
-    return newSchedule;
+    return normalized;
   };
 
-  const updateScheduleEntry = (id, updatedFields) => {
+  const updateScheduleEntry = async (id, updatedFields) => {
+    const updatedDb = await planningService.updateAPSSchedule(id, updatedFields);
+    const normalized = normalizeScheduleItem({ ...(updatedDb && typeof updatedDb === "object" ? updatedDb : {}), ...updatedFields, id });
     setSchedules((prev) =>
-      prev.map((s) => (s.scheduleId === id ? { ...s, ...updatedFields } : s))
+      prev.map((s) => (s.scheduleId === id || s.id === id ? { ...s, ...normalized } : s))
     );
+    return normalized;
   };
 
-  const rescheduleOrder = (scheduleId, newLineId, newStartTime) => {
+  const rescheduleOrder = async (scheduleId, newLineId, newStartTime) => {
+    const targetLine = lines.find((item) => (item.id || item.lineId) === newLineId || item.code === newLineId) || lines[0];
+    const resolvedLineId = targetLine ? (targetLine.id || targetLine.lineId) : newLineId;
+    const startIso = newStartTime && !isNaN(new Date(newStartTime).getTime()) ? new Date(newStartTime).toISOString() : newStartTime;
+
+    const updatedDb = await planningService.rescheduleAPSSchedule(scheduleId, {
+      lineId: resolvedLineId,
+      startTime: startIso,
+    });
+
     setSchedules((prev) =>
       prev.map((s) => {
-        if (s.scheduleId === scheduleId) {
-          const l = lines.find((item) => (item.lineId || item.id) === newLineId) || lines[0];
-          const lId = l ? (l.lineId || l.id) : newLineId;
-          const lName = l ? (l.name || l.lineName) : s.lineName;
-          const updated = {
+        if (s.scheduleId === scheduleId || s.id === scheduleId) {
+          const merged = normalizeScheduleItem({
             ...s,
-            lineId: lId,
-            lineName: lName,
-            startTime: newStartTime || s.startTime
-          };
+            ...(updatedDb && typeof updatedDb === "object" ? updatedDb : {}),
+            lineId: updatedDb?.lineId || resolvedLineId,
+            lineName: updatedDb?.lineName || targetLine?.name || s.lineName,
+            startTime: updatedDb?.startTime || newStartTime || s.startTime,
+          });
           if (logAudit) {
             logAudit({
-              entityId: s.orderNumber,
+              entityId: merged.orderNumber,
               entityType: "APS Schedule",
               action: "Rescheduled",
-              newValue: `Moved to ${lName} at ${updated.startTime}`,
-              notes: "Manual Dispatch Adjustment by Planner"
+              newValue: `Moved to ${merged.lineName} at ${merged.startTime}`,
+              notes: "Manual Dispatch Adjustment persisted to database"
             });
           }
-          return updated;
+          return merged;
         }
         return s;
       })
     );
+    return updatedDb;
+  };
+
+  const splitScheduleEntry = async (scheduleId, splitCount = 2) => {
+    const res = await planningService.splitAPSSchedule(scheduleId, { splitCount });
+    const fresh = await planningService.getAPSSchedules();
+    if (Array.isArray(fresh)) {
+      setSchedules(fresh.map(normalizeScheduleItem));
+    }
+    return res;
+  };
+
+  const optimizeSchedules = async (options = { horizon: "Week 36", strategy: "MINIMIZE_CHANGEOVERS" }) => {
+    const res = await planningService.optimizeAPSSchedule(options);
+    const fresh = Array.isArray(res?.schedules) ? res.schedules : await planningService.getAPSSchedules();
+    if (Array.isArray(fresh)) {
+      setSchedules(fresh.map(normalizeScheduleItem));
+    }
+    return res;
   };
 
   // ==========================================
@@ -927,7 +1019,16 @@ export function PlanningProvider({ children }) {
     const checks = [];
 
     // Check 1: SKU validity
-    const invalidSkus = schedules.filter((s) => !skus.some((sku) => sku.skuId === s.skuId));
+    const invalidSkus = schedules.filter(
+      (s) =>
+        !skus.some(
+          (sku) =>
+            sku.skuId === s.skuId ||
+            sku.id === s.skuId ||
+            sku.id === s.dbSkuId ||
+            (s.productCode && sku.skuCode === s.productCode)
+        )
+    );
     checks.push({
       rule: "Master SKU Catalog Integrity",
       type: "SKU Resolution",
@@ -936,7 +1037,15 @@ export function PlanningProvider({ children }) {
     });
 
     // Check 2: BOM formula presence
-    const missingBoms = schedules.filter((s) => !boms.some((b) => b.finishedSkuId === s.skuId));
+    const missingBoms = schedules.filter(
+      (s) =>
+        !boms.some(
+          (b) =>
+            b.finishedSkuId === s.skuId ||
+            b.skuId === s.skuId ||
+            (s.dbSkuId && (b.skuId === s.dbSkuId || b.finishedSkuId === s.dbSkuId))
+        )
+    );
     checks.push({
       rule: "Active Recipe / BOM Release",
       type: "BOM Check",
@@ -993,33 +1102,33 @@ export function PlanningProvider({ children }) {
   }, [schedules, skus, boms, capacityCalculations, mrpCalculations]);
 
   // ==========================================
-  // 7. SCHEDULE VERSIONING & PUBLICATION
+  // 7. SCHEDULE VERSIONING & PUBLICATION (DB-BACKED)
   // ==========================================
-  const createScheduleVersion = (title, reason) => {
-    const nextVer = `V4.${scheduleVersions.length + 2}`;
-    const newVersion = {
-      versionId: nextVer,
-      title: title || `Master Production Schedule ${nextVer}`,
-      createdDate: new Date().toISOString().substring(0, 16).replace("T", " "),
-      createdBy: "Alex Morgan (Plant Manager)",
+  const createScheduleVersion = async (title, reason) => {
+    const res = await planningService.createScheduleVersion({
+      title: title || `Master Production Schedule V4.${scheduleVersions.length + 2}`,
       reason: reason || "New Schedule Revision Baseline Generated",
+      createdBy: currentRole?.user?.name || "Alex Morgan (Plant Manager)",
       status: "Validated",
-      ordersCount: schedules.length,
-      totalPlannedHours: Math.round(schedules.reduce((sum, s) => sum + (s.totalDurationHrs || 8), 0) * 10) / 10,
-      utilizationPercent: 91,
-      changesDescription: `Snapshotted ${schedules.length} active scheduled production runs.`
-    };
-
-    setScheduleVersions((prev) => [newVersion, ...prev]);
-    addToast(`Schedule Version ${nextVer} created and validated!`, "success");
-    return newVersion;
+    });
+    const created = res?.data || res;
+    if (created) {
+      setScheduleVersions((prev) => [created, ...prev.filter((v) => v.versionId !== created.versionId)]);
+      addToast(`Schedule Version ${created.versionId} saved to database!`, "success");
+    }
+    return created;
   };
 
-  const publishScheduleVersion = (versionId, publisher = "Sarah Jenkins") => {
+  const publishScheduleVersion = async (versionId, publisher = "Sarah Jenkins") => {
     if (!validateActiveSchedule.isPublishable) {
       addToast("Cannot publish schedule with blocking ERRORS. Resolve capacity/BOM issues first.", "error");
       return false;
     }
+
+    await planningService.publishSchedule({
+      versionId,
+      publishedBy: publisher,
+    });
 
     setScheduleVersions((prev) =>
       prev.map((v) => (v.versionId === versionId ? { ...v, status: "Published", publishedDate: new Date().toISOString().substring(0, 16).replace("T", " "), publishedBy: publisher } : v))
@@ -1056,58 +1165,97 @@ export function PlanningProvider({ children }) {
   };
 
   // ==========================================
-  // 8. MATERIAL RESERVATION WORKFLOW
+  // 8. MATERIAL RESERVATION WORKFLOW (DB-BACKED)
   // ==========================================
-  const reserveMaterialsForOrder = (orderId) => {
+  const reserveMaterialsForOrder = async (orderId) => {
     const po = productionOrders.find((p) => p.id === orderId || p.orderNumber === orderId);
-    if (!po) return;
+    if (!po) return [];
 
-    const matchingBOM = boms.find((b) => b.finishedSkuId === po.skuId || b.finishedSkuName === po.productName);
-    if (!matchingBOM) {
-      addToast("No active BOM formulation found for this SKU.", "warning");
-      return;
-    }
-
-    const batchSizeNum = Number(matchingBOM.batchSize?.replace(/[^0-9]/g, "")) || 10000;
-    const batchesCount = Number(po.targetQuantity || 10000) / batchSizeNum;
-
-    const newRes = (matchingBOM.components || []).map((comp, idx) => {
-      const needed = Math.round(batchesCount * (comp.quantity || 100));
-      return {
-        reservationId: `RES-2026-${Math.floor(100 + Math.random() * 900)}-${idx}`,
+    const matchingBOM = boms.find((b) => b.finishedSkuId === po.skuId || b.skuId === po.skuId || b.finishedSkuName === po.productName);
+    const components = matchingBOM?.components || matchingBOM?.items || [];
+    if (!matchingBOM || components.length === 0) {
+      const created = await planningService.createMaterialReservation({
         productionOrderId: po.id,
         orderNumber: po.orderNumber,
-        skuId: comp.skuId,
-        skuCode: comp.skuCode,
-        materialName: comp.name,
-        requiredQty: needed,
-        availableQty: 25000,
-        reservedQty: needed,
-        uom: comp.uom,
+        skuId: po.skuId,
+        skuCode: po.skuCode || po.sku?.skuCode || "MAT-001",
+        materialName: po.productName || po.sku?.name || "Production Material",
+        requiredQty: Number(po.targetQuantity || 1000),
+        reservedQty: Number(po.targetQuantity || 1000),
+        uom: po.uom || po.sku?.uom || "Units",
         shortage: 0,
-        status: "Fully Reserved"
-      };
-    });
+      });
+      const savedList = created ? [created] : [];
+      setMaterialReservations((prev) => [...savedList, ...prev.filter((r) => r.productionOrderId !== po.id)]);
+      addToast(`Material reservation saved for Production Order ${po.orderNumber}!`, "success");
+      return savedList;
+    }
 
-    setMaterialReservations((prev) => [...newRes, ...prev.filter((r) => r.productionOrderId !== po.id)]);
-    addToast(`All BOM materials reserved for Production Order ${po.orderNumber}!`, "success");
-  };
+    const batchSizeNum = Number(String(matchingBOM.batchSize ?? "").replace(/[^0-9.]/g, "")) || 10000;
+    const batchesCount = Number(po.targetQuantity || 10000) / batchSizeNum;
 
-  const stageMaterialsForOrder = (orderId) => {
-    setMaterialReservations((prev) =>
-      prev.map((r) => (r.productionOrderId === orderId ? { ...r, status: "Staged" } : r))
+    const createdReservations = await Promise.all(
+      components.map((comp) => {
+        const needed = Math.max(1, Math.round(batchesCount * (Number(comp.quantity) || 100)));
+        return planningService.createMaterialReservation({
+          productionOrderId: po.id,
+          orderNumber: po.orderNumber,
+          skuId: comp.skuId || comp.componentSkuId,
+          skuCode: comp.skuCode || "MAT-COMP",
+          materialName: comp.name || comp.componentName || "BOM Component",
+          requiredQty: needed,
+          reservedQty: needed,
+          uom: comp.uom || "Units",
+          shortage: 0,
+        });
+      })
     );
-    addToast(`Material Staging request issued to Warehouse Logistics!`, "success");
+
+    const validCreated = createdReservations.filter(Boolean);
+    setMaterialReservations((prev) => [...validCreated, ...prev.filter((r) => r.productionOrderId !== po.id)]);
+    addToast(`All BOM materials reserved in database for Production Order ${po.orderNumber}!`, "success");
+    return validCreated;
   };
 
-  const releaseReservation = (reservationId) => {
-    setMaterialReservations((prev) => prev.filter((r) => r.reservationId !== reservationId));
+  const stageMaterialsForOrder = async (orderIdOrReservationId) => {
+    const targets = materialReservations.filter(
+      (r) => r.reservationId === orderIdOrReservationId || r.id === orderIdOrReservationId || r.productionOrderId === orderIdOrReservationId
+    );
+    await Promise.all(
+      targets.map((t) => planningService.stageMaterialReservation(t.reservationId || t.id))
+    );
+    setMaterialReservations((prev) =>
+      prev.map((r) =>
+        r.reservationId === orderIdOrReservationId || r.id === orderIdOrReservationId || r.productionOrderId === orderIdOrReservationId
+          ? { ...r, status: "Staged", staged: true }
+          : r
+      )
+    );
+    addToast(`Material Staging request saved & issued to Warehouse Logistics!`, "success");
+  };
+
+  const releaseReservation = async (reservationId) => {
+    await planningService.releaseMaterialReservation(reservationId);
+    setMaterialReservations((prev) => prev.filter((r) => r.reservationId !== reservationId && r.id !== reservationId));
     addToast(`Material reservation released back to general warehouse stock.`, "info");
+  };
+
+  const recalculateMaterialReservations = async () => {
+    const res = await planningService.recalculateMaterialReservations();
+    const list = Array.isArray(res?.reservations) ? res.reservations : await planningService.getMaterialReservations();
+    if (Array.isArray(list)) {
+      setMaterialReservations(list);
+    }
+    return list;
   };
 
   return (
     <PlanningContext.Provider
       value={{
+        // Sync
+        syncPlanningBackend,
+        refreshDemandOrders,
+
         // Demand
         demandOrders,
         addDemandOrder,
@@ -1134,6 +1282,8 @@ export function PlanningProvider({ children }) {
         addScheduleEntry,
         updateScheduleEntry,
         rescheduleOrder,
+        splitScheduleEntry,
+        optimizeSchedules,
         calculateChangeover,
 
         // Validation
@@ -1148,7 +1298,8 @@ export function PlanningProvider({ children }) {
         materialReservations,
         reserveMaterialsForOrder,
         stageMaterialsForOrder,
-        releaseReservation
+        releaseReservation,
+        recalculateMaterialReservations
       }}
     >
       {children}

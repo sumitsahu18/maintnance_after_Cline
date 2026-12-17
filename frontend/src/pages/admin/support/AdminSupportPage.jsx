@@ -262,7 +262,7 @@ export function AdminSupportPage() {
               gap: "16px"
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
               <h3 style={{ fontSize: "17px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Create Support Ticket
               </h3>
@@ -416,7 +416,7 @@ export function AdminSupportPage() {
               gap: "16px"
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
               <div>
                 <div style={{ fontSize: "11px", fontWeight: 800, color: "#8C5B23" }}>{selectedTicket.id}</div>
                 <h3 style={{ fontSize: "17px", fontWeight: 800, color: "var(--text-primary)", margin: "2px 0 0" }}>

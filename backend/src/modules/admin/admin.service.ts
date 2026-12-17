@@ -9,6 +9,16 @@ import { normalizeRoleDisplayName, resolveRoleCodeFromInput, isPrivilegedRole } 
 const isUuidString = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim());
 
+/** Preserve customized non-empty Role Titles instead of overwriting them with static defaults. */
+function resolveRoleDisplayTitle(code?: string | null, rawName?: string | null): string {
+  const trimmed = String(rawName || "").trim();
+  const cleanCode = String(code || "").trim();
+  if (!trimmed || (cleanCode && trimmed === cleanCode)) {
+    return normalizeRoleDisplayName(cleanCode, trimmed);
+  }
+  return trimmed;
+}
+
 function formatAuditTime(rawDate: any): string {
   if (!rawDate) return "Just now";
   try {
@@ -275,20 +285,8 @@ export class AdminService {
       assignedPlant = defaultPlant || null;
     }
 
-    // Resolve Role strictly from tenant + system roles by roleId first, then code / canonical display name
-    const allRoles = await db
-      .select()
-      .from(roles)
-      .where(or(eq(roles.tenantId, activeTenantId), eq(roles.isSystem, true), isNull(roles.tenantId)));
-
-    const rLower = String(input.role || "").toLowerCase().trim();
-    const mappedCode = resolveRoleCodeFromInput(input.role);
-    const roleKey = mappedCode || rLower.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-
-    let matchedRole =
-      (input.roleId && isUuidString(input.roleId) ? allRoles.find((r) => r.id === input.roleId) : undefined) ||
-      allRoles.find((r) => r.code.toLowerCase() === roleKey || r.name.toLowerCase() === rLower) ||
-      allRoles.find((r) => normalizeRoleDisplayName(r.code, r.name).toLowerCase() === rLower);
+    // Resolve Role strictly from tenant + system roles, prioritizing tenant-owned roles
+    let matchedRole = await this.findBestScopedRole(activeTenantId, input.roleId, input.role);
 
     if (!matchedRole) {
       throw new ValidationError(`Role "${input.role}" was not found. Please select or create a valid Role first.`);
@@ -304,6 +302,8 @@ export class AdminService {
     if (matchedRole.code === "master_admin" && !input._actorIsMasterAdmin) {
       throw new ForbiddenError("Only Master Administrators can provision Master Admin accounts.");
     }
+
+    matchedRole = await this.ensureTenantScopedRole(matchedRole, activeTenantId);
 
     // Resolve Department strictly within activeTenantId (canonical departmentId + name)
     let resolvedDeptId: string | null = null;
@@ -631,20 +631,9 @@ export class AdminService {
     // Resolve Role cleanly
     let matchedRole: any = null;
     if (input.role || input.roleId) {
-      const allRoles = await db
-        .select()
-        .from(roles)
-        .where(or(eq(roles.tenantId, effectiveTenantId), eq(roles.isSystem, true), isNull(roles.tenantId)));
-      const rLower = String(input.role || "").toLowerCase().trim();
-      const mappedCode = resolveRoleCodeFromInput(input.role);
-      const roleKey = mappedCode || rLower.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-
-      matchedRole =
-        (input.roleId && isUuidString(input.roleId) ? allRoles.find((r) => r.id === input.roleId) : undefined) ||
-        allRoles.find((r) => r.code.toLowerCase() === roleKey || r.name.toLowerCase() === rLower) ||
-        allRoles.find((r) => normalizeRoleDisplayName(r.code, r.name).toLowerCase() === rLower);
-
-      if (matchedRole) {
+      const candidateRole = await this.findBestScopedRole(effectiveTenantId, input.roleId, input.role);
+      if (candidateRole) {
+        matchedRole = await this.ensureTenantScopedRole(candidateRole, effectiveTenantId);
         updates.roleId = matchedRole.id;
       }
     }
@@ -1158,52 +1147,257 @@ export class AdminService {
   // ROLES & PERMISSIONS GOVERNANCE
   // ==========================================
 
-  async getRoles(tenantId?: string, isMasterAdmin?: boolean) {
-    try {
-      let activeTenantId: string | null = null;
-      if (typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
-        activeTenantId = tenantId;
-      }
+  private isMasterActor(actorIsMasterAdmin?: boolean, actorRole?: string): boolean {
+    return Boolean(actorIsMasterAdmin || String(actorRole || "").trim().toLowerCase() === "master_admin");
+  }
 
-      let roleList = [];
-      if (activeTenantId && !isMasterAdmin) {
-        roleList = await db
+  private async selectTenantScopedRoles(activeTenantId: string | null) {
+    const rawRoles = activeTenantId
+      ? await db
           .select()
           .from(roles)
-          .where(or(eq(roles.tenantId, activeTenantId), eq(roles.isSystem, true), isNull(roles.tenantId)));
-      } else {
-        roleList = await db.select().from(roles);
-      }
+          .where(or(eq(roles.tenantId, activeTenantId), eq(roles.isSystem, true), isNull(roles.tenantId)))
+      : await db.select().from(roles);
 
-      let userRoleList: any[] = [];
-      try {
-        if (activeTenantId) {
-          userRoleList = await db
-            .select({ roleId: userRoles.roleId })
+    const rolePriority = (r: (typeof rawRoles)[number]) => {
+      if (activeTenantId && r.tenantId === activeTenantId) return 3;
+      if (r.tenantId === null && r.isSystem) return 2;
+      if (r.isSystem) return 1;
+      return 0;
+    };
+
+    const deduped = new Map<string, (typeof rawRoles)[number]>();
+    for (const r of rawRoles) {
+      const key = String(r.code || r.id).trim().toLowerCase();
+      const existing = deduped.get(key);
+      if (!existing || rolePriority(r) > rolePriority(existing)) {
+        deduped.set(key, r);
+      }
+    }
+    return Array.from(deduped.values());
+  }
+
+  private async findBestScopedRole(
+    activeTenantId: string | null,
+    roleIdInput?: string,
+    roleNameOrCode?: string
+  ) {
+    const allRoles = activeTenantId
+      ? await db
+          .select()
+          .from(roles)
+          .where(or(eq(roles.tenantId, activeTenantId), eq(roles.isSystem, true), isNull(roles.tenantId)))
+      : await db.select().from(roles);
+
+    const rolePriority = (r: (typeof allRoles)[number]) => {
+      if (activeTenantId && r.tenantId === activeTenantId) return 3;
+      if (r.tenantId === null && r.isSystem) return 2;
+      if (r.isSystem) return 1;
+      return 0;
+    };
+
+    const prioritized = [...allRoles].sort((a, b) => rolePriority(b) - rolePriority(a));
+    const rLower = String(roleNameOrCode || "").toLowerCase().trim();
+    const mappedCode = resolveRoleCodeFromInput(roleNameOrCode);
+    const roleKey = mappedCode || rLower.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+    if (roleIdInput && isUuidString(roleIdInput)) {
+      const byId = prioritized.find((r) => r.id === roleIdInput.trim());
+      if (byId) {
+        return (
+          (activeTenantId
+            ? prioritized.find((r) => r.tenantId === activeTenantId && r.code.toLowerCase() === byId.code.toLowerCase())
+            : undefined) || byId
+        );
+      }
+    }
+
+    if (!rLower) return null;
+
+    return (
+      prioritized.find((r) => r.code.toLowerCase() === roleKey || r.name.toLowerCase() === rLower) ||
+      prioritized.find((r) => normalizeRoleDisplayName(r.code, r.name).toLowerCase() === rLower) ||
+      null
+    );
+  }
+
+  private async ensureTenantScopedRole(
+    role: typeof roles.$inferSelect,
+    activeTenantId: string | null
+  ) {
+    if (activeTenantId && role.isSystem && role.code !== "master_admin" && role.tenantId && role.tenantId !== activeTenantId) {
+      return await this.forkSystemRoleForTenant(role, activeTenantId);
+    }
+    return role;
+  }
+
+  private async resolveTargetRoleForTenant(idOrCode: string, activeTenantId: string | null) {
+    const rawKey = String(idOrCode || "").trim();
+    if (!rawKey) return null;
+
+    if (isUuidString(rawKey)) {
+      const [byId] = await db.select().from(roles).where(eq(roles.id, rawKey)).limit(1);
+      return byId || null;
+    }
+
+    const normalizedCode = resolveRoleCodeFromInput(rawKey);
+    const scoped = await this.selectTenantScopedRoles(activeTenantId);
+    const matched = scoped.find(
+      (r) =>
+        r.code.toLowerCase() === rawKey.toLowerCase() ||
+        (normalizedCode ? r.code.toLowerCase() === normalizedCode.toLowerCase() : false) ||
+        r.name.trim().toLowerCase() === rawKey.toLowerCase()
+    );
+    if (matched) return matched;
+
+    const [fallback] = await db
+      .select()
+      .from(roles)
+      .where(normalizedCode ? or(eq(roles.code, rawKey), eq(roles.code, normalizedCode)) : eq(roles.code, rawKey))
+      .limit(1);
+    return fallback || null;
+  }
+
+  /**
+   * Creates or updates a tenant-owned copy of a shared built-in system role so edits
+   * and permission matrix changes stay isolated per organization.
+   */
+  private async forkSystemRoleForTenant(
+    sourceRole: typeof roles.$inferSelect,
+    targetTenantId: string,
+    overrides?: { name?: string; description?: string }
+  ) {
+    const [existingTenantRole] = await db
+      .select()
+      .from(roles)
+      .where(and(eq(roles.tenantId, targetTenantId), eq(roles.code, sourceRole.code)))
+      .limit(1);
+
+    if (existingTenantRole) {
+      if (overrides && (overrides.name !== undefined || overrides.description !== undefined)) {
+        const patch: any = { updatedAt: new Date() };
+        if (overrides.name !== undefined) patch.name = overrides.name;
+        if (overrides.description !== undefined) patch.description = overrides.description;
+        const [updatedExisting] = await db
+          .update(roles)
+          .set(patch)
+          .where(eq(roles.id, existingTenantRole.id))
+          .returning();
+        return updatedExisting || existingTenantRole;
+      }
+      return existingTenantRole;
+    }
+
+    const [forked] = await db
+      .insert(roles)
+      .values({
+        tenantId: targetTenantId,
+        code: sourceRole.code,
+        name: overrides?.name !== undefined ? overrides.name : sourceRole.name,
+        description: overrides?.description !== undefined ? overrides.description : sourceRole.description,
+        isSystem: sourceRole.isSystem,
+      })
+      .returning();
+
+    try {
+      const sourcePerms = await db
+        .select({ permissionId: rolePermissions.permissionId })
+        .from(rolePermissions)
+        .where(eq(rolePermissions.roleId, sourceRole.id));
+      if (sourcePerms.length > 0) {
+        await db
+          .insert(rolePermissions)
+          .values(sourcePerms.map((sp) => ({ roleId: forked.id, permissionId: sp.permissionId })))
+          .onConflictDoNothing();
+      }
+    } catch (_) {}
+
+    try {
+      await db
+        .update(users)
+        .set({ roleId: forked.id, updatedAt: new Date() })
+        .where(and(eq(users.tenantId, targetTenantId), eq(users.roleId, sourceRole.id)));
+
+      const tenantUsers = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.tenantId, targetTenantId));
+      const tenantUserIds = tenantUsers.map((u) => u.id);
+
+      if (tenantUserIds.length > 0) {
+        const oldAssignments = await db
+          .select({ userId: userRoles.userId, plantId: userRoles.plantId })
+          .from(userRoles)
+          .where(and(inArray(userRoles.userId, tenantUserIds), eq(userRoles.roleId, sourceRole.id)));
+
+        if (oldAssignments.length > 0) {
+          await db
+            .insert(userRoles)
+            .values(oldAssignments.map((a) => ({ userId: a.userId, roleId: forked.id, plantId: a.plantId })))
+            .onConflictDoNothing();
+          await db
+            .delete(userRoles)
+            .where(and(inArray(userRoles.userId, tenantUserIds), eq(userRoles.roleId, sourceRole.id)));
+        }
+      }
+    } catch (_) {}
+
+    return forked;
+  }
+
+  private async getRoleUserCountMap(activeTenantId: string | null): Promise<Map<string, Set<string>>> {
+    const countMap = new Map<string, Set<string>>();
+    const addAssignment = (roleId: string | null | undefined, userId: string | null | undefined) => {
+      if (!roleId || !userId) return;
+      let set = countMap.get(roleId);
+      if (!set) {
+        set = new Set<string>();
+        countMap.set(roleId, set);
+      }
+      set.add(userId);
+    };
+
+    try {
+      const urRows = activeTenantId
+        ? await db
+            .select({ roleId: userRoles.roleId, userId: userRoles.userId })
             .from(userRoles)
             .innerJoin(users, eq(userRoles.userId, users.id))
-            .where(eq(users.tenantId, activeTenantId));
-        } else {
-          userRoleList = await db.select().from(userRoles);
-        }
-      } catch (_) {}
+            .where(eq(users.tenantId, activeTenantId))
+        : await db.select({ roleId: userRoles.roleId, userId: userRoles.userId }).from(userRoles);
+      for (const row of urRows) addAssignment(row.roleId, row.userId);
 
-      if (roleList) {
-        return roleList.map((r) => {
-          const assignedCount = userRoleList.filter((ur) => ur.roleId === r.id).length;
+      const directUserRows = activeTenantId
+        ? await db
+            .select({ id: users.id, roleId: users.roleId })
+            .from(users)
+            .where(eq(users.tenantId, activeTenantId))
+        : await db.select({ id: users.id, roleId: users.roleId }).from(users);
+      for (const row of directUserRows) addAssignment(row.roleId, row.id);
+    } catch (_) {}
 
-          return {
-            id: r.id,
-            code: r.code,
-            name: normalizeRoleDisplayName(r.code, r.name),
-            description: r.description || "Custom enterprise operational scope",
-            userCount: assignedCount,
-            isSystem: r.isSystem,
-            createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt || new Date().toISOString()),
-          };
-        });
-      }
-      return [];
+    return countMap;
+  }
+
+  private serializeRole(r: typeof roles.$inferSelect, assignedCount = 0) {
+    return {
+      id: r.id,
+      code: r.code,
+      name: resolveRoleDisplayTitle(r.code, r.name),
+      description: r.description || "Custom enterprise operational scope",
+      userCount: assignedCount,
+      isSystem: r.isSystem,
+      createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt || new Date().toISOString()),
+    };
+  }
+
+  async getRoles(tenantId?: string, _isMasterAdmin?: boolean) {
+    try {
+      const activeTenantId = isUuidString(tenantId) ? tenantId.trim() : null;
+      const roleList = await this.selectTenantScopedRoles(activeTenantId);
+      const countMap = await this.getRoleUserCountMap(activeTenantId);
+
+      return roleList.map((r) => this.serializeRole(r, countMap.get(r.id)?.size ?? 0));
     } catch (err: any) {
       console.warn("Database query failed in getRoles:", err.message);
       return [];
@@ -1284,15 +1478,7 @@ export class AdminService {
         } catch (_) {}
       }
 
-      return {
-        id: newRole.id,
-        code: newRole.code,
-        name: normalizeRoleDisplayName(newRole.code, newRole.name),
-        description: newRole.description,
-        userCount: 0,
-        isSystem: false,
-        createdAt: newRole.createdAt instanceof Date ? newRole.createdAt.toISOString() : String(newRole.createdAt),
-      };
+      return this.serializeRole(newRole, 0);
     } catch (err: any) {
       if (err instanceof ConflictError || err instanceof ValidationError || err instanceof ForbiddenError) throw err;
       console.warn("createRole DB insertion failed:", err.message);
@@ -1306,41 +1492,89 @@ export class AdminService {
     input: { name?: string; description?: string; _actorRole?: string; _actorIsMasterAdmin?: boolean }
   ) {
     try {
-      const isUuid = isUuidString(id);
-      const [targetRole] = await db
-        .select()
-        .from(roles)
-        .where(isUuid ? eq(roles.id, id) : eq(roles.code, id))
-        .limit(1);
+      const activeTenantId = isUuidString(tenantId) ? tenantId.trim() : null;
+      const targetRole = await this.resolveTargetRoleForTenant(id, activeTenantId);
 
       if (!targetRole) {
         throw new NotFoundError(`Role with ID ${id} not found.`);
       }
 
-      if (targetRole.isSystem && !input._actorIsMasterAdmin && String(input._actorRole || "").toLowerCase() !== "admin") {
+      const actorRoleLower = String(input._actorRole || "").trim().toLowerCase();
+      const isMaster = this.isMasterActor(input._actorIsMasterAdmin, input._actorRole);
+      const isAuthorizedAdmin =
+        isMaster || ["admin", "company_admin", "system_admin", "super_admin"].includes(actorRoleLower);
+
+      if (targetRole.isSystem && !isAuthorizedAdmin) {
         throw new ForbiddenError("System roles cannot be modified by non-administrator accounts.");
       }
-      if (isUuidString(tenantId) && targetRole.tenantId && targetRole.tenantId !== tenantId && !input._actorIsMasterAdmin) {
+
+      const belongsToOtherTenant = Boolean(activeTenantId && targetRole.tenantId !== activeTenantId);
+      if (belongsToOtherTenant && targetRole.tenantId && !targetRole.isSystem && !isMaster) {
         throw new ForbiddenError("Access denied: Role belongs to another organization.");
       }
 
-      const updateValues: any = { updatedAt: new Date() };
-      if (input.name) updateValues.name = input.name.trim();
-      if (input.description !== undefined) updateValues.description = input.description.trim();
+      const nextName = input.name !== undefined ? input.name.trim() : undefined;
+      if (input.name !== undefined && !nextName) {
+        throw new ValidationError("Role Title is required.");
+      }
+      const nextDescription = input.description !== undefined ? input.description.trim() : undefined;
 
-      const [updated] = await db.update(roles).set(updateValues).where(eq(roles.id, targetRole.id)).returning();
+      if (nextName) {
+        const scopedRoles = await this.selectTenantScopedRoles(activeTenantId);
+        const duplicateTitle = scopedRoles.find(
+          (r) =>
+            r.code.toLowerCase() !== targetRole.code.toLowerCase() &&
+            r.id !== targetRole.id &&
+            resolveRoleDisplayTitle(r.code, r.name).toLowerCase() === nextName.toLowerCase()
+        );
+        if (duplicateTitle) {
+          throw new ConflictError(`Another role named "${nextName}" already exists.`);
+        }
+      }
 
-      return {
-        id: updated.id,
-        code: updated.code,
-        name: normalizeRoleDisplayName(updated.code, updated.name),
-        description: updated.description,
-        userCount: 0,
-        isSystem: updated.isSystem,
-        createdAt: updated.createdAt instanceof Date ? updated.createdAt.toISOString() : String(updated.createdAt),
-      };
+      let savedRole: typeof roles.$inferSelect;
+      if (activeTenantId && targetRole.isSystem && belongsToOtherTenant) {
+        savedRole = await this.forkSystemRoleForTenant(targetRole, activeTenantId, {
+          ...(nextName !== undefined ? { name: nextName } : {}),
+          ...(nextDescription !== undefined ? { description: nextDescription } : {}),
+        });
+      } else {
+        const updateValues: any = { updatedAt: new Date() };
+        if (nextName !== undefined) updateValues.name = nextName;
+        if (nextDescription !== undefined) updateValues.description = nextDescription;
+        if (!targetRole.tenantId && activeTenantId && !targetRole.isSystem) {
+          updateValues.tenantId = activeTenantId;
+        }
+        const [updated] = await db.update(roles).set(updateValues).where(eq(roles.id, targetRole.id)).returning();
+        savedRole = updated;
+      }
+
+      const auditTenantId = activeTenantId || savedRole.tenantId;
+      if (auditTenantId) {
+        try {
+          await db.insert(auditLogs).values({
+            tenantId: auditTenantId,
+            action: "UPDATE_ROLE",
+            entityType: "Roles",
+            entityId: savedRole.id,
+            oldValues: { name: targetRole.name, description: targetRole.description },
+            newValues: { name: savedRole.name, description: savedRole.description, code: savedRole.code },
+            ipAddress: "192.168.1.10",
+          });
+        } catch (_) {}
+      }
+
+      const countMap = await this.getRoleUserCountMap(activeTenantId);
+      return this.serializeRole(savedRole, countMap.get(savedRole.id)?.size ?? 0);
     } catch (err: any) {
-      if (err instanceof ForbiddenError || err instanceof NotFoundError) throw err;
+      if (
+        err instanceof ForbiddenError ||
+        err instanceof NotFoundError ||
+        err instanceof ConflictError ||
+        err instanceof ValidationError
+      ) {
+        throw err;
+      }
       console.warn("updateRole DB update failed:", err.message);
       throw err;
     }
@@ -1352,12 +1586,8 @@ export class AdminService {
     actor?: { actorRole?: string; actorIsMasterAdmin?: boolean }
   ) {
     try {
-      const isUuid = isUuidString(id);
-      const [targetRole] = await db
-        .select()
-        .from(roles)
-        .where(isUuid ? eq(roles.id, id) : eq(roles.code, id))
-        .limit(1);
+      const activeTenantId = isUuidString(tenantId) ? tenantId.trim() : null;
+      const targetRole = await this.resolveTargetRoleForTenant(id, activeTenantId);
 
       if (!targetRole) {
         throw new NotFoundError(`Role with ID ${id} not found.`);
@@ -1365,10 +1595,12 @@ export class AdminService {
       if (targetRole.isSystem || isPrivilegedRole(targetRole.code)) {
         throw new ForbiddenError(`Built-in or privileged role "${targetRole.name}" cannot be deleted.`);
       }
-      if (isUuidString(tenantId) && targetRole.tenantId && targetRole.tenantId !== tenantId && !actor?.actorIsMasterAdmin) {
+      const isMaster = this.isMasterActor(actor?.actorIsMasterAdmin, actor?.actorRole);
+      if (activeTenantId && targetRole.tenantId && targetRole.tenantId !== activeTenantId && !isMaster) {
         throw new ForbiddenError("Access denied: Role belongs to another organization.");
       }
 
+      await db.update(users).set({ roleId: null }).where(eq(users.roleId, targetRole.id)).catch(() => {});
       await db.delete(userRoles).where(eq(userRoles.roleId, targetRole.id)).catch(() => {});
       await db.delete(rolePermissions).where(eq(rolePermissions.roleId, targetRole.id)).catch(() => {});
       await db.delete(roles).where(eq(roles.id, targetRole.id));
@@ -1618,10 +1850,16 @@ export class AdminService {
     await this.ensurePermissionsSeeded();
 
     try {
-      const allRoles = await db.select().from(roles);
+      const activeTenantId = isUuidString(tenantId) ? tenantId.trim() : null;
+      const allRoles = await this.selectTenantScopedRoles(activeTenantId);
+      const roleIds = allRoles.map((r) => r.id);
       const allPerms = await db.select().from(permissions);
-      const allRolePerms = await db.select().from(rolePermissions);
+      const allRolePerms =
+        roleIds.length > 0
+          ? await db.select().from(rolePermissions).where(inArray(rolePermissions.roleId, roleIds))
+          : [];
 
+      const roleById = new Map(allRoles.map((r) => [r.id, r]));
       const permMap = new Map<string, { module: string; action: string }>();
       for (const p of allPerms) {
         permMap.set(p.id, { module: p.module, action: p.action.toLowerCase() });
@@ -1643,7 +1881,7 @@ export class AdminService {
       }
 
       for (const rp of allRolePerms) {
-        const role = allRoles.find((r) => r.id === rp.roleId);
+        const role = roleById.get(rp.roleId);
         const perm = permMap.get(rp.permissionId);
         if (role && perm && matrix[role.code]) {
           if (!matrix[role.code].permissions[perm.module]) {
@@ -1682,7 +1920,8 @@ export class AdminService {
 
   async updatePermissionMatrix(
     arg1?: string | { roleKey: string; permissions?: Record<string, Record<string, boolean>>; module?: string; action?: string; allowed?: boolean },
-    arg2?: { roleKey: string; permissions?: Record<string, Record<string, boolean>>; module?: string; action?: string; allowed?: boolean }
+    arg2?: { roleKey: string; permissions?: Record<string, Record<string, boolean>>; module?: string; action?: string; allowed?: boolean },
+    actorIsMasterAdmin?: boolean
   ) {
     let tenantId: string | undefined;
     let input: { roleKey: string; permissions?: Record<string, Record<string, boolean>>; module?: string; action?: string; allowed?: boolean };
@@ -1709,9 +1948,9 @@ export class AdminService {
         (input.roleKey === "qa_manager" && (r.code === "quality" || r.code === "qa_manager")) ||
         (input.roleKey === "quality" && (r.code === "qa_manager" || r.code === "quality"));
 
-      let targetRoles = scopedRoles.filter(matchesRole);
+      let matchedRoles = scopedRoles.filter(matchesRole);
 
-      if (targetRoles.length === 0 && isUuidString(tenantId)) {
+      if (matchedRoles.length === 0 && isUuidString(tenantId)) {
         // Clone tenant-local copy from system template instead of mutating shared/other-tenant roles
         const templateRoles = (await db.select().from(roles).where(isNull(roles.tenantId))).filter(matchesRole);
         for (const tpl of templateRoles) {
@@ -1725,12 +1964,31 @@ export class AdminService {
               isSystem: false,
             })
             .returning();
-          if (cloned) targetRoles.push(cloned);
+          if (cloned) matchedRoles.push(cloned);
         }
       }
 
-      if (!targetRoles || targetRoles.length === 0) {
+      if (matchedRoles.length === 0 && isUuidString(input.roleKey)) {
+        const [directRole] = await db.select().from(roles).where(eq(roles.id, input.roleKey)).limit(1);
+        if (directRole) matchedRoles.push(directRole);
+      }
+
+      if (matchedRoles.length === 0) {
         throw new NotFoundError(`Role "${input.roleKey}" not found in database.`);
+      }
+
+      const targetRoles: (typeof roles.$inferSelect)[] = [];
+      for (const candidate of matchedRoles) {
+        const belongsToOtherTenant = Boolean(activeTenantId && candidate.tenantId !== activeTenantId);
+        if (belongsToOtherTenant && candidate.tenantId && !candidate.isSystem && !actorIsMasterAdmin) {
+          throw new ForbiddenError("Access denied: Role belongs to another organization.");
+        }
+        if (activeTenantId && candidate.isSystem && belongsToOtherTenant) {
+          const forked = await this.forkSystemRoleForTenant(candidate, activeTenantId);
+          targetRoles.push(forked);
+        } else {
+          targetRoles.push(candidate);
+        }
       }
 
       for (const targetRole of targetRoles) {
@@ -1805,18 +2063,16 @@ export class AdminService {
         }
       }
 
-      let activeTenantId: string | null = null;
-      if (typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
-        activeTenantId = tenantId;
-      } else {
+      let auditTenantId: string | null = activeTenantId || targetRoles[0]?.tenantId || null;
+      if (!auditTenantId) {
         const [demoTenant] = await db.select().from(tenants).limit(1);
-        if (demoTenant?.id) activeTenantId = demoTenant.id;
+        if (demoTenant?.id) auditTenantId = demoTenant.id;
       }
 
-      if (activeTenantId && targetRoles[0]) {
+      if (auditTenantId && targetRoles[0]) {
         try {
           await db.insert(auditLogs).values({
-            tenantId: activeTenantId,
+            tenantId: auditTenantId,
             action: "UPDATE_PERMISSION_MATRIX",
             entityType: "PermissionMatrix",
             entityId: targetRoles[0].id,
@@ -1833,12 +2089,17 @@ export class AdminService {
         message: `Permissions matrix for role "${targetRoles[0]?.name || input.roleKey}" successfully updated in database!`,
       };
     } catch (err: any) {
+      if (err instanceof ForbiddenError || err instanceof NotFoundError) throw err;
       console.warn("updatePermissionMatrix error:", err.message);
       throw err;
     }
   }
 
-  async testPermissionAccess(input: { roleKey: string; module: string; action: string }) {
+  async testPermissionAccess(
+    input: { roleKey: string; module: string; action: string },
+    tenantId?: string,
+    isMasterAdmin?: boolean
+  ) {
     const roleKey = input.roleKey || "plant_manager";
     if (roleKey === "admin" || roleKey === "master_admin") {
       return {
@@ -1850,7 +2111,7 @@ export class AdminService {
       };
     }
 
-    const matrix = await this.getPermissionMatrix();
+    const matrix = await this.getPermissionMatrix(tenantId, isMasterAdmin);
     const roleConfig = (matrix as any)[roleKey] || (matrix as any)["plant_manager"];
     const allowed = !!roleConfig?.permissions?.[input.module]?.[input.action?.toLowerCase()];
 
@@ -1881,6 +2142,17 @@ export class AdminService {
       throw new NotFoundError(`User ${userId} not found in the authenticated organization.`);
     }
 
+    if (!targetUser) {
+      throw new NotFoundError(`User ${userId} not found.`);
+    }
+
+    const scopedTenantId = isUuidString(targetUser.tenantId)
+      ? targetUser.tenantId
+      : isUuidString(tenantId)
+        ? tenantId.trim()
+        : null;
+    const roleTenantId = scopedTenantId || tenantId;
+
     // Find role within tenant (or shared template if tenant role doesn't exist yet)
     const roleKey = roleNameOrCode.toLowerCase().trim().replace(/[^a-z0-9]/g, "_");
     if (roleKey === "master_admin") {
@@ -1889,7 +2161,7 @@ export class AdminService {
     let [matchedRole] = await db
       .select()
       .from(roles)
-      .where(and(eq(roles.tenantId, tenantId), or(sql`LOWER(${roles.name}) = ${roleNameOrCode.toLowerCase().trim()}`, eq(roles.code, roleKey))))
+      .where(and(eq(roles.tenantId, roleTenantId), or(sql`LOWER(${roles.name}) = ${roleNameOrCode.toLowerCase().trim()}`, eq(roles.code, roleKey))))
       .limit(1);
 
     if (!matchedRole) {
@@ -1904,9 +2176,16 @@ export class AdminService {
       throw new NotFoundError(`Role "${roleNameOrCode}" not found.`);
     }
 
-    const [defaultPlant] = await db.select().from(plants).where(eq(plants.tenantId, tenantId)).limit(1);
+    const [defaultPlant] = scopedTenantId
+      ? await db.select().from(plants).where(eq(plants.tenantId, scopedTenantId)).limit(1)
+      : await db.select().from(plants).limit(1);
 
     if (matchedRole) {
+      if (scopedTenantId) {
+        matchedRole = await this.ensureTenantScopedRole(matchedRole, scopedTenantId);
+      }
+      await db.update(users).set({ roleId: matchedRole.id, updatedAt: new Date() }).where(eq(users.id, targetUser.id));
+
       // Remove previous mapping
       await db.delete(userRoles).where(eq(userRoles.userId, targetUser.id));
 

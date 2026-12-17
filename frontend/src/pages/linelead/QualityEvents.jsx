@@ -85,7 +85,7 @@ export function QualityEvents() {
                   gap: "6px"
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontWeight: 700, color: "#FFFFFF" }}>{ev.id}: {ev.batch}</span>
                   <Badge variant={ev.status === "Quarantined" ? "danger" : "emerald"}>
                     {ev.status}
@@ -111,7 +111,7 @@ export function QualityEvents() {
               Initiate Quarantine Hold
             </h3>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "16px", alignItems: "flex-end" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "16px", alignItems: "flex-end" }}>
               <div>
                 <label style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
                   Active Batch Code

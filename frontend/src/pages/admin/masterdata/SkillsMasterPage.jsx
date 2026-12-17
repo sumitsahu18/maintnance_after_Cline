@@ -335,13 +335,6 @@ export function SkillsMasterPage() {
       addToast(`Employee ${editingEmp.employeeId || editingEmp.name} qualifications & profile updated!`, "success");
       setEditingEmp(null);
       await fetchLiveStaff();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.employeeId || created?.id,
-          code: created?.employeeCode || created?.employeeId,
-          name: created?.name || newEmp.name.trim(),
-        });
-      }
     } catch (err) {
       console.error("Update staff error:", err);
       addToast(err?.response?.data?.message || err?.message || "Failed to update employee", "error");
@@ -369,13 +362,6 @@ export function SkillsMasterPage() {
       }
       addToast(`Employee ${emp.employeeId || emp.name} deleted successfully.`, "success");
       await fetchLiveStaff();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.employeeId || created?.id,
-          code: created?.employeeCode || created?.employeeId,
-          name: created?.name || newEmp.name.trim(),
-        });
-      }
     } catch (err) {
       console.error("Delete staff error:", err);
       addToast(err?.response?.data?.message || err?.message || "Failed to delete employee", "error");
@@ -386,7 +372,7 @@ export function SkillsMasterPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Skills / Qualifications
@@ -423,7 +409,7 @@ export function SkillsMasterPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -502,8 +488,8 @@ export function SkillsMasterPage() {
       <Card style={{ padding: "18px", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
         {/* Table Toolbar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "240px" }}>
-            <div style={{ position: "relative", minWidth: "220px", flex: 1 }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 240px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 220px)", flex: 1 }}>
               <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
               <input
                 type="text"
@@ -519,7 +505,7 @@ export function SkillsMasterPage() {
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "180px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "min(100%, 180px)", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Departments</option>
               <option value="Maintenance">Maintenance & Reliability</option>
@@ -532,7 +518,7 @@ export function SkillsMasterPage() {
               value={skillLevelFilter}
               onChange={(e) => setSkillLevelFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "160px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "min(100%, 160px)", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Skill Levels</option>
               <option value="L2_L3">Level 2 &amp; Level 3 (Trained)</option>
@@ -744,7 +730,7 @@ export function SkillsMasterPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Users size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -761,7 +747,7 @@ export function SkillsMasterPage() {
             </div>
 
             <form onSubmit={handleAddSubmit} style={{ padding: "22px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Full Name *</label>
                   <input
@@ -818,7 +804,7 @@ export function SkillsMasterPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Role / Designation *</label>
                   <input
@@ -848,7 +834,7 @@ export function SkillsMasterPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Email Address</label>
                   <input
@@ -1040,7 +1026,7 @@ export function SkillsMasterPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <Users size={20} color="#B27E33" />
                 <div>
@@ -1062,7 +1048,7 @@ export function SkillsMasterPage() {
             </div>
 
             <div style={{ padding: "22px", display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
                 <div>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Qualification Level</div>
                   <Badge variant="emerald" style={{ marginTop: "4px" }}>{viewingEmp.skillLevel || "Level 2 (Autonomous Operator)"}</Badge>
@@ -1147,7 +1133,7 @@ export function SkillsMasterPage() {
               overflow: "hidden"
             }}
           >
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -1164,7 +1150,7 @@ export function SkillsMasterPage() {
             </div>
 
             <form onSubmit={handleEditSubmit} style={{ padding: "22px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2-1" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Full Name *</label>
                   <input
@@ -1188,7 +1174,7 @@ export function SkillsMasterPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                     <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Department</label>
@@ -1246,7 +1232,7 @@ export function SkillsMasterPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Role / Designation</label>
                   <input
@@ -1379,7 +1365,7 @@ export function SkillsMasterPage() {
       {deletingEmp && (
         <div className="modal-backdrop" onClick={() => setDeletingEmp(null)}>
           <div className="modal-content" style={{ maxWidth: "460px", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <AlertTriangle size={18} color="#DC2626" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>Remove Employee</h2>
@@ -1405,7 +1391,7 @@ export function SkillsMasterPage() {
                     await deleteEmployee(deletingEmp.employeeId || deletingEmp.id);
                     addToast(`Employee "${deletingEmp.name}" deleted from database.`, "info");
                     setDeletingEmp(null);
-                    fetchLiveEmployees();
+                    fetchLiveStaff();
                   } catch (err) {
                     addToast("Failed to delete employee: " + err.message, "error");
                   }

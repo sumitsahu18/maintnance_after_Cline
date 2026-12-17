@@ -332,7 +332,7 @@ export function CustomerOrders() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0, paddingBottom: "40px" }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2, margin: 0 }}>
               Customer Demand & Purchase Orders
@@ -381,7 +381,7 @@ export function CustomerOrders() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -406,7 +406,7 @@ export function CustomerOrders() {
       {/* Table Container */}
       <Card style={{ padding: "20px", minWidth: 0, width: "100%", boxSizing: "border-box", background: "white", border: "1px solid #E8DDCF", borderRadius: "16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: "1 1 280px" }}>
             <Search
               size={15}
               color="var(--text-muted)"
@@ -607,7 +607,7 @@ export function CustomerOrders() {
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
             overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <ShoppingBag size={18} color="#8B6914" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -620,7 +620,7 @@ export function CustomerOrders() {
             </div>
 
             <form onSubmit={handleAddSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Customer Purchase Order # *</label>
                   <input
@@ -679,14 +679,13 @@ export function CustomerOrders() {
               </div>
 
               {resolvedNewSku && (
-                <div
+                <div className="responsive-split-3"
                   style={{
                     backgroundColor: "rgba(200, 149, 71, 0.08)",
                     border: "1px dashed #C89547",
                     borderRadius: "8px",
                     padding: "10px 12px",
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
+                    display: "grid", 
                     gap: "10px",
                     fontSize: "11px"
                   }}
@@ -712,7 +711,7 @@ export function CustomerOrders() {
                 </div>
               )}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 120px 1fr", gap: "12px" }}>
+              <div className="responsive-qty-uom-grid">
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Ordered Quantity *</label>
                   <input
@@ -762,7 +761,7 @@ export function CustomerOrders() {
                 return null;
               })()}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Priority Tier</label>
                   <select
@@ -865,7 +864,7 @@ export function CustomerOrders() {
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
             overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={16} color="#8B6914" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -923,14 +922,13 @@ export function CustomerOrders() {
               </div>
 
               {resolvedEditSku && (
-                <div
+                <div className="responsive-split-3"
                   style={{
                     backgroundColor: "rgba(200, 149, 71, 0.08)",
                     border: "1px dashed #C89547",
                     borderRadius: "8px",
                     padding: "10px 12px",
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
+                    display: "grid", 
                     gap: "10px",
                     fontSize: "11px"
                   }}
@@ -956,7 +954,7 @@ export function CustomerOrders() {
                 </div>
               )}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 120px 1fr", gap: "12px" }}>
+              <div className="responsive-qty-uom-grid">
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Ordered Quantity *</label>
                   <input
@@ -996,7 +994,7 @@ export function CustomerOrders() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Priority</label>
                   <select

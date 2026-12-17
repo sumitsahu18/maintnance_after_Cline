@@ -227,7 +227,7 @@ export function ProductionPerformance() {
             <span style={{ color: "var(--text-secondary)", fontSize: "13px" }}>Current Line Speed:</span>
             <span style={{ fontWeight: 800, color: "var(--text-primary)", fontFamily: "var(--font-mono)" }}>{activeOrder.currentSpeedBPM || 0} BPM</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "4px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", paddingTop: "4px" }}>
             <span style={{ color: "var(--text-secondary)", fontSize: "13px" }}>Target Speed:</span>
             <span style={{ fontWeight: 800, color: "#0284C7", fontFamily: "var(--font-mono)" }}>{activeOrder.targetSpeedBPM || 0} BPM</span>
           </div>
@@ -240,7 +240,7 @@ export function ProductionPerformance() {
           <TrendingUp size={18} color="#A855F7" /> Target Override
         </h3>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
           <div>
             <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "6px" }}>
               Remaining Shift Hours
@@ -337,7 +337,7 @@ export function ProductionPerformance() {
               <span style={{ color: "var(--text-secondary)" }}>New Target Output:</span>
               <strong style={{ fontFamily: "var(--font-mono)", color: "#7C3AED" }}>{overrideTarget.toLocaleString()} Bottles</strong>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", fontSize: "13px" }}>
               <span style={{ color: "var(--text-secondary)" }}>Required Speed Pace:</span>
               <strong style={{ fontFamily: "var(--font-mono)", color: "#0284C7" }}>{calculatedRecoveryBPM} BPM</strong>
             </div>

@@ -235,7 +235,7 @@ export function CCPChecks() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px", width: "100%" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px", width: "100%" }}>
         <div onClick={() => { setStatusFilter("ALL"); scrollToTable(); }} style={{ cursor: "pointer", backgroundColor: "#FFFFFF", padding: "18px 20px", borderRadius: "14px", border: statusFilter === "ALL" ? "2px solid #C89547" : "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary, #6B5B4E)" }}>TOTAL CCP CHECKS</span>
@@ -478,7 +478,7 @@ export function CCPChecks() {
             padding: "24px",
             boxSizing: "border-box"
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <ShieldCheck size={20} color="#B27E33" />
                 <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 850, color: "#2B1D11" }}>
@@ -650,7 +650,7 @@ export function CCPChecks() {
             padding: "26px",
             boxSizing: "border-box"
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <div>
                 <span style={{ fontSize: "11px", fontWeight: 800, color: "#B27E33", textTransform: "uppercase" }}>[{selectedDetail.ccpCode}] CCP Full Verification Dossier</span>
                 <h3 style={{ margin: "2px 0 0 0", fontSize: "18px", fontWeight: 850, color: "#2B1D11" }}>{selectedDetail.name}</h3>
@@ -664,7 +664,7 @@ export function CCPChecks() {
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12.5px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", fontSize: "12.5px" }}>
               <div style={{ padding: "10px 12px", backgroundColor: "#F8F5F0", borderRadius: "8px", border: "1px solid #E8DDCF" }}>
                 <div style={{ color: "#6B5B4E", fontSize: "11px", fontWeight: 700 }}>BATCH RUN:</div>
                 <div style={{ fontWeight: 800, color: "#2B1D11", marginTop: "2px" }}>{selectedDetail.batchId}</div>

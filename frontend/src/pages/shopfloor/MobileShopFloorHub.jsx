@@ -45,7 +45,7 @@ export function MobileShopFloorHub() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "700px", margin: "0 auto", width: "100%" }}>
       {/* Mobile Header Banner */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <Smartphone size={20} color="#34D399" />
@@ -64,7 +64,7 @@ export function MobileShopFloorHub() {
 
       {/* A. Current Machine / Line Context */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <Factory size={18} color="#38BDF8" />
             <h3 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)" }}>
@@ -147,7 +147,7 @@ export function MobileShopFloorHub() {
         {duePMs.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {duePMs.map(pm => (
-              <div key={pm.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", borderRadius: "8px" }}>
+              <div key={pm.id} style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "12px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", borderRadius: "8px" }}>
                 <div>
                   <div style={{ fontSize: "13px", fontWeight: 600, color: "#FFFFFF" }}>{pm.task}</div>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>{pm.asset} • {pm.type}</div>
@@ -189,7 +189,7 @@ export function MobileShopFloorHub() {
       {/* E. Quick Action Area */}
       <div>
         <h3 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "12px" }}>Quick Actions</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+        <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
           <button
             onClick={() => openQrModal("Shop-Floor Asset Scanner", "FM-001", { name: "High-Speed Rotary Filler 12-Head", location: "Line 1" })}
             style={{

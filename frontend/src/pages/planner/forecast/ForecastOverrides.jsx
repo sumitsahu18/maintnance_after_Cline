@@ -150,15 +150,19 @@ export function ForecastOverrides() {
     );
 
     try {
-      await planningService.updateForecast(selectedForecast.id, {
-        overrideQuantity: val,
-        finalForecast: base + val,
-        reason: justification,
-        justification,
-        status: "Submitted"
-      });
-      if (applyForecastOverride) {
-        applyForecastOverride(selectedForecast.id, val, justification);
+      const updated = applyForecastOverride
+        ? await applyForecastOverride(selectedForecast.id, val, justification, currentUserName)
+        : await planningService.updateForecast(selectedForecast.id, {
+            overrideQuantity: val,
+            finalForecast: base + val,
+            reason: justification,
+            justification,
+            status: "Submitted"
+          });
+      if (updated) {
+        setForecastsList((prev) =>
+          prev.map((f) => (f.id === selectedForecast.id ? { ...f, ...updated } : f))
+        );
       }
       addToast("Forecast override applied and submitted for approval.", "success");
       setShowOverrideModal(false);
@@ -176,7 +180,11 @@ export function ForecastOverrides() {
     );
 
     try {
-      await planningService.updateForecast(id, { status: "Approved" });
+      if (approveForecast) {
+        await approveForecast(id, currentUserName);
+      } else {
+        await planningService.updateForecast(id, { status: "Approved" });
+      }
       addToast("Forecast approved & released to MRP Master Production Schedule.", "success");
     } catch (err) {
       console.error("Failed to approve forecast:", err);
@@ -192,9 +200,10 @@ export function ForecastOverrides() {
     );
 
     try {
-      await planningService.updateForecast(id, { status: "Rejected", overrideQuantity: 0 });
       if (rejectForecast) {
-        rejectForecast(id);
+        await rejectForecast(id);
+      } else {
+        await planningService.updateForecast(id, { status: "Rejected", overrideQuantity: 0 });
       }
       addToast("Forecast override rejected.", "info");
     } catch (err) {
@@ -209,7 +218,11 @@ export function ForecastOverrides() {
     setForecastsList((prev) => prev.filter((f) => f.id !== id));
 
     try {
-      await planningService.deleteForecast(id);
+      if (deleteForecast) {
+        await deleteForecast(id);
+      } else {
+        await planningService.deleteForecast(id);
+      }
       addToast(`Forecast record for period ${period || id} deleted successfully from database.`, "success");
     } catch (err) {
       console.error("Failed to delete forecast:", err);
@@ -240,22 +253,21 @@ export function ForecastOverrides() {
     };
 
     try {
-      const res = await planningService.createForecast(payload);
-      const created = res?.data !== undefined ? res.data : res;
+      const created = addForecast
+        ? await addForecast(payload)
+        : await planningService.createForecast(payload);
+      const rawCreated = created?.data !== undefined ? created.data : created;
       const [normalized] = normalizeForecasts([
         {
           ...payload,
-          ...created,
-          productCode: created?.productCode || newRecord.skuCode,
-          productName: created?.productName || newRecord.productName,
-          uom: created?.uom || newRecord.uom,
+          ...rawCreated,
+          productCode: rawCreated?.productCode || newRecord.skuCode,
+          productName: rawCreated?.productName || newRecord.productName,
+          uom: rawCreated?.uom || newRecord.uom,
         },
       ]);
 
-      setForecastsList((prev) => [normalized, ...prev]);
-      if (addForecast) {
-        addForecast(normalized);
-      }
+      setForecastsList((prev) => [normalized, ...prev.filter((f) => f.id !== normalized.id)]);
       addToast("New forecast horizon record created successfully in database.", "success");
       setShowCreateModal(false);
     } catch (err) {
@@ -355,7 +367,7 @@ export function ForecastOverrides() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -381,7 +393,7 @@ export function ForecastOverrides() {
       <Card style={{ padding: "20px", minWidth: 0, width: "100%", boxSizing: "border-box", background: "white", border: "1px solid #E8DDCF", borderRadius: "16px" }}>
         {/* Controls toolbar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-          <div style={{ position: "relative", flex: 1, minWidth: "240px", maxWidth: "450px" }}>
+          <div style={{ position: "relative", flex: 1, minWidth: "min(100%, 240px)", maxWidth: "450px" }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"
@@ -620,7 +632,7 @@ export function ForecastOverrides() {
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
             overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Adjust Forecast Override: {selectedForecast.period}
               </h2>
@@ -641,7 +653,7 @@ export function ForecastOverrides() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Baseline Volume</label>
                   <input
@@ -728,7 +740,7 @@ export function ForecastOverrides() {
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
             overflow: "hidden"
           }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid #E8DDCF", backgroundColor: "#FAF8F5" }}>
               <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Create New Forecast Horizon Record
               </h2>
@@ -776,7 +788,7 @@ export function ForecastOverrides() {
                 </select>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Baseline Volume</label>
                   <input

@@ -126,7 +126,7 @@ Verification Hash: ${release.verificationHash || release.hash || '—'}
       </div>
 
       {/* KPI Overview Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <Card style={{ padding: "18px 20px", borderRadius: "14px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: "13px", color: "#6B5B4E", fontWeight: 600 }}>Approved Releases</span>
@@ -301,7 +301,7 @@ Verification Hash: ${release.verificationHash || release.hash || '—'}
             boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
             overflow: "hidden"
           }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <div style={{ width: "32px", height: "32px", borderRadius: "8px", backgroundColor: "rgba(200, 149, 71, 0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <Award size={18} color="#C89547" />
@@ -325,7 +325,7 @@ Verification Hash: ${release.verificationHash || release.hash || '—'}
                 <div style={{ fontSize: "13px", color: "#6B5B4E" }}>Approved by: {selectedRelease.approvedBy} &bull; {selectedRelease.date}</div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid #E8DDCF" }}>
                   <span style={{ fontSize: "11px", color: "#6B5B4E", display: "block" }}>Lot Status</span>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: "#8B6914" }}>Commercial Release</span>

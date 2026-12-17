@@ -203,12 +203,12 @@ export function CISavings() {
         }
       >
         <form onSubmit={handleConfirmVerification} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          <div style={{ padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+          <div className="responsive-split-2" style={{ padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "grid",  gap: "8px", fontSize: "12px" }}>
             <div>Projected Target: <strong>{selectedProject?.projected}</strong></div>
             <div>Realized to Date: <strong style={{ color: "#059669" }}>{selectedProject?.actual}</strong></div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Audited Savings Amount ($) *
@@ -256,7 +256,7 @@ export function CISavings() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Executive Sign-off Officer *

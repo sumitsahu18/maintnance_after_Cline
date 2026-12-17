@@ -256,7 +256,7 @@ export function Dispatch() {
                   boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: "260px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: "min(100%, 260px)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: "14px", color: "#8C5B23" }}>
                       {d.id}
@@ -369,7 +369,7 @@ export function Dispatch() {
       {isCreateModalOpen && (
         <div className="modal-backdrop" onClick={() => !submitting && setIsCreateModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "540px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Truck size={18} color="#8C5B23" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -395,7 +395,7 @@ export function Dispatch() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Freight Payload (Quantity) *</label>
                   <input
@@ -435,7 +435,7 @@ export function Dispatch() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Trailer #</label>
                   <input
@@ -485,7 +485,7 @@ export function Dispatch() {
       {editingDispatch && (
         <div className="modal-backdrop" onClick={() => !submitting && setEditingDispatch(null)}>
           <div className="modal-content" style={{ maxWidth: "540px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Edit Dispatch: {editingDispatch.id}
               </h2>
@@ -495,7 +495,7 @@ export function Dispatch() {
             </div>
 
             <form onSubmit={handleUpdateDispatch} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Freight Payload (Quantity) *</label>
                   <input
@@ -532,7 +532,7 @@ export function Dispatch() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Trailer #</label>
                   <input
@@ -584,7 +584,7 @@ export function Dispatch() {
       {deleteTarget && (
         <div className="modal-backdrop" onClick={() => !submitting && setDeleteTarget(null)}>
           <div className="modal-content" style={{ maxWidth: "440px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#DC2626" }}>
                 <AlertTriangle size={20} />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "#2d2825", margin: 0 }}>

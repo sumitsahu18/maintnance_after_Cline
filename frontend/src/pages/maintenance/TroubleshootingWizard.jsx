@@ -393,7 +393,7 @@ export function TroubleshootingWizard() {
         )}
 
         {/* Wizard Controls Footer */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border-subtle)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid var(--border-subtle)" }}>
           <Button
             variant="secondary"
             icon={ArrowLeft}

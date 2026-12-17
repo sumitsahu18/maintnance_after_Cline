@@ -89,7 +89,7 @@ export function Asset360Page() {
             <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Select Asset:</span>
             <select
               className="form-select"
-              style={{ height: "36px", minWidth: "220px", fontWeight: 700 }}
+              style={{ height: "36px", minWidth: "min(100%, 220px)", fontWeight: 700 }}
               value={currentAsset.id}
               onChange={(e) => handleAssetSelect(e.target.value)}
             >
@@ -120,11 +120,11 @@ export function Asset360Page() {
       </div>
 
       {/* Asset Hero & Condition Telemetry Overview */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "20px" }}>
         
         {/* Machine Identity & Status Card */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "14px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "14px" }}>
             <div>
               <span style={{ fontSize: "11px", fontWeight: 700, color: "#38BDF8", textTransform: "uppercase", letterSpacing: "0.05em" }}>
                 {currentAsset.type}
@@ -145,7 +145,7 @@ export function Asset360Page() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px", borderTop: "1px solid var(--border-subtle)", paddingTop: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "10px", fontSize: "12px", borderTop: "1px solid var(--border-subtle)", paddingTop: "12px" }}>
             <div>
               <span style={{ color: "var(--text-muted)" }}>Plant:</span>
               <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{currentAsset.plant}</div>
@@ -203,7 +203,7 @@ export function Asset360Page() {
             Condition Monitoring Telemetry
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
             <div style={{ padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
               <div style={{ fontSize: "11px", color: "var(--text-muted)", textTransform: "uppercase" }}>Vibration RMS</div>
               <div style={{ fontSize: "20px", fontWeight: 800, color: currentAsset.vibration > 3.0 ? "#EF4444" : "#10B981", fontFamily: "var(--font-mono)", marginTop: "4px" }}>
@@ -327,7 +327,7 @@ export function Asset360Page() {
         {/* Tab 1: Work Orders */}
         {activeTab === "workOrders" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h4 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Maintenance Work Orders Log
               </h4>
@@ -413,7 +413,7 @@ export function Asset360Page() {
         {/* Tab 2: PM Schedules */}
         {activeTab === "pm" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h4 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
                 Scheduled Preventive Maintenance Plans
               </h4>
@@ -501,7 +501,7 @@ export function Asset360Page() {
         {/* Tab 3: Spare Parts BOM */}
         {activeTab === "bom" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <h4 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>
                   Equipment Bill of Materials (BOM)
@@ -584,7 +584,7 @@ export function Asset360Page() {
         {/* Tab 4: Live Telemetry */}
         {activeTab === "iot" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#10B981" }} />
                 <h4 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>

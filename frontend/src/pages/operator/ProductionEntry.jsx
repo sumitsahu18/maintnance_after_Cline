@@ -512,7 +512,7 @@ export function ProductionEntry() {
               <Badge variant="amber">IDLE — WAITING FOR JOB</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
               <div style={{ padding: "16px", borderRadius: "10px", backgroundColor: "#FDFBF8", border: "1px solid #E8DDCF" }}>
                 <div style={{ fontSize: "11px", fontWeight: 800, color: "#B27E33", textTransform: "uppercase", marginBottom: "6px" }}>Step 1</div>
                 <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", marginBottom: "4px" }}>Acknowledge SOP</div>
@@ -636,7 +636,7 @@ export function ProductionEntry() {
           </Card>
 
           {/* GUIDED STEP BAR — SHOWS ONE CLEAN STEP AT A TIME */}
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${operatorStage === "PROCESSING" ? 4 : 3}, minmax(0, 1fr))`, gap: "10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 135px), 1fr))", gap: "10px" }}>
             {(operatorStage === "PROCESSING" ? processingStepsList : packagingStepsList).map((step) => {
               const currentStep = operatorStage === "PROCESSING" ? processingPanelStep : packagingPanelStep;
               const isSelected = currentStep === step.id;
@@ -697,7 +697,7 @@ export function ProductionEntry() {
                     </Button>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
                     {(Array.isArray(serverData?.recipeSteps) && serverData.recipeSteps.length > 0 ? serverData.recipeSteps : [
                       { step: 1, title: "1. Raw Material Prep & Weighing", detail: "Stage and weigh raw materials & verify lot traceability" },
                       { step: 2, title: "2. Mixing & Formulation", detail: "Blend ingredients per active batch BOM & target parameters" },
@@ -780,7 +780,7 @@ export function ProductionEntry() {
                       </select>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
                       <div>
                         <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>Target Scale ({activeOrder.unit || "lbs"})</label>
                         <input type="number" value={targetKg} onChange={(e) => setTargetKg(e.target.value)} className="input-field" style={{ width: "100%", marginTop: "4px" }} />
@@ -800,7 +800,7 @@ export function ProductionEntry() {
                     </Button>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: "18px", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", marginTop: "18px", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)" }}>
                     <Button variant="secondary" onClick={() => setProcessingPanelStep(1)}>
                       <ArrowLeft size={15} /> Back: Recipe &amp; CCP
                     </Button>
@@ -822,7 +822,7 @@ export function ProductionEntry() {
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
                       <div>
                         <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>Core Meat Temp (°C)</label>
                         <input type="number" value={vesselTemp} onChange={(e) => setVesselTemp(e.target.value)} className="input-field" style={{ width: "100%", marginTop: "4px" }} />
@@ -842,7 +842,7 @@ export function ProductionEntry() {
                     </Button>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: "18px", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", marginTop: "18px", paddingTop: "14px", borderTop: "1px solid var(--border-subtle)" }}>
                     <Button variant="secondary" onClick={() => setProcessingPanelStep(2)}>
                       <ArrowLeft size={15} /> Back: Weigh Ingredients
                     </Button>
@@ -891,7 +891,7 @@ export function ProductionEntry() {
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               {packagingPanelStep === 1 && (
                 <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "16px" }}>
                     {/* Produced Quantity Card */}
                     <Card style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "20px", borderTop: "4px solid #C89547", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -948,7 +948,7 @@ export function ProductionEntry() {
 
                     {/* Scrap Count Card */}
                     <Card style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "20px", borderTop: "4px solid #EF4444", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                           <AlertOctagon size={18} color="#DC2626" />
                           <div>
@@ -1013,7 +1013,7 @@ export function ProductionEntry() {
 
               {packagingPanelStep === 2 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "16px" }}>
                     {/* Upstream WIP Link Card */}
                     <Card style={{ backgroundColor: "#FFFFFF", padding: "20px", border: "1px solid var(--border-subtle)", borderTop: "4px solid #C89547" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
@@ -1061,7 +1061,7 @@ export function ProductionEntry() {
                     </Card>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                     <Button variant="secondary" onClick={() => setPackagingPanelStep(1)}>
                       <ArrowLeft size={15} /> Back: Good &amp; Scrap Output
                     </Button>
@@ -1095,7 +1095,7 @@ export function ProductionEntry() {
                         <label style={{ fontSize: "11px", fontWeight: 700, color: "#8C5B23", display: "block", marginBottom: "4px" }}>
                           Target Storage Bin
                         </label>
-                        <select value={targetFgBin} onChange={(e) => setTargetFgBin(e.target.value)} className="input-field" style={{ width: "160px" }}>
+                        <select value={targetFgBin} onChange={(e) => setTargetFgBin(e.target.value)} className="input-field" style={{ width: "min(100%, 160px)" }}>
                           {(serverData?.locationBins && serverData.locationBins.length > 0 ? serverData.locationBins : [
                             { binCode: "COLD-BAY-02" }, { binCode: "FREEZER-01" }, { binCode: "STAGING-OUT-01" }
                           ]).map((bin) => (

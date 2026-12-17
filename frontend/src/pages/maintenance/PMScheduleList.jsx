@@ -548,7 +548,7 @@ export function PMScheduleList({ initialViewMode }) {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "14px",
           width: "100%"
         }}
@@ -1051,7 +1051,7 @@ export function PMScheduleList({ initialViewMode }) {
             {/* Modal Header */}
             <div
               style={{
-                display: "flex",
+                display: "flex", flexWrap: "wrap", gap: "8px",
                 justifyContent: "space-between",
                 alignItems: "center",
                 padding: "18px 24px",
@@ -1096,10 +1096,9 @@ export function PMScheduleList({ initialViewMode }) {
               </div>
 
               {/* Machine & Task Details Grid */}
-              <div
+              <div className="responsive-split-2"
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(2, 1fr)",
+                  display: "grid", 
                   gap: "14px",
                   padding: "16px",
                   backgroundColor: "var(--bg-card-subtle)",
@@ -1214,7 +1213,7 @@ export function PMScheduleList({ initialViewMode }) {
           <div className="modal-content" style={{ maxWidth: "520px", margin: "16px", borderRadius: "14px" }} onClick={(e) => e.stopPropagation()}>
             <div
               style={{
-                display: "flex",
+                display: "flex", flexWrap: "wrap", gap: "8px",
                 justifyContent: "space-between",
                 alignItems: "center",
                 padding: "18px 24px",
@@ -1280,7 +1279,7 @@ export function PMScheduleList({ initialViewMode }) {
                   </select>
                 </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-3" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Recurrence</label>
                   <select
@@ -1358,7 +1357,7 @@ export function PMScheduleList({ initialViewMode }) {
             style={{ maxWidth: "560px", margin: "16px", borderRadius: "14px", overflow: "hidden" }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <div style={{ padding: "8px", borderRadius: "8px", backgroundColor: "rgba(200, 149, 71, 0.15)", color: "#8C5B23" }}>
                   <Edit2 size={18} />
@@ -1393,7 +1392,7 @@ export function PMScheduleList({ initialViewMode }) {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Recurrence Frequency</label>
                   <select
@@ -1428,7 +1427,7 @@ export function PMScheduleList({ initialViewMode }) {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Assigned Technician</label>
                   <input

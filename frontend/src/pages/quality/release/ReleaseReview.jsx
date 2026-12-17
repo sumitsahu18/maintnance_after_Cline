@@ -458,7 +458,7 @@ export function ReleaseReview() {
 
       {/* Main Review Card */}
       <Card style={{ padding: "28px", borderRadius: "16px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF", display: "flex", flexDirection: "column", gap: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #E8DDCF", paddingBottom: "18px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #E8DDCF", paddingBottom: "18px" }}>
           <div>
             <div style={{ fontSize: "11px", fontWeight: 700, color: "#8B6914", textTransform: "uppercase" }}>Batch Quality Review</div>
             <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#2B1D11", margin: "4px 0 0 0" }}>
@@ -475,7 +475,7 @@ export function ReleaseReview() {
         </div>
 
         {/* Verification Checkpoint Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "14px" }}>
           <div style={{ padding: "16px", borderRadius: "12px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF" }}>
             <span style={{ fontSize: "11px", color: "#6B5B4E", display: "block", fontWeight: 700, textTransform: "uppercase" }}>CCP Temperature</span>
             <strong style={{ fontSize: "16px", fontWeight: 800, color: "#8B6914", marginTop: "6px", display: "block" }}>
@@ -524,7 +524,7 @@ export function ReleaseReview() {
               variant="primary" 
               icon={ShieldCheck} 
               onClick={() => setShowSignModal(true)} 
-              style={{ flex: 1, minWidth: "200px", padding: "14px 20px", fontSize: "14px", justifyContent: "center" }}
+              style={{ flex: 1, minWidth: "min(100%, 200px)", padding: "14px 20px", fontSize: "14px", justifyContent: "center" }}
             >
               Approve & Release (21 CFR Part 11)
             </Button>
@@ -532,7 +532,7 @@ export function ReleaseReview() {
               variant="outline" 
               icon={AlertOctagon} 
               onClick={handleBlock} 
-              style={{ flex: 1, minWidth: "200px", padding: "14px 20px", fontSize: "14px", justifyContent: "center", color: "#B91C1C", borderColor: "#E8DDCF" }}
+              style={{ flex: 1, minWidth: "min(100%, 200px)", padding: "14px 20px", fontSize: "14px", justifyContent: "center", color: "#B91C1C", borderColor: "#E8DDCF" }}
             >
               Block & HOLD
             </Button>
@@ -612,7 +612,7 @@ export function ReleaseReview() {
             boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
             overflow: "hidden"
           }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid #E8DDCF", display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FAF8F5" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <div style={{ width: "32px", height: "32px", borderRadius: "8px", backgroundColor: "rgba(200, 149, 71, 0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <Lock size={18} color="#C89547" />

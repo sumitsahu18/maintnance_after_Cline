@@ -4,8 +4,14 @@ exports.planningRoutes = planningRoutes;
 const planning_controller_js_1 = require("./planning.controller.js");
 const production_controller_js_1 = require("../production/production.controller.js");
 const authenticate_js_1 = require("../../middleware/authenticate.js");
+const authorize_js_1 = require("../../middleware/authorize.js");
+const planningRoles = (0, authorize_js_1.authorizeRoles)([
+    "planner", "plant_manager", "supervisor", "line_lead",
+    "admin", "company_admin", "system_admin", "super_admin", "master_admin",
+]);
 async function planningRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
+    fastify.addHook("preHandler", planningRoles);
     // Planning Command Center Dashboard KPI Summary
     fastify.get("/dashboard", { schema: { tags: ["Planning & Demand"], summary: "Planning Command Center Dashboard KPI Summary" } }, planning_controller_js_1.planningController.getPlanningDashboardSummary.bind(planning_controller_js_1.planningController));
     fastify.get("/summary", { schema: { tags: ["Planning & Demand"], summary: "Planning Command Center Dashboard KPI Summary" } }, planning_controller_js_1.planningController.getPlanningDashboardSummary.bind(planning_controller_js_1.planningController));
@@ -38,7 +44,10 @@ async function planningRoutes(fastify) {
     // Forecast Engine & APS & MRP
     fastify.post("/forecast/run", { schema: { tags: ["Planning & Demand"], summary: "Execute Statistical Forecast Engine" } }, planning_controller_js_1.planningController.runForecast.bind(planning_controller_js_1.planningController));
     fastify.get("/aps/schedules", { schema: { tags: ["Planning & Demand"], summary: "List Multi-Line APS Gantt Schedules" } }, planning_controller_js_1.planningController.getApsSchedules.bind(planning_controller_js_1.planningController));
-    fastify.post("/aps/schedules", { schema: { tags: ["Planning & Demand"], summary: "Publish APS Schedule" } }, planning_controller_js_1.planningController.createApsSchedule.bind(planning_controller_js_1.planningController));
+    fastify.post("/aps/schedules", { schema: { tags: ["Planning & Demand"], summary: "Create APS Schedule" } }, planning_controller_js_1.planningController.createApsSchedule.bind(planning_controller_js_1.planningController));
+    fastify.patch("/aps/schedules/:id", { schema: { tags: ["Planning & Demand"], summary: "Update APS Schedule" } }, planning_controller_js_1.planningController.updateApsSchedule.bind(planning_controller_js_1.planningController));
+    fastify.put("/aps/schedules/:id", { schema: { tags: ["Planning & Demand"], summary: "Update APS Schedule" } }, planning_controller_js_1.planningController.updateApsSchedule.bind(planning_controller_js_1.planningController));
+    fastify.post("/aps/schedules/:id/approve", { schema: { tags: ["Planning & Demand"], summary: "Approve APS Schedule" } }, planning_controller_js_1.planningController.approveApsSchedule.bind(planning_controller_js_1.planningController));
     fastify.patch("/aps/schedules/:id/reschedule", { schema: { tags: ["Planning & Demand"], summary: "Reschedule APS Order" } }, planning_controller_js_1.planningController.rescheduleApsSchedule.bind(planning_controller_js_1.planningController));
     fastify.post("/aps/reschedule", { schema: { tags: ["Planning & Demand"], summary: "Reschedule APS Order" } }, planning_controller_js_1.planningController.rescheduleApsSchedule.bind(planning_controller_js_1.planningController));
     fastify.post("/aps/schedules/:id/split", { schema: { tags: ["Planning & Demand"], summary: "Split APS Order" } }, planning_controller_js_1.planningController.splitApsSchedule.bind(planning_controller_js_1.planningController));
@@ -51,6 +60,8 @@ async function planningRoutes(fastify) {
     fastify.get("/mrp/net-requirements", { schema: { tags: ["Planning & Demand"], summary: "Calculate MRP Net Requirements & Shortages" } }, planning_controller_js_1.planningController.getMrpExplosion.bind(planning_controller_js_1.planningController));
     fastify.post("/mrp/net-requirements", { schema: { tags: ["Planning & Demand"], summary: "Calculate MRP Net Requirements & Shortages" } }, planning_controller_js_1.planningController.getMrpExplosion.bind(planning_controller_js_1.planningController));
     fastify.post("/mrp/net-requirements/generate", { schema: { tags: ["Planning & Demand"], summary: "Generate Fresh MRP Requirements from Demand & BOMs" } }, planning_controller_js_1.planningController.generateMrpRequirements.bind(planning_controller_js_1.planningController));
+    fastify.post("/mrp/net-requirements/:id/approve", { schema: { tags: ["Planning & Demand"], summary: "Approve MRP Requirement Plan" } }, planning_controller_js_1.planningController.approveMrpRequirement.bind(planning_controller_js_1.planningController));
+    fastify.post("/mrp/approve", { schema: { tags: ["Planning & Demand"], summary: "Approve MRP Plans" } }, planning_controller_js_1.planningController.approveMrpRequirement.bind(planning_controller_js_1.planningController));
     fastify.get("/mrp/net-requirements/:id", { schema: { tags: ["Planning & Demand"], summary: "Get MRP Net Requirement By ID" } }, planning_controller_js_1.planningController.getMrpRequirementById.bind(planning_controller_js_1.planningController));
     fastify.patch("/mrp/net-requirements/:id", { schema: { tags: ["Planning & Demand"], summary: "Update MRP Net Requirement" } }, planning_controller_js_1.planningController.updateMrpRequirement.bind(planning_controller_js_1.planningController));
     fastify.put("/mrp/net-requirements/:id", { schema: { tags: ["Planning & Demand"], summary: "Update MRP Net Requirement" } }, planning_controller_js_1.planningController.updateMrpRequirement.bind(planning_controller_js_1.planningController));

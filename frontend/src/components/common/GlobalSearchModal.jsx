@@ -177,7 +177,7 @@ export function GlobalSearchModal() {
               position: "absolute",
               left: "14px",
               top: "50%",
-              transform: "translateY(-50)",
+              transform: "translateY(-50%)",
               color: "var(--text-muted)"
             }}
           />
@@ -207,12 +207,14 @@ export function GlobalSearchModal() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
+                    gap: "10px",
                     padding: "12px 14px",
                     borderRadius: "8px",
                     backgroundColor: "var(--bg-card-subtle)",
                     border: "1px solid var(--border-subtle)",
                     cursor: "pointer",
-                    transition: "all 0.15s ease"
+                    transition: "all 0.15s ease",
+                    minWidth: 0
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.borderColor = "var(--primary-color, #E07A5F)";
@@ -223,32 +225,33 @@ export function GlobalSearchModal() {
                     e.currentTarget.style.backgroundColor = "var(--bg-card-subtle)";
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0, flex: 1 }}>
                     <div
                       style={{
                         padding: "8px",
                         borderRadius: "6px",
                         backgroundColor: "rgba(224, 122, 95, 0.12)",
-                        color: "var(--primary-color, #E07A5F)"
+                        color: "var(--primary-color, #E07A5F)",
+                        flexShrink: 0
                       }}
                     >
                       <Icon size={16} />
                     </div>
-                    <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)", wordBreak: "break-word" }}>
                           {res.title}
                         </span>
-                        <span style={{ fontSize: "10px", padding: "1px 6px", borderRadius: "4px", backgroundColor: "#1E293B", color: "#94A3B8" }}>
+                        <span style={{ fontSize: "10px", padding: "1px 6px", borderRadius: "4px", backgroundColor: "#1E293B", color: "#94A3B8", flexShrink: 0 }}>
                           {res.type}
                         </span>
                       </div>
-                      <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px" }}>
+                      <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px", wordBreak: "break-word" }}>
                         {res.subtitle}
                       </p>
                     </div>
                   </div>
-                  <ArrowRight size={16} color="var(--text-muted)" />
+                  <ArrowRight size={16} color="var(--text-muted)" style={{ flexShrink: 0 }} />
                 </div>
               );
             })}

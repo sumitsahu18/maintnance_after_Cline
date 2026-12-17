@@ -129,7 +129,7 @@ export function Profile() {
       </div>
 
       {/* Profile Overview & Stats Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "20px" }}>
         {/* Officer Card */}
         <Card style={{ 
           display: "flex", 
@@ -205,9 +205,8 @@ export function Profile() {
         </Card>
 
         {/* Key Metrics Grid */}
-        <Card style={{ 
-          display: "grid", 
-          gridTemplateColumns: "1fr 1fr", 
+        <Card className="responsive-split-2" style={{ 
+          display: "grid",  
           gap: "16px", 
           padding: "24px", 
           borderRadius: "16px",
@@ -254,7 +253,7 @@ export function Profile() {
 
       {/* Certifications Section */}
       <Card style={{ padding: "26px", borderRadius: "16px", background: "white", border: "1px solid #E8DDCF" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", borderBottom: "1px solid #E8DDCF", paddingBottom: "14px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", borderBottom: "1px solid #E8DDCF", paddingBottom: "14px" }}>
           <div>
             <h3 style={{ fontSize: "17px", fontWeight: 800, color: "#2B1D11", display: "flex", alignItems: "center", gap: "8px", margin: 0 }}>
               <Award size={22} color="#8B6914" />
@@ -362,7 +361,7 @@ export function Profile() {
             border: "1px solid #E8DDCF",
             boxShadow: "0 20px 40px rgba(0,0,0,0.2)"
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", borderBottom: "1px solid #E8DDCF", paddingBottom: "12px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", borderBottom: "1px solid #E8DDCF", paddingBottom: "12px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <KeyRound size={22} color="#8B6914" />
                 <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 800, color: "#2B1D11" }}>

@@ -62,12 +62,12 @@ export function NotificationsPage() {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "24px", width: "100%", minWidth: 0 }}>
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <h1 style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px", width: "100%" }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", margin: 0, lineHeight: 1.2 }}>
               Notifications & Maintenance Alerts
             </h1>
           </div>
@@ -94,7 +94,7 @@ export function NotificationsPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Unread Alerts"
           value={unreadNotifCount.toString()}
@@ -185,7 +185,7 @@ export function NotificationsPage() {
                   transition: "all 0.15s ease"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: 1, minWidth: "260px" }}>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: 1, minWidth: "min(100%, 260px)" }}>
                   <div style={{ marginTop: "2px" }}>{getNotifIcon(n.type)}</div>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -259,22 +259,39 @@ export function NotificationsPage() {
 
       {/* ALERT SETTINGS MODAL */}
       {isPrefModalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-content" style={{ maxWidth: "480px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-              <h2 style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)" }}>
+        <div className="modal-backdrop" onClick={() => setIsPrefModalOpen(false)}>
+          <div className="modal-content" style={{ maxWidth: "480px" }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 style={{ fontSize: "17px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
                 Notification & Alert Preferences
               </h2>
-              <button onClick={() => setIsPrefModalOpen(false)} style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
-                <X size={18} />
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setIsPrefModalOpen(false)}
+                style={{
+                  background: "var(--bg-card-subtle, #FAF6F0)",
+                  border: "1px solid var(--border-subtle, #EFEAE2)",
+                  borderRadius: "8px",
+                  width: "32px",
+                  height: "32px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "var(--text-muted)",
+                  cursor: "pointer",
+                  flexShrink: 0
+                }}
+              >
+                <X size={16} />
               </button>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", backgroundColor: "var(--bg-card-subtle, #FAF6F0)", borderRadius: "8px", border: "1px solid var(--border-subtle, #EFEAE2)" }}>
-                <div>
-                  <strong style={{ color: "var(--text-primary, #2B1D11)", fontSize: "13px" }}>Critical P1 Breakdown SMS Alerts</strong>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted, #8C7B6E)" }}>Receive immediate SMS for line down events</div>
+            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "12px 14px", backgroundColor: "var(--bg-card-subtle, #FAF6F0)", borderRadius: "10px", border: "1px solid var(--border-subtle, #EFEAE2)", cursor: "pointer" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <strong style={{ color: "var(--text-primary, #2B1D11)", fontSize: "13px", display: "block" }}>Critical P1 Breakdown SMS Alerts</strong>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted, #8C7B6E)", marginTop: "2px" }}>Receive immediate SMS for line down events</div>
                 </div>
                 <input
                   type="checkbox"
@@ -285,14 +302,14 @@ export function NotificationsPage() {
                     });
                     addToast("SMS alert preference updated.", "info");
                   }}
-                  style={{ width: "18px", height: "18px", accentColor: "#C89547", cursor: "pointer" }}
+                  style={{ width: "18px", height: "18px", accentColor: "#C89547", cursor: "pointer", flexShrink: 0 }}
                 />
-              </div>
+              </label>
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", backgroundColor: "var(--bg-card-subtle, #FAF6F0)", borderRadius: "8px", border: "1px solid var(--border-subtle, #EFEAE2)" }}>
-                <div>
-                  <strong style={{ color: "var(--text-primary, #2B1D11)", fontSize: "13px" }}>PM Due & Overdue Email Digests</strong>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted, #8C7B6E)" }}>Daily 06:00 shift dispatch summaries</div>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "12px 14px", backgroundColor: "var(--bg-card-subtle, #FAF6F0)", borderRadius: "10px", border: "1px solid var(--border-subtle, #EFEAE2)", cursor: "pointer" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <strong style={{ color: "var(--text-primary, #2B1D11)", fontSize: "13px", display: "block" }}>PM Due & Overdue Email Digests</strong>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted, #8C7B6E)", marginTop: "2px" }}>Daily 06:00 shift dispatch summaries</div>
                 </div>
                 <input
                   type="checkbox"
@@ -303,14 +320,14 @@ export function NotificationsPage() {
                     });
                     addToast("Email alert preference updated.", "info");
                   }}
-                  style={{ width: "18px", height: "18px", accentColor: "#C89547", cursor: "pointer" }}
+                  style={{ width: "18px", height: "18px", accentColor: "#C89547", cursor: "pointer", flexShrink: 0 }}
                 />
-              </div>
+              </label>
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", backgroundColor: "var(--bg-card-subtle, #FAF6F0)", borderRadius: "8px", border: "1px solid var(--border-subtle, #EFEAE2)" }}>
-                <div>
-                  <strong style={{ color: "var(--text-primary, #2B1D11)", fontSize: "13px" }}>IoT Anomaly Audio Alert</strong>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted, #8C7B6E)" }}>Sound audible alarm when vibration exceeds 3.5 mm/s</div>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "12px 14px", backgroundColor: "var(--bg-card-subtle, #FAF6F0)", borderRadius: "10px", border: "1px solid var(--border-subtle, #EFEAE2)", cursor: "pointer" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <strong style={{ color: "var(--text-primary, #2B1D11)", fontSize: "13px", display: "block" }}>IoT Anomaly Audio Alert</strong>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted, #8C7B6E)", marginTop: "2px" }}>Sound audible alarm when vibration exceeds 3.5 mm/s</div>
                 </div>
                 <input
                   type="checkbox"
@@ -321,15 +338,18 @@ export function NotificationsPage() {
                     });
                     addToast("Audio alert preference updated.", "info");
                   }}
-                  style={{ width: "18px", height: "18px", accentColor: "#C89547", cursor: "pointer" }}
+                  style={{ width: "18px", height: "18px", accentColor: "#C89547", cursor: "pointer", flexShrink: 0 }}
                 />
-              </div>
+              </label>
+            </div>
 
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "10px" }}>
-                <Button variant="primary" onClick={() => setIsPrefModalOpen(false)}>
-                  Save Preferences
-                </Button>
-              </div>
+            <div className="modal-footer">
+              <Button variant="secondary" onClick={() => setIsPrefModalOpen(false)}>
+                Close
+              </Button>
+              <Button variant="primary" onClick={() => setIsPrefModalOpen(false)}>
+                Save Preferences
+              </Button>
             </div>
           </div>
         </div>

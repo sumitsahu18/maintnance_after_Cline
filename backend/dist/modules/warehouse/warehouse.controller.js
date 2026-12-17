@@ -68,8 +68,9 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async scanBarcode(request, reply) {
-        const barcode = request.body?.barcode || "";
-        const data = await warehouse_service_js_1.warehouseService.scanBarcode(request.user.tenantId, barcode);
+        const body = request.body || {};
+        const barcode = body.barcode || "";
+        const data = await warehouse_service_js_1.warehouseService.scanBarcode(request.user.tenantId, barcode, body);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Barcode scanned & validated"));
     }
     async getInventoryStatus(request, reply) {
@@ -433,6 +434,10 @@ class WarehouseController {
     async getPalletsContainers(request, reply) {
         const data = await warehouse_service_js_1.warehouseService.getPalletsContainers(request.user.tenantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
+    }
+    async createPalletContainer(request, reply) {
+        const data = await warehouse_service_js_1.warehouseService.createPalletContainer(request.user.tenantId, request.body || {});
+        return reply.code(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async loadPalletContainer(request, reply) {
         const id = request.params?.id || request.body?.id || "";

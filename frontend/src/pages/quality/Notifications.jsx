@@ -158,7 +158,7 @@ export function Notifications() {
       </div>
 
       {/* KPI Tickers */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <Card style={{ padding: "18px 20px", borderRadius: "14px", background: "white", border: "1px solid #E8DDCF", display: "flex", alignItems: "center", gap: "14px" }}>
           <div style={{ width: "42px", height: "42px", borderRadius: "10px", background: "rgba(200, 149, 71, 0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Bell size={22} color="#8B6914" />

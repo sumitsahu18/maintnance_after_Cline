@@ -175,7 +175,7 @@ export function Batch360Traceability() {
 
           {/* Interactive Traceability Tree Graph */}
           <Card>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
               <div>
                 <h3 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)" }}>
                   Genealogical Node Network Graph: {selectedBatchId}

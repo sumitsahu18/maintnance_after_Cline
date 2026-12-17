@@ -15,8 +15,9 @@ export function ParetoChart({
   const maxCount = Math.max(...items.map((i) => i.count)) * 1.2 || 20;
 
   return (
-    <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "10px" }}>
-      <div style={{ position: "relative", height: `${height}px`, display: "flex", alignItems: "flex-end", gap: "16px", paddingBottom: "24px", borderBottom: "1px solid var(--border-subtle)" }}>
+    <div style={{ width: "100%", maxWidth: "100%", minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
+      <div className="scroll-x-touch" style={{ paddingBottom: "4px" }}>
+      <div style={{ position: "relative", height: `${height}px`, minWidth: items.length > 5 ? `${items.length * 56}px` : "100%", display: "flex", alignItems: "flex-end", gap: "clamp(6px, 2vw, 16px)", paddingBottom: "24px", borderBottom: "1px solid var(--border-subtle)" }}>
         {/* 80% Cumulative Cutoff Line */}
         <div style={{ position: "absolute", bottom: `${(80 / 100) * (height - 30) + 24}px`, left: 0, right: 0, borderTop: "1px dashed #DC2626", pointerEvents: "none", zIndex: 10 }}>
           <span style={{ position: "absolute", right: "0", top: "-16px", fontSize: "10px", color: "#DC2626", fontWeight: 800 }}>
@@ -43,12 +44,16 @@ export function ParetoChart({
               }}
               onMouseEnter={() => setHovered(idx)}
               onMouseLeave={() => setHovered(null)}
+              onClick={() => setHovered(isHovered ? null : idx)}
             >
               {isHovered && (
                 <div
                   style={{
                     position: "absolute",
                     bottom: `${barHeight + 12}px`,
+                    left: idx === 0 ? "0" : idx === items.length - 1 ? "auto" : "50%",
+                    right: idx === items.length - 1 ? "0" : "auto",
+                    transform: idx === 0 || idx === items.length - 1 ? "none" : "translateX(-50%)",
                     backgroundColor: "#FFFFFF",
                     border: "1px solid #E2D9CC",
                     borderRadius: "8px",
@@ -105,8 +110,9 @@ export function ParetoChart({
           );
         })}
       </div>
+      </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-secondary)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px", fontSize: "11px", color: "var(--text-secondary)" }}>
         <span>Top Defect Drivers (Pareto Distribution)</span>
         <span style={{ color: "#DC2626", fontWeight: 700 }}>Vital Few: Top 3 Modes</span>
       </div>

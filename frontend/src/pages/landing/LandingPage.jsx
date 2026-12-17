@@ -32,7 +32,9 @@ import {
   HelpCircle,
   AlertCircle,
   Mail,
-  Factory
+  Factory,
+  Menu,
+  X
 } from "lucide-react";
 import "./landing.css";
 
@@ -61,6 +63,7 @@ export function LandingPage() {
 
   // Demo Modal State
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [demoForm, setDemoForm] = useState({ name: "", email: "", plant: "" });
 
   // Plan Registration & Checkout Modal State
@@ -223,6 +226,7 @@ export function LandingPage() {
   };
 
   const handleNavClick = (route, sectionId) => {
+    setIsMobileMenuOpen(false);
     if (window.location.hash) {
       window.history.replaceState(null, "", window.location.pathname);
     }
@@ -282,7 +286,7 @@ export function LandingPage() {
           <div 
             className="landing-brand-logo" 
             onClick={() => handleNavClick("/", "home")}
-            style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}
+            style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", minWidth: 0 }}
           >
             {CLIENT_BRANDING.logoUrl ? (
               <div
@@ -305,10 +309,10 @@ export function LandingPage() {
                 />
               </div>
             ) : null}
-            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0 }}>
               <span
+                className="landing-brand-title"
                 style={{
-                  fontSize: "15px",
                   fontWeight: 900,
                   letterSpacing: "-0.3px",
                   color: "var(--text-primary, #261603)",
@@ -318,6 +322,7 @@ export function LandingPage() {
                 {CLIENT_BRANDING.primaryName} <span style={{ color: "#B27E33" }}>{CLIENT_BRANDING.accentName}</span>
               </span>
               <span
+                className="landing-brand-sub"
                 style={{
                   fontSize: "8px",
                   color: "var(--text-muted, #8C7B6E)",
@@ -356,8 +361,51 @@ export function LandingPage() {
             >
               {isAuthenticated ? "Enter Console" : "Login"}
             </button>
+            <button
+              type="button"
+              className="landing-mobile-menu-btn"
+              onClick={() => setIsMobileMenuOpen((v) => !v)}
+              aria-label="Toggle Navigation Menu"
+            >
+              {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile & Tablet Navigation Drawer */}
+        {isMobileMenuOpen && (
+          <div className="landing-mobile-drawer">
+            <span onClick={() => handleNavClick("/", "home")} className="landing-mobile-nav-link">Home</span>
+            <span onClick={() => handleNavClick("/features", "features")} className="landing-mobile-nav-link">Features</span>
+            <span onClick={() => handleNavClick("/why-us", "why-us")} className="landing-mobile-nav-link">Why GCM</span>
+            <span onClick={() => handleNavClick("/pricing", "pricing")} className="landing-mobile-nav-link">Pricing</span>
+            <span onClick={() => handleNavClick("/contact", "contact")} className="landing-mobile-nav-link">Contact</span>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", paddingTop: "8px", borderTop: "1px solid var(--border-subtle, #E8DDCF)" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsDemoModalOpen(true);
+                }}
+                className="landing-btn-demo"
+                style={{ flex: "1 1 140px", justifyContent: "center" }}
+              >
+                Request a Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleLaunchApp();
+                }}
+                className="landing-btn-login"
+                style={{ flex: "1 1 120px", justifyContent: "center" }}
+              >
+                {isAuthenticated ? "Enter Console" : "Login"}
+              </button>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* --------------------------------------------------------- */}
@@ -841,7 +889,7 @@ export function LandingPage() {
           {/* Footer Copyright Bottom Bar */}
           <div className="saas-footer-bottom">
             <div>© 2026 MaintenX OS. All rights reserved.</div>
-            <div style={{ display: "flex", gap: "20px" }}>
+            <div style={{ display: "flex", gap: "12px 20px", flexWrap: "wrap" }}>
               <span onClick={() => openLegalModal("privacy")} className="saas-legal-link">Privacy Policy</span>
               <span onClick={() => openLegalModal("terms")} className="saas-legal-link">Terms of Service</span>
               <span onClick={() => openLegalModal("compliance")} className="saas-legal-link">Compliance Disclosures</span>
@@ -869,13 +917,16 @@ export function LandingPage() {
           onClick={() => setIsDemoModalOpen(false)}
         >
           <div
+            className="landing-modal-card"
             style={{
               backgroundColor: "#FFFFFF",
               border: "1.5px solid var(--accent-amber, #C89547)",
               borderRadius: "18px",
-              padding: "32px",
+              padding: "clamp(18px, 4vw, 32px)",
               width: "100%",
               maxWidth: "480px",
+              maxHeight: "92dvh",
+              overflowY: "auto",
               boxShadow: "0 24px 60px rgba(70, 45, 15, 0.25)",
               color: "var(--text-primary, #2B1D11)",
               position: "relative"
@@ -982,7 +1033,7 @@ export function LandingPage() {
                 />
               </div>
 
-              <div style={{ display: "flex", gap: "10px", marginTop: "10px" }}>
+              <div style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => setIsDemoModalOpen(false)}
@@ -1038,13 +1089,16 @@ export function LandingPage() {
           onClick={() => setIsPlanModalOpen(false)}
         >
           <div
+            className="landing-modal-card"
             style={{
               backgroundColor: "#FFFFFF",
               border: "1.5px solid var(--accent-amber, #C89547)",
               borderRadius: "18px",
-              padding: "32px",
+              padding: "clamp(18px, 4vw, 32px)",
               width: "100%",
               maxWidth: "480px",
+              maxHeight: "92dvh",
+              overflowY: "auto",
               boxShadow: "0 24px 60px rgba(70, 45, 15, 0.25)",
               color: "var(--text-primary, #2B1D11)",
               position: "relative"
@@ -1113,12 +1167,12 @@ export function LandingPage() {
                   flexDirection: "column",
                   gap: "12px"
                 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                     <div>
                       <span style={{ fontSize: "11px", fontWeight: 700, color: "#8C7B6E", textTransform: "uppercase" }}>Organization</span>
                       <div style={{ fontSize: "15px", fontWeight: 800, color: "#2B1D11" }}>{currentCompanyName}</div>
                     </div>
-                    <div style={{ textAlign: "right" }}>
+                    <div>
                       <span style={{ fontSize: "11px", fontWeight: 700, color: "#8C7B6E", textTransform: "uppercase" }}>Current Plan</span>
                       <div style={{ fontSize: "13px", fontWeight: 700, color: "#B27E33" }}>{currentPlanName}</div>
                     </div>
@@ -1131,7 +1185,9 @@ export function LandingPage() {
                     border: "1.5px solid var(--accent-amber, #C89547)",
                     display: "flex",
                     justifyContent: "space-between",
-                    alignItems: "center"
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "8px"
                   }}>
                     <div>
                       <span style={{ fontSize: "10px", fontWeight: 800, color: "#059669", textTransform: "uppercase" }}>Target Plan</span>
@@ -1305,7 +1361,7 @@ export function LandingPage() {
                   </div>
 
                   {/* Row 2: Email + Phone */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <div className="grid-2" style={{ gap: "10px" }}>
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#2B1D11", marginBottom: "4px" }}>
                         <Mail size={12} style={{ display: "inline", marginRight: "4px" }} />
@@ -1451,7 +1507,7 @@ export function LandingPage() {
               </div>
 
               {/* Action Buttons */}
-              <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
+              <div style={{ display: "flex", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => setIsPlanModalOpen(false)}
@@ -1536,19 +1592,20 @@ export function LandingPage() {
             {/* Modal Header */}
             <div
               style={{
-                padding: "22px 28px 16px 28px",
+                padding: "clamp(14px, 3vw, 22px) clamp(16px, 4vw, 28px) 14px",
                 borderBottom: "1px solid var(--border-subtle, #E8DDCF)",
                 backgroundColor: "var(--bg-main, #F6F3EE)",
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center"
+                alignItems: "center",
+                gap: "10px"
               }}
             >
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <span style={{ fontSize: "11px", fontWeight: 800, color: "#B27E33", letterSpacing: "0.08em", textTransform: "uppercase" }}>
                   Legal & Regulatory Governance
                 </span>
-                <h3 style={{ fontSize: "19px", fontWeight: 850, color: "#2B1D11", margin: "2px 0 0 0" }}>
+                <h3 style={{ fontSize: "clamp(16px, 3.5vw, 19px)", fontWeight: 850, color: "#2B1D11", margin: "2px 0 0 0" }}>
                   MaintenX OS Trust Center
                 </h3>
               </div>
@@ -1560,7 +1617,8 @@ export function LandingPage() {
                   color: "#9C8C7E",
                   fontSize: "20px",
                   cursor: "pointer",
-                  padding: "4px 8px"
+                  padding: "4px 8px",
+                  flexShrink: 0
                 }}
               >
                 ✕
@@ -1569,11 +1627,12 @@ export function LandingPage() {
 
             {/* Navigation Tabs */}
             <div
+              className="tabs-nav-container"
               style={{
                 display: "flex",
                 borderBottom: "1px solid #E8DDCF",
                 backgroundColor: "#FFFFFF",
-                padding: "0 20px"
+                padding: "0 clamp(10px, 3vw, 20px)"
               }}
             >
               <button
@@ -1632,12 +1691,13 @@ export function LandingPage() {
             {/* Modal Body (Scrollable) */}
             <div
               style={{
-                padding: "24px 28px",
+                padding: "clamp(16px, 3vw, 24px) clamp(16px, 4vw, 28px)",
                 overflowY: "auto",
-                maxHeight: "56vh",
+                maxHeight: "56dvh",
                 fontSize: "13px",
                 lineHeight: 1.6,
-                color: "#4A3B2C"
+                color: "#4A3B2C",
+                WebkitOverflowScrolling: "touch"
               }}
             >
               {legalModalTab === "privacy" && (
@@ -1758,12 +1818,14 @@ export function LandingPage() {
             {/* Modal Footer */}
             <div
               style={{
-                padding: "14px 28px",
+                padding: "14px clamp(16px, 4vw, 28px)",
                 borderTop: "1px solid var(--border-subtle, #E8DDCF)",
                 backgroundColor: "var(--bg-main, #F6F3EE)",
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center"
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px"
               }}
             >
               <span style={{ fontSize: "11px", color: "#8C7B6E" }}>

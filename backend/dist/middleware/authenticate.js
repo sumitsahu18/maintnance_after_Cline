@@ -4,135 +4,87 @@ exports.authenticate = authenticate;
 const database_js_1 = require("../config/database.js");
 const index_js_1 = require("../db/schema/index.js");
 const drizzle_orm_1 = require("drizzle-orm");
+const AppError_js_1 = require("../shared/errors/AppError.js");
+/**
+ * Establish request identity exclusively from a verified JWT and the matching
+ * active user record. Tenant headers may confirm the claim but can never
+ * establish identity or switch a user into another tenant.
+ */
 async function authenticate(request, _reply) {
-    const headerTenantId = request.headers["x-tenant-id"]?.trim();
-    const headerTenantName = request.headers["x-tenant-name"]?.trim();
     try {
-        if (request.headers.authorization) {
-            await request.jwtVerify();
-        }
+        await request.jwtVerify();
     }
     catch {
-        // JWT verification failed — continue to fallback scoping
+        throw new AppError_js_1.UnauthorizedError("A valid authentication token is required", "UNAUTHORIZED");
     }
-    const currentUser = request.user;
-    // 1. If JWT decoded successfully
-    if (currentUser) {
-        if (headerTenantId) {
-            try {
-                const [t] = await database_js_1.db.select().from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.id, headerTenantId)).limit(1);
-                if (t) {
-                    currentUser.tenantId = headerTenantId;
-                }
-            }
-            catch (_) { }
-        }
-        if (currentUser.tenantId) {
-            try {
-                const [t] = await database_js_1.db.select().from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.id, currentUser.tenantId)).limit(1);
-                if (!t) {
-                    currentUser.tenantId = undefined;
-                }
-            }
-            catch (_) { }
-        }
-        if (!currentUser.tenantId) {
-            try {
-                const [demoTenant] = await database_js_1.db.select().from(index_js_1.tenants).limit(1);
-                currentUser.tenantId = demoTenant?.id;
-            }
-            catch (_) { }
-        }
-        if (!currentUser.plantId && currentUser.tenantId) {
-            try {
-                const [p] = await database_js_1.db.select().from(index_js_1.plants).where((0, drizzle_orm_1.eq)(index_js_1.plants.tenantId, currentUser.tenantId)).limit(1);
-                if (p)
-                    currentUser.plantId = p.id;
-            }
-            catch (_) { }
-        }
-        if (!currentUser.tenantId) {
-            currentUser.tenantId = headerTenantId || null;
-        }
-        return;
+    const claims = request.user;
+    if (!claims)
+        throw new AppError_js_1.UnauthorizedError("A valid authentication token is required", "UNAUTHORIZED");
+    const userId = claims?.userId || claims?.sub;
+    const tenantId = claims?.tenantId;
+    if (typeof userId !== "string" || typeof tenantId !== "string") {
+        throw new AppError_js_1.UnauthorizedError("Authentication token is missing required identity claims", "INVALID_TOKEN");
     }
-    // 2. If X-Tenant-Id header was provided
-    if (headerTenantId) {
-        try {
-            const [t] = await database_js_1.db.select().from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.id, headerTenantId)).limit(1);
-            if (t) {
-                const [p] = await database_js_1.db.select().from(index_js_1.plants).where((0, drizzle_orm_1.eq)(index_js_1.plants.tenantId, t.id)).limit(1);
-                request.user = {
-                    id: `admin-${t.id}`,
-                    tenantId: t.id,
-                    plantId: p?.id || "PLT-01",
-                    role: "admin",
-                    email: `admin@${t.slug || "maintenx.com"}`,
-                    isMasterAdmin: false,
-                };
-                return;
-            }
-        }
-        catch (e) {
-            console.warn("authenticate headerTenantId lookup failed:", e.message);
-        }
+    const headerTenantId = request.headers["x-tenant-id"]?.trim();
+    if (headerTenantId && headerTenantId !== tenantId) {
+        throw new AppError_js_1.UnauthorizedError("Requested tenant does not match the authenticated tenant", "TENANT_MISMATCH");
     }
-    // 3. If X-Tenant-Name was provided
-    if (headerTenantName) {
-        try {
-            const [t] = await database_js_1.db.select().from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.name, headerTenantName)).limit(1);
-            if (t) {
-                const [p] = await database_js_1.db.select().from(index_js_1.plants).where((0, drizzle_orm_1.eq)(index_js_1.plants.tenantId, t.id)).limit(1);
-                request.user = {
-                    id: `admin-${t.id}`,
-                    tenantId: t.id,
-                    plantId: p?.id || "PLT-01",
-                    role: "admin",
-                    email: `admin@${t.slug || "maintenx.com"}`,
-                    isMasterAdmin: false,
-                };
-                return;
-            }
-        }
-        catch (e) {
-            console.warn("authenticate headerTenantName lookup failed:", e.message);
-        }
+    const [identity] = await database_js_1.db
+        .select({
+        id: index_js_1.users.id,
+        tenantId: index_js_1.users.tenantId,
+        plantId: index_js_1.users.plantId,
+        roleId: index_js_1.users.roleId,
+        isMasterAdmin: index_js_1.users.isMasterAdmin,
+        status: index_js_1.users.status,
+    })
+        .from(index_js_1.users)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(index_js_1.users.id, userId), (0, drizzle_orm_1.eq)(index_js_1.users.tenantId, tenantId)))
+        .limit(1);
+    if (!identity || identity.status !== "ACTIVE") {
+        throw new AppError_js_1.UnauthorizedError("Authenticated account is unavailable", "INVALID_IDENTITY");
     }
-    // 4. Default Enterprise Tenant & Plant Fallback (ensures development, demo mode, and unauthenticated page loads never throw 500)
-    try {
-        const [demoTenant] = await database_js_1.db.select().from(index_js_1.tenants).limit(1);
-        if (demoTenant) {
-            const [demoPlant] = await database_js_1.db.select().from(index_js_1.plants).where((0, drizzle_orm_1.eq)(index_js_1.plants.tenantId, demoTenant.id)).limit(1);
-            request.user = {
-                id: `demo-${demoTenant.id}`,
-                userId: "4a9fe1e0-6512-444d-a639-25ca55ff4866",
-                tenantId: demoTenant.id,
-                plantId: demoPlant?.id || "PLT-01",
-                role: "admin",
-                email: `admin@${demoTenant.slug || "maintenx.com"}`,
-                isMasterAdmin: true,
-            };
-            return;
-        }
+    const assignedRoles = await database_js_1.db
+        .select({ id: index_js_1.roles.id, tenantId: index_js_1.roles.tenantId, code: index_js_1.roles.code, isSystem: index_js_1.roles.isSystem })
+        .from(index_js_1.roles)
+        .innerJoin(index_js_1.userRoles, (0, drizzle_orm_1.eq)(index_js_1.userRoles.roleId, index_js_1.roles.id))
+        .where((0, drizzle_orm_1.eq)(index_js_1.userRoles.userId, identity.id));
+    const directRoles = identity.roleId
+        ? await database_js_1.db
+            .select({ id: index_js_1.roles.id, tenantId: index_js_1.roles.tenantId, code: index_js_1.roles.code, isSystem: index_js_1.roles.isSystem })
+            .from(index_js_1.roles)
+            .where((0, drizzle_orm_1.eq)(index_js_1.roles.id, identity.roleId))
+            .limit(1)
+        : [];
+    const candidateRoles = [...directRoles, ...assignedRoles];
+    const primaryRole = candidateRoles.find((r) => r.tenantId === tenantId) ||
+        candidateRoles.find((r) => r.tenantId === null || r.isSystem) ||
+        candidateRoles[0];
+    if (primaryRole && !primaryRole.isSystem && primaryRole.tenantId && primaryRole.tenantId !== tenantId) {
+        throw new AppError_js_1.UnauthorizedError("Assigned role is outside the authenticated organization", "ROLE_TENANT_MISMATCH");
     }
-    catch (e) {
-        console.warn("authenticate default tenant fallback error:", e.message);
+    const [tenant] = await database_js_1.db.select({ id: index_js_1.tenants.id, status: index_js_1.tenants.status }).from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.id, tenantId)).limit(1);
+    if (!tenant || tenant.status !== "ACTIVE") {
+        throw new AppError_js_1.UnauthorizedError("Authenticated organization is unavailable", "TENANT_INACTIVE");
     }
-    // 5. Fallback safe dummy context
-    let fallbackTenantId = "0bf4f354-4e0e-41f3-9974-e24de98d25ff";
-    try {
-        const [t] = await database_js_1.db.select({ id: index_js_1.tenants.id }).from(index_js_1.tenants).limit(1);
-        if (t?.id)
-            fallbackTenantId = t.id;
+    const plantId = claims.plantId || identity.plantId;
+    if (plantId) {
+        const [plant] = await database_js_1.db
+            .select({ id: index_js_1.plants.id })
+            .from(index_js_1.plants)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(index_js_1.plants.id, plantId), (0, drizzle_orm_1.eq)(index_js_1.plants.tenantId, tenantId)))
+            .limit(1);
+        if (!plant)
+            throw new AppError_js_1.UnauthorizedError("Authenticated plant is outside the user's organization", "PLANT_MISMATCH");
     }
-    catch (_) { }
-    request.user = {
-        id: "admin-default",
-        userId: "4a9fe1e0-6512-444d-a639-25ca55ff4866",
-        tenantId: fallbackTenantId || headerTenantId || null,
-        plantId: "83c90534-4761-495c-b2bf-6a61de2260c4",
-        role: "admin",
-        email: "admin@maintenx.com",
-        isMasterAdmin: false,
-    };
+    // The signed role and permission claims are retained for compatibility with
+    // existing authorization flows. Privileged master access is sourced from
+    // the current database user record, not caller supplied headers.
+    claims.id = identity.id;
+    claims.userId = identity.id;
+    claims.tenantId = identity.tenantId;
+    claims.plantId = plantId;
+    claims.roleId = primaryRole?.id;
+    claims.role = primaryRole?.code || (identity.isMasterAdmin ? "master_admin" : "");
+    claims.isMasterAdmin = identity.isMasterAdmin;
 }

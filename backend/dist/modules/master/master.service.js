@@ -413,6 +413,9 @@ class MasterAdminService {
         if (!input.name || !input.admin || !input.adminEmail) {
             throw new AppError_js_1.ValidationError("Company name, administrator name, and email are required");
         }
+        const rawPassword = String(input.password || "").trim();
+        if (rawPassword.length < 6)
+            throw new AppError_js_1.ValidationError("A password of at least 6 characters is required for the initial administrator.");
         const client = await database_js_1.pool.connect();
         try {
             await client.query("BEGIN");
@@ -452,22 +455,14 @@ class MasterAdminService {
             // 3. Create Admin User
             const [firstName, ...lastNames] = input.admin.trim().split(" ");
             const lastName = lastNames.join(" ") || "Admin";
-            const rawPassword = (input.password || "").trim() || "Password@123";
             const passwordHash = await bcryptjs_1.default.hash(rawPassword, 10);
-            const defaultPinHash = await bcryptjs_1.default.hash("1234", 10);
             const { rows: userRows } = await client.query(`INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, phone, digital_signature_pin_hash, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE')
-         ON CONFLICT (email) DO UPDATE SET
-           tenant_id = EXCLUDED.tenant_id,
-           first_name = EXCLUDED.first_name,
-           last_name = EXCLUDED.last_name,
-           phone = COALESCE(EXCLUDED.phone, users.phone),
-           status = 'ACTIVE'
-         RETURNING *`, [newTenant.id, input.adminEmail.toLowerCase().trim(), passwordHash, firstName, lastName, input.adminPhone || null, defaultPinHash]);
+         RETURNING *`, [newTenant.id, input.adminEmail.toLowerCase().trim(), passwordHash, firstName, lastName, input.adminPhone || null, null]);
             const newUser = userRows[0];
             // 4. Assign Admin Role
             let roleId;
-            const { rows: roleRows } = await client.query(`SELECT id FROM roles WHERE code = 'admin' LIMIT 1`);
+            const { rows: roleRows } = await client.query(`SELECT id FROM roles WHERE code = 'admin' AND (tenant_id IS NULL OR tenant_id = $1) ORDER BY tenant_id NULLS FIRST LIMIT 1`, [newTenant.id]);
             if (roleRows.length > 0) {
                 roleId = roleRows[0].id;
             }
@@ -710,6 +705,9 @@ class MasterAdminService {
         if (!input.name) {
             throw new AppError_js_1.ValidationError("Administrator name is required");
         }
+        const rawPassword = String(input.password || "").trim();
+        if (rawPassword.length < 6)
+            throw new AppError_js_1.ValidationError("A password of at least 6 characters is required for a new administrator.");
         let tenant = null;
         if (input.companyId) {
             const [t] = await database_js_1.db.select().from(index_js_1.tenants).where((0, drizzle_orm_1.eq)(index_js_1.tenants.id, input.companyId)).limit(1);
@@ -731,9 +729,7 @@ class MasterAdminService {
         const email = (input.email && input.email.trim())
             ? input.email.toLowerCase().trim()
             : `${firstName.toLowerCase()}.${lastName.toLowerCase().replace(/[^a-z0-9]/g, "")}_${Date.now().toString(36)}@${tenant.slug}.com`;
-        const rawPassword = (input.password || "").trim() || "Password@123";
         const passwordHash = await bcryptjs_1.default.hash(rawPassword, 10);
-        const defaultPinHash = await bcryptjs_1.default.hash("1234", 10);
         const client = await database_js_1.pool.connect();
         try {
             await client.query("BEGIN");
@@ -743,11 +739,11 @@ class MasterAdminService {
                 throw new AppError_js_1.ValidationError(`A user with email "${email}" already exists. Duplicate email is not allowed.`);
             }
             const { rows: userRows } = await client.query(`INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, digital_signature_pin_hash, status)
-         VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE')
-         RETURNING *`, [tenant.id, email, passwordHash, firstName, lastName, defaultPinHash]);
+         VALUES ($1, $2, $3, $4, $5, NULL, 'ACTIVE')
+         RETURNING *`, [tenant.id, email, passwordHash, firstName, lastName]);
             const newUser = userRows[0];
             let roleId;
-            const { rows: roleRows } = await client.query(`SELECT id FROM roles WHERE code = 'admin' LIMIT 1`);
+            const { rows: roleRows } = await client.query(`SELECT id FROM roles WHERE code = 'admin' AND (tenant_id IS NULL OR tenant_id = $1) ORDER BY tenant_id NULLS FIRST LIMIT 1`, [tenant.id]);
             if (roleRows.length > 0) {
                 roleId = roleRows[0].id;
             }

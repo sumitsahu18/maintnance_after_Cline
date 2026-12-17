@@ -595,7 +595,7 @@ export function BarcodeScan() {
 
       {/* Page Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "14px", width: "100%" }}>
-        <div style={{ minWidth: "260px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 260px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(20px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", margin: 0 }}>
               Inbound Barcode & QR Receiving Scanner
@@ -639,7 +639,7 @@ export function BarcodeScan() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -679,7 +679,7 @@ export function BarcodeScan() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
           gap: "18px",
           width: "100%",
           alignItems: "start"
@@ -687,7 +687,7 @@ export function BarcodeScan() {
       >
         {/* LEFT COLUMN: CAMERA / SCANNER VIEWFINDER HUD */}
         <Card style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <Camera size={18} color="#C89547" />
               <h3 style={{ fontSize: "15px", fontWeight: 700, margin: 0, color: "var(--text-primary)" }}>
@@ -1153,7 +1153,7 @@ export function BarcodeScan() {
                   gap: "4px"
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>
                     Raw Symbology String ({scannedData.symbology})
                   </span>
@@ -1223,7 +1223,7 @@ export function BarcodeScan() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))",
                   gap: "10px"
                 }}
               >
@@ -1323,7 +1323,7 @@ export function BarcodeScan() {
                   gap: "10px"
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                   <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--text-primary)", textTransform: "uppercase" }}>
                     Receiving &amp; PO Intake Details
                   </span>
@@ -1377,7 +1377,7 @@ export function BarcodeScan() {
                   )
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "10px" }}>
                       <div>
                         <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
                           Purchase Order *
@@ -1649,7 +1649,7 @@ export function BarcodeScan() {
             </div>
 
             {/* Quantity & Location Row */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", borderBottom: "2px solid #000", paddingBottom: "10px" }}>
+            <div className="responsive-split-2" style={{ display: "grid",  gap: "10px", borderBottom: "2px solid #000", paddingBottom: "10px" }}>
               <div>
                 <div style={{ fontSize: "10px", fontWeight: 700 }}>NET QUANTITY:</div>
                 <div style={{ fontSize: "18px", fontWeight: 900 }}>{scannedData.quantity}</div>

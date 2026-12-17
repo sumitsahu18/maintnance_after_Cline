@@ -8,7 +8,7 @@ const demoRequests_js_1 = require("./demoRequests.js");
 async function masterRoutes(fastify) {
     // All master admin routes are protected by JWT authentication and role authorization
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
-    fastify.addHook("preHandler", (0, authorize_js_1.authorizeRoles)(["master_admin", "admin", "system_admin", "super_admin"]));
+    fastify.addHook("preHandler", (0, authorize_js_1.authorizeMasterAdmin)());
     // 1. Control Center / Dashboard
     fastify.get("/dashboard", master_controller_js_1.masterAdminController.getDashboard.bind(master_controller_js_1.masterAdminController));
     // 2. Companies Management

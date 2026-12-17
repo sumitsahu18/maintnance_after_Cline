@@ -132,10 +132,10 @@ export function QualityChecks() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
             {/* Core Temp Check */}
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", marginBottom: "6px" }}>
                 <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Core Temp (°C)</label>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>71.1 - 76.0</span>
               </div>
@@ -152,7 +152,7 @@ export function QualityChecks() {
 
             {/* Chill Temp Check */}
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", marginBottom: "6px" }}>
                 <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Chill Temp (°C)</label>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>0.0 - 4.0</span>
               </div>
@@ -169,7 +169,7 @@ export function QualityChecks() {
 
             {/* Vacuum Seal Check */}
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", marginBottom: "6px" }}>
                 <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Vacuum Seal (mbar)</label>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>10 - 20</span>
               </div>
@@ -241,7 +241,7 @@ export function QualityChecks() {
         </h3>
 
         <div style={{ overflowX: "auto", width: "100%" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: "340px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: "420px" }}>
             {checkHistory.length === 0 ? (
               <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "12px 0", textAlign: "center" }}>
                 No quality checks recorded in this shift yet.

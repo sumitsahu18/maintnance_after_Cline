@@ -1,9 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import productionService from "../services/productionService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
 
 const ProductionContext = createContext();
 
 export function ProductionProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId, currentRole } = useRole();
   const [productionOrders, setProductionOrders] = useState([]);
   const [batches, setBatches] = useState([]);
   const [shiftHandoffs, setShiftHandoffs] = useState([]);
@@ -13,6 +16,9 @@ export function ProductionProvider({ children }) {
 
   // Sync state with backend on mount
   const syncWithBackend = useCallback(async () => {
+    if (!apiClient.getToken() || !isAuthenticated) {
+      return;
+    }
     setIsLoading(true);
     try {
       const [remoteOrders, remoteBatches, remoteMachines, remoteDowntime, remoteHandoffs] = await Promise.allSettled([
@@ -51,11 +57,19 @@ export function ProductionProvider({ children }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    syncWithBackend();
-  }, [syncWithBackend]);
+    if (authReady && isAuthenticated && apiClient.getToken()) {
+      syncWithBackend();
+    } else if (authReady && !isAuthenticated) {
+      setProductionOrders([]);
+      setBatches([]);
+      setShiftHandoffs([]);
+      setMachines([]);
+      setDowntimeEvents([]);
+    }
+  }, [authReady, isAuthenticated, authenticatedRoleId, currentRole?.id, syncWithBackend]);
 
   useEffect(() => {
     const handleTenantChanged = () => {
@@ -64,10 +78,11 @@ export function ProductionProvider({ children }) {
       setShiftHandoffs([]);
       localStorage.removeItem("flowstate_production_orders");
       localStorage.removeItem("flowstate_batches");
+      syncWithBackend();
     };
     window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
     return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
-  }, []);
+  }, [syncWithBackend]);
 
   useEffect(() => {
     localStorage.setItem("flowstate_production_orders", JSON.stringify(productionOrders));

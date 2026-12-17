@@ -140,7 +140,7 @@ export function PlanModal({ isOpen, onClose, planToEdit = null }) {
           <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
             <CreditCard size={14} color="var(--accent-emerald)" /> Pricing & Currency
           </label>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div className="responsive-split-2" style={{ display: "grid",  gap: "10px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "var(--text-primary)", marginBottom: "4px" }}>Monthly Price *</label>
               <input 

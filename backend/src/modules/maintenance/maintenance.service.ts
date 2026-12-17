@@ -911,7 +911,7 @@ export class MaintenanceService {
     if (!isValidUuid(tenantId)) return [];
     try {
       const res = await pool.query(
-        "SELECT * FROM ci_verified_solutions WHERE tenant_id = $1::uuid ORDER BY created_at DESC",
+        "SELECT * FROM ci_verified_solutions WHERE (tenant_id = $1::uuid OR tenant_id IS NULL) ORDER BY created_at DESC",
         [tenantId]
       );
       if (res.rows && res.rows.length > 0) {

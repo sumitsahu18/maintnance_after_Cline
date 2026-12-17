@@ -3,9 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.adminRoutes = adminRoutes;
 const admin_controller_js_1 = require("./admin.controller.js");
 const authenticate_js_1 = require("../../middleware/authenticate.js");
+const authorize_js_1 = require("../../middleware/authorize.js");
+const requireAdmin = (0, authorize_js_1.authorizeRoles)(["admin", "company_admin", "system_admin", "super_admin", "master_admin"]);
 async function adminRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
-    // Allow optional authentication so dashboard & management work seamlessly in both demo & live modes
+    // Every endpoint in this module exposes organization administration data or
+    // changes. Authentication and the Admin role are required for all routes.
+    fastify.addHook("preHandler", requireAdmin);
     fastify.get("/dashboard", {
         schema: {
             tags: ["System Administration"],
@@ -26,6 +30,7 @@ async function adminRoutes(fastify) {
     }, admin_controller_js_1.adminController.runHealthAudit.bind(admin_controller_js_1.adminController));
     // Users Directory & Provisioning
     fastify.post("/users/provision", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Provision New Enterprise User Account",
@@ -39,24 +44,28 @@ async function adminRoutes(fastify) {
     }, admin_controller_js_1.adminController.getUsers.bind(admin_controller_js_1.adminController));
     // User Status & Lifecycle
     fastify.put("/users/:id/status", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Update User Account Lockout / Active Status",
         },
     }, admin_controller_js_1.adminController.updateUserStatus.bind(admin_controller_js_1.adminController));
     fastify.put("/users/:id", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Edit Enterprise User Details",
         },
     }, admin_controller_js_1.adminController.editUser.bind(admin_controller_js_1.adminController));
     fastify.delete("/users/:id", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Delete Enterprise User Account",
         },
     }, admin_controller_js_1.adminController.deleteUser.bind(admin_controller_js_1.adminController));
     fastify.post("/users/bulk-status", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Bulk Activate All or Emergency Lock All Users",
@@ -132,18 +141,21 @@ async function adminRoutes(fastify) {
         },
     }, admin_controller_js_1.adminController.getRoles.bind(admin_controller_js_1.adminController));
     fastify.post("/roles", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Create New Custom Enterprise RBAC Role",
         },
     }, admin_controller_js_1.adminController.createRole.bind(admin_controller_js_1.adminController));
     fastify.put("/roles/:id", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Update Enterprise RBAC Role",
         },
     }, admin_controller_js_1.adminController.updateRole.bind(admin_controller_js_1.adminController));
     fastify.delete("/roles/:id", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Delete Enterprise RBAC Role",
@@ -168,6 +180,7 @@ async function adminRoutes(fastify) {
         },
     }, admin_controller_js_1.adminController.testPermissionAccess.bind(admin_controller_js_1.adminController));
     fastify.put("/users/:userId/role", {
+        preHandler: [requireAdmin],
         schema: {
             tags: ["System Administration"],
             summary: "Reassign User Account to Role in Registry",

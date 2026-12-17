@@ -81,7 +81,7 @@ export function SupportTickets() {
       <Card style={{ padding: "0", overflow: "hidden", borderRadius: "14px" }}>
         {/* Search & Filter Bar */}
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
-          <div style={{ width: "260px", minWidth: "180px", position: "relative" }}>
+          <div style={{ width: "min(100%, 260px)", minWidth: "180px", position: "relative" }}>
             <Search size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input 
               type="text" 
@@ -107,7 +107,7 @@ export function SupportTickets() {
         </div>
 
         {/* Mobile View: 2-Column Side-by-Side Ticket Cards (Aamne-Samne) */}
-        <div className="mobile-cards-view" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", padding: "12px", gap: "10px" }}>
+        <div className="mobile-cards-view responsive-split-2" style={{ display: "grid",  padding: "12px", gap: "10px" }}>
           {filteredTickets.map(ticket => (
             <div 
               key={ticket.id} 
@@ -138,7 +138,7 @@ export function SupportTickets() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
                 <Badge variant={ticket.status === "Resolved" ? "emerald" : ticket.status === "Open" ? "warning" : "primary"} style={{ fontSize: "10px", padding: "2px 6px" }}>
                   {ticket.status}
                 </Badge>

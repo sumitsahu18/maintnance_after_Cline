@@ -143,7 +143,7 @@ export function DispositionRelease() {
               </div>
 
               {/* Target Batch & Reason */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "14px" }}>
                 <div style={{ padding: "14px", backgroundColor: "#FAF8F5", borderRadius: "10px", border: "1px solid #E8DDCF" }}>
                   <span style={{ fontSize: "11px", color: "#6B5B4E", display: "block", marginBottom: "4px", fontWeight: 700, textTransform: "uppercase" }}>
                     Target Batch
@@ -174,7 +174,7 @@ export function DispositionRelease() {
                 <div style={{ fontSize: "11px", fontWeight: 700, color: "#8B6914", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "10px" }}>
                   Select QA Disposition Decision:
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "12px" }}>
                   <Button 
                     variant="primary" 
                     icon={CheckCircle2} 

@@ -28,8 +28,8 @@ export function AreaChart({
   const areaD = `${pathD} L ${points[points.length - 1].x},${chartHeight + 10} L ${points[0].x},${chartHeight + 10} Z`;
 
   return (
-    <div style={{ width: "100%", position: "relative" }}>
-      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", height: `${height}px`, overflow: "visible" }}>
+    <div style={{ width: "100%", maxWidth: "100%", minWidth: 0, position: "relative" }}>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ width: "100%", height: "auto", maxHeight: `${height}px`, display: "block", overflow: "visible" }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity="0.25" />
@@ -61,6 +61,7 @@ export function AreaChart({
               style={{ cursor: "pointer", transition: "r 0.15s ease" }}
               onMouseEnter={() => setHoveredPoint(i)}
               onMouseLeave={() => setHoveredPoint(null)}
+              onClick={() => setHoveredPoint(hoveredPoint === i ? null : i)}
             />
             <text
               x={p.x}
@@ -81,7 +82,7 @@ export function AreaChart({
         <div
           style={{
             position: "absolute",
-            left: `${(points[hoveredPoint].x / width) * 100}%`,
+            left: `clamp(56px, ${(points[hoveredPoint].x / width) * 100}%, calc(100% - 56px))`,
             top: `${(points[hoveredPoint].y / height) * 100}%`,
             transform: "translate(-50%, -125%)",
             backgroundColor: "#FFFFFF",

@@ -41,7 +41,7 @@ export function BatchesPage() {
   const { batches = [], releaseBatchQA, advanceBatchStep } = useProduction();
   const { releaseBatchQA: qualityReleaseBatch } = useQuality() || {};
   const { addToast } = useApp();
-  const { currentRole } = (useRole ? useRole() : null) || {};
+  const { currentRole } = useRole() || {};
   const isAuthorizedToComplete = currentRole?.id !== "viewer";
   const navigate = useNavigate();
 
@@ -2267,7 +2267,7 @@ export function BatchesPage() {
 
                 {/* KPI Summary Cards */}
                 {batchYieldData?.latestYield && (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "8px", marginBottom: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 115px), 1fr))", gap: "8px", marginBottom: "12px" }}>
                     <div style={{ padding: "8px", backgroundColor: "#FFFFFF", borderRadius: "6px", border: "1px solid #E2E8F0", textAlign: "center" }}>
                       <div style={{ fontSize: "10px", color: "#64748B", textTransform: "uppercase" }}>Actual Input</div>
                       <div style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
@@ -2888,7 +2888,7 @@ export function BatchesPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Labour Activity / Role

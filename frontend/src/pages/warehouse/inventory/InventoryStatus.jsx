@@ -65,7 +65,7 @@ export function InventoryStatus() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "100%" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
         <h1 style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.01em" }}>
           Inventory Buffers & Safety Status
         </h1>
@@ -84,7 +84,7 @@ export function InventoryStatus() {
               padding: "20px"
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "250px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "min(100%, 250px)" }}>
               <div style={{ padding: "10px", backgroundColor: "rgba(200, 149, 71, 0.1)", borderRadius: "10px", flexShrink: 0, height: "fit-content" }}>
                 <ShieldAlert size={24} color="#C89547" />
               </div>

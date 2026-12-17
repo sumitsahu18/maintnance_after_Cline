@@ -152,7 +152,7 @@ export function ReceiveMaterial() {
       ) : (
         <form onSubmit={handleReceive}>
           <Card style={{ padding: "28px", display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
               <div>
                 <label className="form-label">PO Number *</label>
                 <select
@@ -201,7 +201,7 @@ export function ReceiveMaterial() {
             </div>
 
             {/* Auto Quantity Summary */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px", padding: "14px", background: "#FAF8F5", borderRadius: "10px", border: "1px solid #E8DDCF" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "12px", padding: "14px", background: "#FAF8F5", borderRadius: "10px", border: "1px solid #E8DDCF" }}>
               <div>
                 <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>Ordered Quantity</div>
                 <div style={{ fontSize: "16px", fontWeight: 800 }}>{selectedLine ? `${selectedLine.orderedQty} ${selectedLine.unit}` : "-"}</div>
@@ -220,7 +220,7 @@ export function ReceiveMaterial() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
               <div>
                 <label className="form-label">Receiving Quantity *</label>
                 <input

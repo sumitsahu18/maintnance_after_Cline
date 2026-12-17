@@ -12,6 +12,8 @@ export function Tabs({ tabs, activeTab, onChange, className = "" }) {
         overflowX: "auto",
         WebkitOverflowScrolling: "touch",
         paddingBottom: "1px",
+        maxWidth: "100%",
+        minWidth: 0,
         scrollbarWidth: "none",
         msOverflowStyle: "none"
       }}
@@ -39,6 +41,8 @@ export function Tabs({ tabs, activeTab, onChange, className = "" }) {
               cursor: "pointer",
               transition: "all 0.15s ease",
               whiteSpace: "nowrap",
+              minWidth: "max-content",
+              flexShrink: 0,
               marginBottom: "-1px"
             }}
           >

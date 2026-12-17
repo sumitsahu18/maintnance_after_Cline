@@ -24,6 +24,7 @@ exports.locationBins = (0, pg_core_1.pgTable)("location_bins", {
     shelf: (0, pg_core_1.varchar)("shelf", { length: 20 }),
     bin: (0, pg_core_1.varchar)("bin", { length: 20 }),
     zone: (0, pg_core_1.varchar)("zone", { length: 50 }).default("AMBIENT"), // "COLD_CHAIN", "STAGING", "QUARANTINE"
+    maxCapacity: (0, pg_core_1.numeric)("max_capacity", { precision: 14, scale: 4 }).default("100000"),
     isOccupied: (0, pg_core_1.boolean)("is_occupied").default(false).notNull(),
 });
 exports.inventoryLots = (0, pg_core_1.pgTable)("inventory_lots", {
@@ -81,6 +82,13 @@ exports.goodsReceipts = (0, pg_core_1.pgTable)("goods_receipts", {
     receivedBy: (0, pg_core_1.uuid)("received_by").references(() => users_1.users.id, { onDelete: "set null" }),
     receivedDate: (0, pg_core_1.timestamp)("received_date").defaultNow().notNull(),
     status: (0, pg_core_1.varchar)("status", { length: 50 }).default("COMPLETED").notNull(),
+    lotNumber: (0, pg_core_1.varchar)("lot_number", { length: 100 }),
+    dockBay: (0, pg_core_1.varchar)("dock_bay", { length: 100 }),
+    carrier: (0, pg_core_1.varchar)("carrier", { length: 100 }),
+    truckNumber: (0, pg_core_1.varchar)("truck_number", { length: 100 }),
+    bolNumber: (0, pg_core_1.varchar)("bol_number", { length: 100 }),
+    temperature: (0, pg_core_1.varchar)("temperature", { length: 64 }),
+    qaStatus: (0, pg_core_1.varchar)("qa_status", { length: 64 }),
     items: (0, pg_core_1.jsonb)("items").default([]),
 });
 exports.shipmentOrders = (0, pg_core_1.pgTable)("shipment_orders", {
@@ -98,11 +106,19 @@ exports.shipmentOrders = (0, pg_core_1.pgTable)("shipment_orders", {
     finishedGoods: (0, pg_core_1.varchar)("finished_goods", { length: 255 }),
     batchLot: (0, pg_core_1.varchar)("batch_lot", { length: 100 }),
     quantity: (0, pg_core_1.varchar)("quantity", { length: 100 }),
+    uom: (0, pg_core_1.varchar)("uom", { length: 50 }).default("Cases"),
+    palletCount: (0, pg_core_1.integer)("pallet_count").default(1),
     destination: (0, pg_core_1.varchar)("destination", { length: 255 }),
     trailerNo: (0, pg_core_1.varchar)("trailer_no", { length: 100 }),
     sealNo: (0, pg_core_1.varchar)("seal_no", { length: 100 }),
     bolNumber: (0, pg_core_1.varchar)("bol_number", { length: 100 }),
     trackingMilestones: (0, pg_core_1.jsonb)("tracking_milestones").default([]),
+    customerOrderId: (0, pg_core_1.uuid)("customer_order_id"),
+    skuId: (0, pg_core_1.uuid)("sku_id"),
+    pallets: (0, pg_core_1.numeric)("pallets", { precision: 12, scale: 2 }),
+    shippedQuantity: (0, pg_core_1.numeric)("shipped_quantity", { precision: 14, scale: 4 }),
+    inventoryDeducted: (0, pg_core_1.boolean)("inventory_deducted").default(false),
+    inventoryDeductedAt: (0, pg_core_1.timestamp)("inventory_deducted_at"),
     createdAt: (0, pg_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, pg_core_1.timestamp)("updated_at").defaultNow().notNull(),
 });
@@ -118,6 +134,7 @@ exports.suppliers = (0, pg_core_1.pgTable)("suppliers", {
     qualityAcceptanceRate: (0, pg_core_1.numeric)("quality_acceptance_rate", { precision: 5, scale: 2 }).default("0.00"),
     avgLeadTimeDays: (0, pg_core_1.numeric)("avg_lead_time_days", { precision: 5, scale: 2 }).default("0.00"),
     riskRating: (0, pg_core_1.varchar)("risk_rating", { length: 50 }).default("Low Risk"),
+    contactPerson: (0, pg_core_1.varchar)("contact_person", { length: 255 }),
     contactEmail: (0, pg_core_1.varchar)("contact_email", { length: 255 }),
     contactPhone: (0, pg_core_1.varchar)("contact_phone", { length: 50 }),
     lastOrder: (0, pg_core_1.varchar)("last_order", { length: 255 }).default("No POs yet"),

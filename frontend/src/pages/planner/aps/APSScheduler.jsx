@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 
 export function APSScheduler() {
-  const { schedules = [], addScheduleEntry, rescheduleOrder, calculateChangeover } = usePlanning();
+  const { schedules = [], addScheduleEntry, rescheduleOrder, splitScheduleEntry, optimizeSchedules, calculateChangeover } = usePlanning();
   const { skus = [], lines = [] } = useMasterData();
   const { addToast } = useApp();
 
@@ -138,7 +138,7 @@ export function APSScheduler() {
       (s.orderNumber || "").toLowerCase().includes((searchQuery || "").toLowerCase()) ||
       (s.productName || "").toLowerCase().includes((searchQuery || "").toLowerCase()) ||
       (s.lineName || "").toLowerCase().includes((searchQuery || "").toLowerCase());
-    const matchesLine = selectedLineFilter === "ALL" || s.lineId === selectedLineFilter;
+    const matchesLine = selectedLineFilter === "ALL" || s.lineId === selectedLineFilter || s.lineCode === selectedLineFilter;
     return matchesSearch && matchesLine;
   });
 
@@ -150,14 +150,13 @@ export function APSScheduler() {
     }
 
     try {
-      await planningService.createAPSSchedule(newEntry);
+      const created = await addScheduleEntry(newEntry);
+      addToast(`Scheduled order ${created?.orderNumber || newEntry.orderNumber} saved to database!`, "success");
+      setIsCreateModalOpen(false);
     } catch (err) {
-      console.warn("Create APS schedule API fallback:", err.message);
+      console.error("Create APS schedule failed:", err);
+      addToast(err?.message || "Failed to save schedule to database.", "error");
     }
-
-    addScheduleEntry(newEntry);
-    addToast(`Scheduled order ${newEntry.orderNumber} dispatched to ${newEntry.lineId}! (Connected to API)`, "success");
-    setIsCreateModalOpen(false);
   };
 
   const handleRescheduleSubmit = async (e) => {
@@ -165,17 +164,13 @@ export function APSScheduler() {
     if (!rescheduleItem) return;
 
     try {
-      await planningService.rescheduleAPSSchedule(rescheduleItem.scheduleId, {
-        lineId: newLineId,
-        startTime: newStartTime
-      });
+      await rescheduleOrder(rescheduleItem.id || rescheduleItem.scheduleId, newLineId, newStartTime);
+      addToast(`Order ${rescheduleItem.orderNumber} rescheduled and saved to database!`, "success");
+      setRescheduleItem(null);
     } catch (err) {
-      console.warn("Reschedule APS order API fallback:", err.message);
+      console.error("Reschedule APS order failed:", err);
+      addToast(err?.message || "Failed to reschedule order in database.", "error");
     }
-
-    rescheduleOrder(rescheduleItem.scheduleId, newLineId, newStartTime);
-    addToast(`Order ${rescheduleItem.orderNumber} successfully rescheduled to ${newLineId}! (Connected to API)`, "success");
-    setRescheduleItem(null);
   };
 
   const handleSplitSubmit = async (e) => {
@@ -184,13 +179,13 @@ export function APSScheduler() {
 
     const subQty = Math.round(splitItem.targetQuantity / splitCount);
     try {
-      await planningService.splitAPSSchedule(splitItem.scheduleId, { splitCount });
+      await splitScheduleEntry(splitItem.id || splitItem.scheduleId, splitCount);
+      addToast(`Order ${splitItem.orderNumber} split into ${splitCount} sub-batches of ${subQty.toLocaleString()} units in database.`, "success");
+      setSplitItem(null);
     } catch (err) {
-      console.warn("Split APS schedule API fallback:", err.message);
+      console.error("Split APS schedule failed:", err);
+      addToast(err?.message || "Failed to split schedule in database.", "error");
     }
-
-    addToast(`Order ${splitItem.orderNumber} split into ${splitCount} sub-batches of ${subQty.toLocaleString()} units each. (Connected to API)`, "success");
-    setSplitItem(null);
   };
 
   const handleOptimizeSequence = async () => {
@@ -198,11 +193,11 @@ export function APSScheduler() {
     addToast("APS heuristic sequencing algorithm running via backend API to minimize changeover losses...", "info");
 
     try {
-      const res = await planningService.optimizeAPSSchedule({ horizon: "Week 36", strategy: "MINIMIZE_CHANGEOVERS" });
-      addToast(res?.message || "Production runs sequenced by flavor family! Changeover downtime reduced by 35%.", "success");
+      const res = await optimizeSchedules({ horizon: "Week 36", strategy: "MINIMIZE_CHANGEOVERS" });
+      addToast(res?.message || "Production runs sequenced in database to minimize changeover downtime!", "success");
     } catch (err) {
-      console.warn("Optimize APS sequence API fallback:", err.message);
-      addToast("Production runs sequenced by flavor family! Changeover downtime reduced by 35%.", "success");
+      console.error("Optimize APS sequence failed:", err);
+      addToast(err?.message || "Failed to optimize APS schedule sequence.", "error");
     } finally {
       setIsOptimizing(false);
     }
@@ -287,7 +282,7 @@ export function APSScheduler() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -318,7 +313,7 @@ export function APSScheduler() {
 
       {/* Filter Bar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-        <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
+        <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: "1 1 280px" }}>
           <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
           <input
             type="text"
@@ -379,12 +374,13 @@ export function APSScheduler() {
             </div>
 
             {/* Line Tracks */}
-            {(lines.length > 0 ? lines : [{ lineId: "LIN-01", name: "Line 1 (Bottling)" }]).map((line) => {
-              const lineSchedules = schedules.filter((s) => s.lineId === line.lineId);
+            {(lines.length > 0 ? lines : [{ id: "LIN-01", lineId: "LIN-01", code: "LINE-1", name: "Line 1 (Bottling)" }]).map((line) => {
+              const lid = line.id || line.lineId || line.code;
+              const lineSchedules = schedules.filter((s) => s.lineId === lid || s.lineId === line.lineId || (line.code && s.lineCode === line.code));
 
               return (
                 <div
-                  key={line.lineId}
+                  key={lid}
                   style={{
                     display: "grid",
                     gridTemplateColumns: "220px 1fr",
@@ -396,7 +392,7 @@ export function APSScheduler() {
                   {/* Line Label */}
                   <div style={{ padding: "14px", borderRight: "1px solid var(--border-subtle)", backgroundColor: "rgba(200, 149, 71, 0.02)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
                     <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)" }}>{line.name}</div>
-                    <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>{line.lineId} • Capacity: {line.capacity || "42,000 BPH"}</div>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>{line.code || line.lineId || lid} • Capacity: {line.capacity || (line.nominalSpeedBpm ? `${(line.nominalSpeedBpm * 60).toLocaleString()} BPH` : "42,000 BPH")}</div>
                     <div style={{ marginTop: "6px" }}>
                       <Badge variant={lineSchedules.length > 0 ? "emerald" : "slate"}>
                         {lineSchedules.length} Run{lineSchedules.length !== 1 ? "s" : ""} Assigned
@@ -640,7 +636,7 @@ export function APSScheduler() {
       {splitItem && (
         <div className="modal-backdrop" onClick={() => setSplitItem(null)}>
           <div className="modal-content" style={{ maxWidth: "480px", width: "100%", maxHeight: "90vh", overflowY: "auto", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Scissors size={18} color="#B27E33" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -684,7 +680,7 @@ export function APSScheduler() {
       {viewDetailItem && (
         <div className="modal-backdrop" onClick={() => setViewDetailItem(null)}>
           <div className="modal-content" style={{ maxWidth: "560px", width: "100%", maxHeight: "90vh", overflowY: "auto", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Eye size={18} color="#B27E33" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -697,7 +693,7 @@ export function APSScheduler() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px", fontSize: "13px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", fontSize: "11px", display: "block" }}>Product Name</span>
                   <strong>{viewDetailItem.productName}</strong>
@@ -743,7 +739,7 @@ export function APSScheduler() {
       {isCreateModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateModalOpen(false)}>
           <div className="modal-content" style={{ maxWidth: "540px", width: "100%", maxHeight: "90vh", overflowY: "auto", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <CalendarRange size={18} color="#B27E33" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
@@ -810,14 +806,13 @@ export function APSScheduler() {
               </div>
 
               {resolvedNewSku && (
-                <div
+                <div className="responsive-split-3"
                   style={{
                     backgroundColor: "rgba(200, 149, 71, 0.08)",
                     border: "1px dashed #C89547",
                     borderRadius: "8px",
                     padding: "10px 12px",
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
+                    display: "grid", 
                     gap: "10px",
                     fontSize: "11px"
                   }}
@@ -843,7 +838,7 @@ export function APSScheduler() {
                 </div>
               )}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Target Line / Work Center *</label>
                   <select
@@ -889,7 +884,7 @@ export function APSScheduler() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Run Speed (BPM)</label>
                   <input
@@ -931,7 +926,7 @@ export function APSScheduler() {
       {rescheduleItem && (
         <div className="modal-backdrop" onClick={() => setRescheduleItem(null)}>
           <div className="modal-content" style={{ maxWidth: "480px", width: "100%", maxHeight: "90vh", overflowY: "auto", margin: "16px" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Edit2 size={16} color="#B27E33" />
                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>

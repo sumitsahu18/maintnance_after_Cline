@@ -440,7 +440,7 @@ export function QuickActionDrawer() {
         /* FORM: CREATE WORK ORDER */
         /* ========================================================================= */
         <form onSubmit={handleCreateWO} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
             <h4 style={{ fontSize: "15px", fontWeight: 800, color: "var(--accent-blue)", margin: 0 }}>
               New Work Order Dispatch
             </h4>
@@ -475,7 +475,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* WO Type & Priority Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div className="grid-2" style={{ gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Type
@@ -559,7 +559,7 @@ export function QuickActionDrawer() {
             />
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px", flexWrap: "wrap" }}>
             <Button variant="secondary" type="button" onClick={() => setActiveForm(null)} disabled={isSubmitting}>
               Cancel
             </Button>
@@ -574,7 +574,7 @@ export function QuickActionDrawer() {
         /* FORM: REPORT BREAKDOWN */
         /* ========================================================================= */
         <form onSubmit={handleReportBD} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
             <h4 style={{ fontSize: "15px", fontWeight: 800, color: "var(--accent-rose)", margin: 0 }}>
               Log Unplanned Breakdown &amp; Emergency Halt
             </h4>
@@ -609,7 +609,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* Category & Failure Code Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div className="grid-2" style={{ gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Failure Category
@@ -649,7 +649,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* Severity & First Responder */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div className="grid-2" style={{ gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Severity
@@ -699,7 +699,7 @@ export function QuickActionDrawer() {
             />
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px", flexWrap: "wrap" }}>
             <Button variant="secondary" type="button" onClick={() => setActiveForm(null)} disabled={isSubmitting}>
               Cancel
             </Button>
@@ -714,7 +714,7 @@ export function QuickActionDrawer() {
         /* FORM: LOG OPERATIONAL EXCEPTION (POSTGRESQL pm_exceptions) */
         /* ========================================================================= */
         <form onSubmit={handleCreateException} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
             <h4 style={{ fontSize: "15px", fontWeight: 800, color: "#D97706", margin: 0 }}>
               Raise Operational Exception / Hazard
             </h4>
@@ -742,7 +742,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* Stage & Severity Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div className="grid-2" style={{ gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Manufacturing Stage
@@ -816,7 +816,7 @@ export function QuickActionDrawer() {
             />
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px", flexWrap: "wrap" }}>
             <Button variant="secondary" type="button" onClick={() => setActiveForm(null)} disabled={isSubmitting}>
               Cancel
             </Button>

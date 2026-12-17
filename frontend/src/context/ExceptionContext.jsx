@@ -1,57 +1,75 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import exceptionService from "../services/exceptionService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
 
 const ExceptionContext = createContext();
 
 export function ExceptionProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId } = useRole();
   const [exceptions, setExceptions] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Sync with live backend exceptions on mount
-  useEffect(() => {
-    let isMounted = true;
-
-    // Purge any stale mock storage
-    localStorage.removeItem("flowstate_exceptions");
-
-    async function loadBackendExceptions() {
-      setIsLoading(true);
-      try {
-        const res = await exceptionService.getExceptions({ plantId: "PLT-01" });
-        const list = res?.data?.data || res?.data || res;
-        if (Array.isArray(list) && isMounted && list.length > 0) {
-          // Normalize fields from live PostgreSQL pm_exceptions
-          const mapped = list.map((e) => ({
-            id: e.id,
-            title: e.title,
-            severity: e.severity,
-            category: e.category,
-            stage: e.stage || (e.title?.toLowerCase().includes("smokehouse") || e.title?.toLowerCase().includes("mixer") ? "PROCESSING" : "PACKAGING"),
-            assetOrOrder: e.assetOrOrder || e.asset_or_order || "N/A",
-            description: e.impactDescription || e.impact_description || e.description || e.title,
-            impact: e.impactDescription || e.impact_description || e.description || e.title,
-            owner: e.owner || "Unassigned",
-            escalationLevel: e.escalationLevel || e.escalation_level || "Level 1 (Shift Supervisor)",
-            status: e.status === "Active" ? "Open" : e.status,
-            resolutionNotes: e.resolutionNotes || e.resolution_notes || "",
-            resolvedAt: e.resolvedAt || e.resolved_at || null,
-            createdAt: e.createdAt || e.created_at || new Date().toISOString(),
-            discoveredAt: e.createdAt ? new Date(e.createdAt).toISOString().replace("T", " ").substring(0, 16) : "Just now"
-          }));
-          setExceptions(mapped);
-        } else if (isMounted) {
-          setExceptions([]);
-        }
-      } catch (err) {
-        console.warn("Could not load backend exceptions:", err.message);
-        if (isMounted) setExceptions([]);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
+  const loadBackendExceptions = useCallback(async () => {
+    if (!apiClient.getToken() || !isAuthenticated) {
+      setExceptions([]);
+      setIsLoading(false);
+      return;
     }
-    loadBackendExceptions();
-    return () => { isMounted = false; };
-  }, []);
+    setIsLoading(true);
+    try {
+      const res = await exceptionService.getExceptions({ plantId: "PLT-01" });
+      const list = res?.data?.data || res?.data || res;
+      if (Array.isArray(list) && list.length > 0) {
+        // Normalize fields from live PostgreSQL pm_exceptions
+        const mapped = list.map((e) => ({
+          id: e.id,
+          title: e.title,
+          severity: e.severity,
+          category: e.category,
+          stage: e.stage || (e.title?.toLowerCase().includes("smokehouse") || e.title?.toLowerCase().includes("mixer") ? "PROCESSING" : "PACKAGING"),
+          assetOrOrder: e.assetOrOrder || e.asset_or_order || "N/A",
+          description: e.impactDescription || e.impact_description || e.description || e.title,
+          impact: e.impactDescription || e.impact_description || e.description || e.title,
+          owner: e.owner || "Unassigned",
+          escalationLevel: e.escalationLevel || e.escalation_level || "Level 1 (Shift Supervisor)",
+          status: e.status === "Active" ? "Open" : e.status,
+          resolutionNotes: e.resolutionNotes || e.resolution_notes || "",
+          resolvedAt: e.resolvedAt || e.resolved_at || null,
+          createdAt: e.createdAt || e.created_at || new Date().toISOString(),
+          discoveredAt: e.createdAt ? new Date(e.createdAt).toISOString().replace("T", " ").substring(0, 16) : "Just now"
+        }));
+        setExceptions(mapped);
+      } else {
+        setExceptions([]);
+      }
+    } catch (err) {
+      console.warn("Could not load backend exceptions:", err.message);
+      setExceptions([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  // Sync with live backend exceptions on mount & auth change
+  useEffect(() => {
+    localStorage.removeItem("flowstate_exceptions");
+    if (authReady && isAuthenticated && apiClient.getToken()) {
+      loadBackendExceptions();
+    } else if (authReady && !isAuthenticated) {
+      setExceptions([]);
+      setIsLoading(false);
+    }
+  }, [authReady, isAuthenticated, authenticatedRoleId, loadBackendExceptions]);
+
+  useEffect(() => {
+    const handleTenantChanged = () => {
+      setExceptions([]);
+      loadBackendExceptions();
+    };
+    window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
+    return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
+  }, [loadBackendExceptions]);
 
   const addException = async (exc) => {
     try {

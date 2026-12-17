@@ -30,45 +30,26 @@ export function Drawer({
         style={{ width }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          style={{
-            padding: "20px 24px",
-            borderBottom: "1px solid var(--border-subtle)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            backgroundColor: "var(--bg-card-subtle)"
-          }}
-        >
-          <div>
-            <h3 style={{ fontSize: "17px", fontWeight: 700, color: "var(--text-primary)" }}>{title}</h3>
+        <div className="drawer-header">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h3 style={{ fontSize: "17px", fontWeight: 700, color: "var(--text-primary)", margin: 0, wordBreak: "break-word" }}>{title}</h3>
             {subtitle && (
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "3px" }}>
+              <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "3px", marginBottom: 0 }}>
                 {subtitle}
               </p>
             )}
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose} title="Close Drawer">
+          <Button variant="ghost" size="sm" onClick={onClose} title="Close Drawer" style={{ flexShrink: 0 }}>
             <X size={18} />
           </Button>
         </div>
 
-        <div style={{ padding: "24px", overflowY: "auto", flex: 1 }}>
+        <div className="drawer-body">
           {children}
         </div>
 
         {footer && (
-          <div
-            style={{
-              padding: "16px 24px",
-              borderTop: "1px solid var(--border-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: "12px",
-              backgroundColor: "var(--bg-card-subtle)"
-            }}
-          >
+          <div className="drawer-footer">
             {footer}
           </div>
         )}

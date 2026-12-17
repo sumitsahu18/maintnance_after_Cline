@@ -42,7 +42,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (validTenant) {
-            whereConditions.push(`tenant_id = $${idx++}::uuid`);
+            whereConditions.push(`(tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`);
             params.push(validTenant);
         }
         if (isPlantFilter) {
@@ -63,7 +63,7 @@ class CIService {
             stageRelClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(" AND ")} AND ${stageCond}` : `WHERE ${stageCond}`;
             stageLossClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(" AND ")} AND ${stageCond}` : `WHERE ${stageCond}`;
         }
-        const tenantOnlyClause = validTenant ? `WHERE tenant_id = $1::uuid` : "";
+        const tenantOnlyClause = validTenant ? `WHERE (tenant_id = $1::uuid OR tenant_id IS NULL)` : "";
         const tenantOnlyParams = validTenant ? [validTenant] : [];
         // Projects savings
         const projRes = await database_js_1.pool.query(`SELECT 
@@ -233,7 +233,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
@@ -761,17 +761,32 @@ class CIService {
             completionDate: r.completion_date,
             evidenceNotes: r.evidence_notes,
             effectivenessResult: r.effectiveness_result,
+            preventionMethod: r.prevention_method || null,
+            createdBy: r.created_by || null,
             verifiedBy: r.verified_by,
             verifiedAt: r.verified_at,
+            verificationDate: r.verified_at ? new Date(r.verified_at).toISOString().substring(0, 10) : null,
             createdAt: r.created_at,
         };
     }
+    capaColumnsEnsured = false;
+    async ensureCapaColumns() {
+        if (this.capaColumnsEnsured)
+            return;
+        await database_js_1.pool.query(`
+      ALTER TABLE ci_capa_actions
+        ADD COLUMN IF NOT EXISTS prevention_method VARCHAR(120),
+        ADD COLUMN IF NOT EXISTS created_by VARCHAR(255)
+    `);
+        this.capaColumnsEnsured = true;
+    }
     async listCapaActions(filters) {
+        await this.ensureCapaColumns();
         let query = "SELECT * FROM ci_capa_actions WHERE 1=1";
         const params = [];
         let idx = 1;
         if (isUuid(filters?.tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(filters.tenantId);
         }
         if (filters?.rcaId && filters.rcaId !== "ALL") {
@@ -799,30 +814,36 @@ class CIService {
         return res.rows.map(this.mapCapa);
     }
     async createCapaAction(data, userContext) {
-        const seq = await database_js_1.pool.query("SELECT COUNT(*) FROM ci_capa_actions");
-        const count = Number(seq.rows[0].count) + 1;
+        await this.ensureCapaColumns();
         const year = new Date().getFullYear();
-        const newId = data.id || `CAPA-${year}-${String(count).padStart(3, "0")}`;
+        const seq = await database_js_1.pool.query(`SELECT COALESCE(MAX(CAST(substring(id FROM '^CAPA-[0-9]{4}-([0-9]+)$') AS INTEGER)), 0) AS max_seq
+       FROM ci_capa_actions
+       WHERE id LIKE $1`, [`CAPA-${year}-%`]);
+        const nextSeq = Number(seq.rows[0]?.max_seq || 0) + 1;
+        const newId = data.id || `CAPA-${year}-${String(nextSeq).padStart(3, "0")}`;
         const tId = isUuid(userContext?.tenantId) ? userContext.tenantId : null;
+        const creator = data.createdBy || userContext?.userName || "Lead CI Engineer";
         const res = await database_js_1.pool.query(`INSERT INTO ci_capa_actions (
         id, rca_id, project_id, description, action_type, owner,
         due_date, priority, stage, status, completion_date, evidence_notes,
-        effectiveness_result, verified_by, verified_at, tenant_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+        effectiveness_result, prevention_method, created_by, verified_by, verified_at, tenant_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
       RETURNING *`, [
             newId,
             data.rcaId || null,
             data.projectId || null,
             data.description || "Action item description",
             data.actionType || "Corrective",
-            data.owner || userContext?.userName || "Lead CI Engineer",
+            data.owner || creator,
             data.dueDate || new Date().toISOString().substring(0, 10),
             data.priority || "Medium",
             data.stage || "PACKAGING",
-            data.status || "Open",
+            "Open",
             data.completionDate || null,
             data.evidenceNotes || null,
             data.effectivenessResult || null,
+            data.preventionMethod || null,
+            creator,
             data.verifiedBy || null,
             data.verifiedAt || null,
             tId,
@@ -849,6 +870,18 @@ class CIService {
         return this.mapCapa(res.rows[0]);
     }
     async updateCapaAction(id, data, userContext) {
+        await this.ensureCapaColumns();
+        const existingRes = await database_js_1.pool.query("SELECT * FROM ci_capa_actions WHERE id = $1", [id]);
+        if (existingRes.rows.length === 0)
+            throw new Error(`CAPA Action ${id} not found`);
+        const existing = existingRes.rows[0];
+        const isAlreadyVerified = existing.status === "Verified" || existing.status === "Verified & Closed";
+        if (isAlreadyVerified && data.status && data.status !== existing.status) {
+            throw new Error("Verified & Closed actions cannot be reopened directly. Use Effectiveness Verification if Not Effective.");
+        }
+        if ((data.status === "Verified" || data.status === "Verified & Closed") && existing.effectiveness_result !== "Effective" && data.effectivenessResult !== "Effective") {
+            throw new Error("Action cannot be marked Verified & Closed without completing Effectiveness Verification.");
+        }
         const fields = [];
         const params = [];
         let idx = 1;
@@ -875,6 +908,10 @@ class CIService {
         if (data.rcaId !== undefined) {
             fields.push(`rca_id = $${idx++}`);
             params.push(data.rcaId);
+        }
+        if (data.preventionMethod !== undefined) {
+            fields.push(`prevention_method = $${idx++}`);
+            params.push(data.preventionMethod);
         }
         if (data.completionDate !== undefined) {
             fields.push(`completion_date = $${idx++}`);
@@ -907,6 +944,18 @@ class CIService {
         return this.mapCapa(res.rows[0]);
     }
     async updateCapaStatus(id, status, completionDate, evidenceNotes, userContext) {
+        await this.ensureCapaColumns();
+        const existingRes = await database_js_1.pool.query("SELECT * FROM ci_capa_actions WHERE id = $1", [id]);
+        if (existingRes.rows.length === 0)
+            throw new Error(`CAPA Action ${id} not found`);
+        const existing = existingRes.rows[0];
+        const isAlreadyVerified = existing.status === "Verified" || existing.status === "Verified & Closed";
+        if (isAlreadyVerified && status !== existing.status) {
+            throw new Error("Verified & Closed actions cannot be reopened directly.");
+        }
+        if ((status === "Verified" || status === "Verified & Closed") && existing.effectiveness_result !== "Effective") {
+            throw new Error("Cannot mark Verified & Closed without Effectiveness Verification.");
+        }
         let query = "UPDATE ci_capa_actions SET status = $1";
         const params = [status];
         let idx = 2;
@@ -934,16 +983,21 @@ class CIService {
         });
         return this.mapCapa(res.rows[0]);
     }
-    async verifyCapaEffectiveness(id, effectivenessResult, userContext) {
+    async verifyCapaEffectiveness(id, effectivenessResult, userContext, verificationNotes, returnStatus) {
+        await this.ensureCapaColumns();
         const timestamp = new Date().toISOString().substring(0, 16).replace("T", " ");
-        const userName = userContext?.userName || "Quality Manager";
+        const userName = userContext?.userName || "Lead CI Engineer";
+        const isEffective = String(effectivenessResult).toLowerCase() === "effective" || String(effectivenessResult).toLowerCase().includes("verified");
+        const nextStatus = isEffective ? "Verified & Closed" : (returnStatus === "Open" ? "Open" : "In Progress");
+        const normalizedResult = isEffective ? "Effective" : "Not Effective";
         const res = await database_js_1.pool.query(`UPDATE ci_capa_actions SET
-        status = 'Verified',
-        effectiveness_result = $1,
-        verified_by = $2,
-        verified_at = $3
-       WHERE id = $4
-       RETURNING *`, [effectivenessResult, userName, timestamp, id]);
+        status = $1,
+        effectiveness_result = $2,
+        evidence_notes = COALESCE($3, evidence_notes),
+        verified_by = $4,
+        verified_at = $5
+       WHERE id = $6
+       RETURNING *`, [nextStatus, normalizedResult, verificationNotes || null, userName, timestamp, id]);
         if (res.rows.length === 0)
             throw new Error(`CAPA Action ${id} not found`);
         await this.logAudit({
@@ -953,7 +1007,7 @@ class CIService {
             action: "CI_CAPA_EFFECTIVENESS_VERIFIED",
             entityType: "CAPA Action",
             entityId: id,
-            newValues: { effectivenessResult, verifiedBy: userName },
+            newValues: { status: nextStatus, effectivenessResult: normalizedResult, verificationNotes, verifiedBy: userName },
         });
         return this.mapCapa(res.rows[0]);
     }
@@ -972,17 +1026,52 @@ class CIService {
     // ============================================================================
     // 6. LOSS ANALYSIS
     // ============================================================================
+    lossColumnsEnsured = false;
+    async ensureLossColumns() {
+        if (this.lossColumnsEnsured)
+            return;
+        await database_js_1.pool.query(`
+      ALTER TABLE ci_losses
+        ADD COLUMN IF NOT EXISTS line_name VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS asset_name VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS start_time VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS end_time VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS rework_quantity INTEGER DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS input_quantity NUMERIC(12, 2),
+        ADD COLUMN IF NOT EXISTS actual_output NUMERIC(12, 2),
+        ADD COLUMN IF NOT EXISTS expected_output NUMERIC(12, 2),
+        ADD COLUMN IF NOT EXISTS record_type VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS material_name VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS batch_number VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS issue_category VARCHAR(120),
+        ADD COLUMN IF NOT EXISTS reported_by VARCHAR(255)
+    `);
+        this.lossColumnsEnsured = true;
+    }
     mapLoss(r) {
         return {
             id: r.id,
             category: r.category,
             plantId: r.plant_id,
             lineId: r.line_id,
+            lineName: r.line_name || null,
             assetId: r.asset_id,
+            assetName: r.asset_name || null,
             eventName: r.event_name,
             stage: r.stage || "PACKAGING",
+            startTime: r.start_time || null,
+            endTime: r.end_time || null,
             hoursLost: Number(r.hours_lost),
             unitsLost: Number(r.units_lost),
+            reworkQuantity: r.rework_quantity != null ? Number(r.rework_quantity) : 0,
+            inputQuantity: r.input_quantity != null ? Number(r.input_quantity) : null,
+            actualOutput: r.actual_output != null ? Number(r.actual_output) : null,
+            expectedOutput: r.expected_output != null ? Number(r.expected_output) : null,
+            recordType: r.record_type || null,
+            materialName: r.material_name || null,
+            batchNumber: r.batch_number || null,
+            issueCategory: r.issue_category || null,
+            reportedBy: r.reported_by || null,
             financialImpactUSD: Number(r.financial_impact_usd),
             linkedRcaId: r.linked_rca_id,
             linkedProjectId: r.linked_project_id,
@@ -992,11 +1081,12 @@ class CIService {
         };
     }
     async listLosses(plantId, category, stage, tenantId) {
+        await this.ensureLossColumns();
         let query = "SELECT * FROM ci_losses WHERE 1=1";
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
@@ -1016,25 +1106,48 @@ class CIService {
         return res.rows.map(this.mapLoss);
     }
     async createLoss(data, userContext) {
-        const seq = await database_js_1.pool.query("SELECT COUNT(*) FROM ci_losses");
-        const count = Number(seq.rows[0].count) + 1;
-        const newId = data.id || `LOSS-${String(count).padStart(2, "0")}`;
+        await this.ensureLossColumns();
+        const seq = await database_js_1.pool.query(`SELECT COALESCE(MAX(CAST(SUBSTRING(id FROM 'LOSS-([0-9]+)') AS INTEGER)), 0) AS max_num FROM ci_losses WHERE id ~ '^LOSS-[0-9]+$'`);
+        const nextNum = Number(seq.rows[0]?.max_num || 0) + 1;
+        const newId = data.id || `LOSS-${String(nextNum).padStart(2, "0")}`;
         const tId = isUuid(userContext?.tenantId) ? userContext.tenantId : null;
+        const reportedBy = data.reportedBy || userContext?.userName || null;
         const res = await database_js_1.pool.query(`INSERT INTO ci_losses (
-        id, category, plant_id, line_id, asset_id, stage, event_name,
-        hours_lost, units_lost, financial_impact_usd, linked_rca_id,
-        linked_project_id, trend, date, tenant_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        id, category, plant_id, line_id, line_name, asset_id, asset_name, stage, event_name,
+        start_time, end_time, hours_lost, units_lost, rework_quantity,
+        input_quantity, actual_output, expected_output, record_type,
+        material_name, batch_number, issue_category, reported_by,
+        financial_impact_usd, linked_rca_id, linked_project_id, trend, date, tenant_id
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $12, $13, $14,
+        $15, $16, $17, $18,
+        $19, $20, $21, $22,
+        $23, $24, $25, $26, $27, $28
+      )
       RETURNING *`, [
             newId,
             data.category || "Downtime Loss",
             data.plantId || userContext?.plantId || "PLT-01",
-            data.lineId || "LIN-01",
-            data.assetId || "AST-001",
+            data.lineId || "",
+            data.lineName || null,
+            data.assetId || "",
+            data.assetName || null,
             data.stage || "PACKAGING",
             data.eventName || "Loss Event",
+            data.startTime || null,
+            data.endTime || null,
             Number(data.hoursLost) || 0,
             Number(data.unitsLost) || 0,
+            Number(data.reworkQuantity) || 0,
+            data.inputQuantity != null && data.inputQuantity !== "" ? Number(data.inputQuantity) : null,
+            data.actualOutput != null && data.actualOutput !== "" ? Number(data.actualOutput) : null,
+            data.expectedOutput != null && data.expectedOutput !== "" ? Number(data.expectedOutput) : null,
+            data.recordType || null,
+            data.materialName || null,
+            data.batchNumber || null,
+            data.issueCategory || null,
+            reportedBy,
             Number(data.financialImpactUSD) || 0,
             data.linkedRcaId || null,
             data.linkedProjectId || null,
@@ -1123,7 +1236,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (plantId && plantId !== "ALL") {
@@ -1332,7 +1445,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (plantId && plantId !== "ALL") {
@@ -1448,7 +1561,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (assetId && assetId !== "ALL") {
@@ -1541,7 +1654,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (plantId && plantId !== "ALL") {
@@ -1635,7 +1748,7 @@ class CIService {
         const params = [];
         let idx = 1;
         if (isUuid(tenantId)) {
-            query += ` AND tenant_id = $${idx++}::uuid`;
+            query += ` AND (tenant_id = $${idx++}::uuid OR tenant_id IS NULL)`;
             params.push(tenantId);
         }
         if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
@@ -1703,6 +1816,33 @@ class CIService {
             newValues: { assetId: asset.asset_id, rcaId: created.id },
         });
         return created;
+    }
+    async getResponsibleUsers(userContext) {
+        const params = [];
+        let tenantClause = "";
+        if (userContext?.tenantId) {
+            params.push(userContext.tenantId);
+            tenantClause = `AND u.tenant_id = $${params.length}`;
+        }
+        const res = await database_js_1.pool.query(`SELECT u.id,
+              TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) AS name,
+              u.email,
+              u.department,
+              COALESCE(MAX(r.name), '') AS role_name
+       FROM users u
+       LEFT JOIN user_roles ur ON ur."userId" = u.id
+       LEFT JOIN roles r ON r.id = ur."roleId"
+       WHERE UPPER(COALESCE(u.status, 'ACTIVE')) = 'ACTIVE'
+         ${tenantClause}
+       GROUP BY u.id, u.first_name, u.last_name, u.email, u.department
+       ORDER BY name ASC, u.email ASC`, params);
+        return res.rows.map((row) => ({
+            id: row.id,
+            name: row.name || row.email,
+            email: row.email,
+            department: row.department || "",
+            roleName: row.role_name || "",
+        }));
     }
 }
 exports.CIService = CIService;

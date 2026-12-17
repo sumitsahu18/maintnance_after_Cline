@@ -1,10 +1,30 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { INITIAL_INVENTORY_LOTS, WAREHOUSE_ZONES } from "../data/mockInventory";
 import warehouseService from "../services/warehouseService";
+import apiClient from "../services/apiClient";
+import { useRole } from "./RoleContext";
+
+const WAREHOUSE_ROLES = [
+  "warehouse",
+  "plant_manager",
+  "supervisor",
+  "line_lead",
+  "operator",
+  "planner",
+  "admin",
+  "company_admin",
+  "system_admin",
+  "super_admin",
+  "master_admin",
+];
 
 const InventoryContext = createContext();
 
 export function InventoryProvider({ children }) {
+  const { isAuthenticated, authReady, authenticatedRoleId, currentRole } = useRole();
+  const activeRole = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+  const canAccessWarehouse = Boolean(authReady && isAuthenticated && apiClient.getToken() && WAREHOUSE_ROLES.includes(activeRole));
+
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
   const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
   const isTenantActive = Boolean(hasTenant || hasAuthToken);
@@ -39,6 +59,10 @@ export function InventoryProvider({ children }) {
 
   // Sync state with Fastify warehouse backend on mount
   const syncWithBackend = useCallback(async () => {
+    const role = String(authenticatedRoleId || currentRole?.id || "").toLowerCase();
+    if (!apiClient.getToken() || !isAuthenticated || !WAREHOUSE_ROLES.includes(role)) {
+      return;
+    }
     setIsLoading(true);
     try {
       const [remoteLots, remoteTx] = await Promise.allSettled([
@@ -59,11 +83,16 @@ export function InventoryProvider({ children }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authenticatedRoleId, currentRole?.id, isAuthenticated]);
 
   useEffect(() => {
-    syncWithBackend();
-  }, [syncWithBackend]);
+    if (canAccessWarehouse) {
+      syncWithBackend();
+    } else if (authReady) {
+      setLots([]);
+      setPutAwayHistory([]);
+    }
+  }, [authReady, canAccessWarehouse, syncWithBackend]);
 
   useEffect(() => {
     const handleTenantChanged = () => {
@@ -72,10 +101,11 @@ export function InventoryProvider({ children }) {
       setPickLists([]);
       setPutAwayHistory([]);
       localStorage.removeItem("flowstate_inventory_lots");
+      syncWithBackend();
     };
     window.addEventListener("maintenx:tenant_changed", handleTenantChanged);
     return () => window.removeEventListener("maintenx:tenant_changed", handleTenantChanged);
-  }, []);
+  }, [syncWithBackend]);
 
   useEffect(() => {
     localStorage.setItem("flowstate_inventory_lots", JSON.stringify(lots));

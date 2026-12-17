@@ -94,7 +94,73 @@ export function ShiftHandoff() {
       <form onSubmit={handleOpenSignModal} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         <Card style={{ display: "flex", flexDirection: "column", gap: "14px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "20px" }}>
           
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px" }}>
+          {/* Stage Selector Bar */}
+          <div>
+            <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "8px" }}>
+              Manufacturing Stage Focus
+            </label>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setStage("PROCESSING")}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "8px 14px",
+                  borderRadius: "6px",
+                  border: "none",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  backgroundColor: stage === "PROCESSING" ? "#8B5CF6" : "var(--bg-card-subtle)",
+                  color: stage === "PROCESSING" ? "#FFFFFF" : "var(--text-secondary)"
+                }}
+              >
+                <Zap size={14} /> Processing Stage (Vessels & Tanks)
+              </button>
+              <button
+                type="button"
+                onClick={() => setStage("PACKAGING")}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "8px 14px",
+                  borderRadius: "6px",
+                  border: "none",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  backgroundColor: stage === "PACKAGING" ? "#0EA5E9" : "var(--bg-card-subtle)",
+                  color: stage === "PACKAGING" ? "#FFFFFF" : "var(--text-secondary)"
+                }}
+              >
+                <Box size={14} /> Packaging Stage (Lines & Cartoning)
+              </button>
+              <button
+                type="button"
+                onClick={() => setStage("UNIFIED")}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "8px 14px",
+                  borderRadius: "6px",
+                  border: "none",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  backgroundColor: stage === "UNIFIED" ? "var(--accent-primary)" : "var(--bg-card-subtle)",
+                  color: stage === "UNIFIED" ? "#FFFFFF" : "var(--text-secondary)"
+                }}
+              >
+                🌐 Complete Unified Shift Handoff
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "14px" }}>
             <div>
               <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "6px" }}>
                 Stage Focus

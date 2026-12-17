@@ -34,10 +34,10 @@ export function OEEGauges({ oee = 86.4, availability = 91.2, performance = 96.6,
   };
 
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-around", flexWrap: "wrap", gap: "24px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-around", flexWrap: "wrap", gap: "clamp(14px, 3vw, 24px)", width: "100%", minWidth: 0 }}>
       {/* Main Multi-Ring OEE Circle */}
-      <div style={{ position: "relative", width: "200px", height: "200px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <svg width="200" height="200" viewBox="0 0 200 200">
+      <div style={{ position: "relative", width: "min(200px, 100%)", aspectRatio: "1 / 1", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <svg viewBox="0 0 200 200" style={{ width: "100%", height: "100%", display: "block" }}>
           {/* Quality Ring (Outer) */}
           {renderCircle(quality, 85, 8, "#10B981")}
           {/* Performance Ring (Middle) */}
@@ -58,7 +58,7 @@ export function OEEGauges({ oee = 86.4, availability = 91.2, performance = 96.6,
       </div>
 
       {/* Component Breakdown Cards */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1, minWidth: "220px" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: "1 1 200px", minWidth: 0, width: "100%" }}>
         {/* Availability */}
         <div style={{ padding: "10px 14px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>

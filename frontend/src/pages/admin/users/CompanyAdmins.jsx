@@ -98,7 +98,7 @@ export function CompanyAdmins() {
 
       <Card style={{ padding: "0", overflow: "hidden", borderRadius: "14px" }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
-          <div style={{ width: "260px", minWidth: "180px", position: "relative" }}>
+          <div style={{ width: "min(100%, 260px)", minWidth: "180px", position: "relative" }}>
             <Search size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input 
               type="text" 
@@ -113,7 +113,7 @@ export function CompanyAdmins() {
             <select 
               value={companyFilter} 
               onChange={(e) => setCompanyFilter(e.target.value)}
-              style={{ width: "160px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", color: "var(--text-primary)", fontSize: "12px", outline: "none", cursor: "pointer" }}
+              style={{ width: "min(100%, 160px)", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", color: "var(--text-primary)", fontSize: "12px", outline: "none", cursor: "pointer" }}
             >
               <option value="All">All Companies</option>
               {availableCompanies.map(c => <option key={c} value={c}>{c}</option>)}

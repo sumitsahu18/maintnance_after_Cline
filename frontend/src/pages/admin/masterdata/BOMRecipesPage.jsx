@@ -415,9 +415,6 @@ export function BOMRecipesPage() {
           <h1 style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", margin: 0 }}>
             BOM / Recipes Master
           </h1>
-          <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: "4px 0 0 0" }}>
-            Bill of Materials linked to Item Master with unit-normalized yield &amp; material cost calculations
-          </p>
         </div>
 
         <Button variant="primary" size="md" icon={Plus} onClick={handleOpenCreateModal}>
@@ -426,7 +423,7 @@ export function BOMRecipesPage() {
       </div>
 
       {/* KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "16px" }}>
         <StatCard title="Total BOM Versions" value={boms.length.toString()} unit="Recipes" icon={FileText} colorVariant="cyan" />
         <StatCard title="Approved Production BOMs" value={activeBomsCount.toString()} unit="Active" icon={CheckCircle2} colorVariant="emerald" />
         <StatCard title="Draft / Under Review" value={draftBomsCount.toString()} unit="Non-Production" icon={FlaskConical} colorVariant="amber" />
@@ -436,7 +433,7 @@ export function BOMRecipesPage() {
       {/* Table Card */}
       <Card ref={tableRef} style={{ padding: "20px", borderRadius: "16px", background: "white", border: "1px solid #E8DDCF" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: 1, maxWidth: "420px" }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: 1, maxWidth: "420px" }}>
             <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input
               type="text"
@@ -580,12 +577,12 @@ export function BOMRecipesPage() {
       {isAddModalOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
           <div style={{ background: "white", borderRadius: "16px", width: "100%", maxWidth: "820px", maxHeight: "90vh", overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>Create BOM / Recipe</h2>
               <button onClick={() => setIsAddModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={20} /></button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>BOM Number (Auto)</label>
                 <input
@@ -682,7 +679,7 @@ export function BOMRecipesPage() {
 
             {/* Ingredients Section */}
             <div style={{ borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                 <h3 style={{ fontSize: "14px", fontWeight: 700, margin: 0 }}>Ingredients &amp; Components (From Item Master)</h3>
                 <Button variant="secondary" size="sm" icon={Plus} onClick={() => handleAddComponent(false)}>
                   Add Ingredient
@@ -692,7 +689,7 @@ export function BOMRecipesPage() {
               {newBomMetrics.enrichedComponents.length > 0 ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                   {newBomMetrics.enrichedComponents.map((comp, idx) => (
-                    <div key={comp.id || idx} style={{ display: "grid", gridTemplateColumns: "2.2fr 1fr 1fr 0.9fr 0.9fr auto", gap: "8px", alignItems: "center" }}>
+                    <div key={comp.id || idx} className="responsive-bom-row">
                       <select
                         value={comp.skuId}
                         onChange={(e) => {
@@ -775,12 +772,12 @@ export function BOMRecipesPage() {
       {editingBOM && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
           <div style={{ background: "white", borderRadius: "16px", width: "100%", maxWidth: "820px", maxHeight: "90vh", overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>Edit Draft BOM — {editingBOM.bomNumber} ({editingBOM.revision})</h2>
               <button onClick={() => setEditingBOM(null)} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={20} /></button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
               <div>
                 <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Batch Size *</label>
                 <input
@@ -826,7 +823,7 @@ export function BOMRecipesPage() {
             </div>
 
             <div style={{ borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                 <h3 style={{ fontSize: "14px", fontWeight: 700, margin: 0 }}>Ingredients</h3>
                 <Button variant="secondary" size="sm" icon={Plus} onClick={() => handleAddComponent(true)}>
                   Add Ingredient
@@ -834,7 +831,7 @@ export function BOMRecipesPage() {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 {editBomMetrics.enrichedComponents.map((comp, idx) => (
-                  <div key={comp.id || idx} style={{ display: "grid", gridTemplateColumns: "2.2fr 1fr 1fr 0.9fr 0.9fr auto", gap: "8px", alignItems: "center" }}>
+                  <div key={comp.id || idx} className="responsive-bom-row">
                     <select
                       value={comp.skuId}
                       onChange={(e) => {

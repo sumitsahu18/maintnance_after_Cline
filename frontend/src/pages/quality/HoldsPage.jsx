@@ -106,7 +106,7 @@ export function HoldsPage() {
 
       {/* Holds Table */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
             Active Quarantine Inventory & Non-Conformance Holds
           </h3>
@@ -190,7 +190,7 @@ export function HoldsPage() {
       {isModalOpen && (
         <div className="modal-backdrop">
           <div className="modal-content" style={{ maxWidth: "520px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-primary)" }}>
                 Place Lot on Quality Quarantine
               </h2>
@@ -200,7 +200,7 @@ export function HoldsPage() {
             </div>
 
             <form onSubmit={handleAddSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div className="responsive-split-2" style={{ display: "grid",  gap: "12px" }}>
                 <div>
                   <label className="form-label">Lot Number *</label>
                   <input

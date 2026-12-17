@@ -213,7 +213,7 @@ export function KPIAnalytics() {
             onClick={() => navigate(kpi.route)}
             style={{ display: "flex", flexDirection: "column", gap: "12px", borderLeft: `3px solid ${kpi.isPositive ? "#10B981" : "#EF4444"}` }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "flex-start" }}>
               <div>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>
                   {kpi.category}
@@ -253,7 +253,7 @@ export function KPIAnalytics() {
 
       {/* Cross-Facility KPI Performance Matrix Table */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
               Cross-Facility Scorecard Matrix

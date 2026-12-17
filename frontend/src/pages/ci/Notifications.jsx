@@ -24,36 +24,10 @@ export function Notifications() {
   }, []);
 
   const [activeTab, setActiveTab] = useState("All");
-  const [readIds, setReadIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem("ci_notifications_read");
-      return saved ? new Set(JSON.parse(saved)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
-  const [dismissedIds, setDismissedIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem("ci_notifications_dismissed");
-      return saved ? new Set(JSON.parse(saved)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
+  const [readIds, setReadIds] = useState(() => new Set());
+  const [dismissedIds, setDismissedIds] = useState(() => new Set());
   const [deletingNotification, setDeletingNotification] = useState(null);
   const [isClearAllModalOpen, setIsClearAllModalOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("ci_notifications_read", JSON.stringify([...readIds]));
-    } catch {}
-  }, [readIds]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("ci_notifications_dismissed", JSON.stringify([...dismissedIds]));
-    } catch {}
-  }, [dismissedIds]);
 
   // Derive real-time notification alerts from database state
   const notifications = useMemo(() => {

@@ -690,13 +690,24 @@ export class CIService {
   }
 
   async deleteInvestigation(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    const tenantId = userContext?.tenantId;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      if (tenantId) {
+        const own = await client.query("SELECT id FROM ci_rca_investigations WHERE id = $1 AND tenant_id = $2", [id, tenantId]);
+        if (own.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return { id, message: "Investigation not found in organization" };
+        }
+      }
       await client.query("DELETE FROM ci_rca_evidence WHERE rca_id = $1", [id]);
       await client.query("DELETE FROM ci_rca_hypotheses WHERE rca_id = $1", [id]);
       await client.query("UPDATE ci_capa_actions SET rca_id = NULL WHERE rca_id = $1", [id]);
-      await client.query("DELETE FROM ci_rca_investigations WHERE id = $1", [id]);
+      await client.query(
+        tenantId ? "DELETE FROM ci_rca_investigations WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_rca_investigations WHERE id = $1",
+        tenantId ? [id, tenantId] : [id]
+      );
       await client.query("COMMIT");
     } catch (e) {
       await client.query("ROLLBACK");
@@ -962,7 +973,13 @@ export class CIService {
   }
 
   async deleteEvidence(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_rca_evidence WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId
+        ? "DELETE FROM ci_rca_evidence e USING ci_rca_investigations r WHERE e.id = $1 AND e.rca_id = r.id AND r.tenant_id = $2"
+        : "DELETE FROM ci_rca_evidence WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -1081,7 +1098,13 @@ export class CIService {
   }
 
   async deleteHypothesis(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_rca_hypotheses WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId
+        ? "DELETE FROM ci_rca_hypotheses h USING ci_rca_investigations r WHERE h.id = $1 AND h.rca_id = r.id AND r.tenant_id = $2"
+        : "DELETE FROM ci_rca_hypotheses WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -1419,7 +1442,11 @@ export class CIService {
   }
 
   async deleteCapaAction(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_capa_actions WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId ? "DELETE FROM ci_capa_actions WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_capa_actions WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -1589,7 +1616,11 @@ export class CIService {
   }
 
   async deleteLoss(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_losses WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId ? "DELETE FROM ci_losses WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_losses WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -1789,7 +1820,11 @@ export class CIService {
   }
 
   async deleteProject(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_projects WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId ? "DELETE FROM ci_projects WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_projects WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -2000,7 +2035,11 @@ export class CIService {
   }
 
   async deleteStandard(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_standards WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId ? "DELETE FROM ci_standards WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_standards WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -2101,7 +2140,11 @@ export class CIService {
   }
 
   async deleteSolution(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_verified_solutions WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId ? "DELETE FROM ci_verified_solutions WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_verified_solutions WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,
@@ -2206,7 +2249,11 @@ export class CIService {
   }
 
   async deleteCapex(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
-    await pool.query("DELETE FROM ci_capex_projects WHERE id = $1", [id]);
+    const tenantId = userContext?.tenantId;
+    await pool.query(
+      tenantId ? "DELETE FROM ci_capex_projects WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_capex_projects WHERE id = $1",
+      tenantId ? [id, tenantId] : [id]
+    );
     await this.logAudit({
       tenantId: userContext?.tenantId,
       plantId: userContext?.plantId,

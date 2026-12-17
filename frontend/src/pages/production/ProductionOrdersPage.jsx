@@ -131,10 +131,10 @@ export function ProductionOrdersPage() {
   useEffect(() => {
     if (selectedOrderDetails && (selectedOrderDetails.orderType || "PROCESSING").toUpperCase() === "PROCESSING") {
       setLoadingAvailability(true);
-      const tenantId = localStorage.getItem("tenantId") || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
-      api.get(`/production/orders/${selectedOrderDetails.id}/raw-material-availability`, {
+      const tenantId = localStorage.getItem("maintenx_tenant_id");
+      api.get(`/production/orders/${selectedOrderDetails.id}/raw-material-availability`, tenantId ? {
         headers: { "x-tenant-id": tenantId }
-      })
+      } : undefined)
         .then((res) => {
           const body = res.data;
           setAvailabilityDetails(body.data || body);

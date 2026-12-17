@@ -165,6 +165,12 @@ export function WMSOperationsPage() {
   };
 
   // Actions
+  // Every WMS action below is persisted by the backend first; the screen is then
+  // refreshed from the database. A failed API call shows the real error and leaves
+  // the screen unchanged (no locally-invented records or success messages).
+  const apiErrorMessage = (err, fallback) =>
+    err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || fallback;
+
   const handleSaveDockCheckIn = async (e) => {
     e.preventDefault();
     if (!dockForm.poNumber || !dockForm.supplier || !dockForm.item) {
@@ -172,34 +178,29 @@ export function WMSOperationsPage() {
       return;
     }
 
-    const newId = `RCV-2026-${Math.floor(904 + Math.random() * 900)}`;
     const newTask = {
-      id: newId,
       poNumber: dockForm.poNumber,
       supplier: dockForm.supplier,
       item: dockForm.item,
-      qty: dockForm.qty || "1,000 units",
+      qty: dockForm.qty,
       dock: dockForm.dock,
-      carrier: dockForm.carrier || "Titan Freight Lines",
-      trailerNo: dockForm.trailerNo || `TR-${Math.floor(1000 + Math.random() * 9000)}`,
-      tempCheck: dockForm.tempCheck || "Ambient",
-      bolNumber: dockForm.bolNumber || `BOL-${Math.floor(10000 + Math.random() * 90000)}`,
+      carrier: dockForm.carrier,
+      trailerNo: dockForm.trailerNo,
+      tempCheck: dockForm.tempCheck,
+      bolNumber: dockForm.bolNumber,
       status: dockForm.status || "Dock Arrived"
     };
 
     try {
-      await warehouseService.dockCheckIn(newTask);
-      setReceivingTasks((prev) => [newTask, ...prev.filter((t) => t.id !== newTask.id)]);
+      const res = await warehouseService.dockCheckIn(newTask);
       await fetchWmsOperations();
-      addToast(`Inbound shipment ${newId} (PO ${dockForm.poNumber}) checked into database!`, "success");
+      const savedId = res?.data?.id || res?.id || "";
+      addToast(`Inbound shipment ${savedId} (PO ${dockForm.poNumber}) checked in.`, "success");
+      setIsDockCheckInModalOpen(false);
+      setDockForm(initialDockFormState);
     } catch (apiErr) {
-      console.warn("Backend dockCheckIn sync:", apiErr);
-      setReceivingTasks((prev) => [newTask, ...prev.filter((t) => t.id !== newTask.id)]);
-      addToast(`Inbound shipment ${newId} (PO ${dockForm.poNumber}) added to receiving queue!`, "success");
+      addToast(`Dock check-in was NOT saved: ${apiErrorMessage(apiErr, "server error")}`, "error");
     }
-
-    setIsDockCheckInModalOpen(false);
-    setDockForm(initialDockFormState);
   };
 
   const handleSaveStockMovement = async (e) => {
@@ -208,29 +209,25 @@ export function WMSOperationsPage() {
       addToast("Please fill in required fields", "warning");
       return;
     }
-    const newLog = {
-      id: `MOV-${Math.floor(8803 + movementLogs.length + Math.random() * 50)}`,
-      lot: moveStockForm.lot || `LOT-MOV-${Math.floor(1000 + Math.random() * 9000)}`,
+    const movement = {
+      lot: moveStockForm.lot,
       material: moveStockForm.material,
       qty: moveStockForm.qty,
       fromBin: moveStockForm.fromBin,
       toBin: moveStockForm.toBin,
-      operator: moveStockForm.operator || "Carlos Mendez",
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      operator: moveStockForm.operator,
       reason: moveStockForm.reason || "Internal Relocation"
     };
 
     try {
-      await warehouseService.recordWmsMovement(newLog);
-      setMovementLogs(prev => [newLog, ...prev]);
-      addToast(`Internal Stock movement ${newLog.id} logged cleanly!`, "success");
+      await warehouseService.recordWmsMovement(movement);
+      await fetchWmsOperations();
+      addToast("Internal stock movement recorded.", "success");
+      setIsMoveStockModalOpen(false);
+      setMoveStockForm(initialMoveStockState);
     } catch (err) {
-      setMovementLogs(prev => [newLog, ...prev]);
-      addToast(`Internal Stock movement ${newLog.id} logged!`, "success");
+      addToast(`Stock movement was NOT recorded: ${apiErrorMessage(err, "server error")}`, "error");
     }
-
-    setIsMoveStockModalOpen(false);
-    setMoveStockForm(initialMoveStockState);
   };
 
   const handleSaveTransfer = async (e) => {
@@ -239,112 +236,76 @@ export function WMSOperationsPage() {
       addToast("Please fill in required fields", "warning");
       return;
     }
-    const newTransfer = {
-      id: `TRF-${Math.floor(703 + transfers.length + Math.random() * 50)}`,
+    const transfer = {
       fromFacility: transferForm.fromFacility,
       toFacility: transferForm.toFacility,
       item: transferForm.item,
       qty: transferForm.qty,
-      carrier: transferForm.carrier || "Titan Logistics",
-      eta: transferForm.eta || "Today 16:30",
+      carrier: transferForm.carrier,
+      eta: transferForm.eta,
       status: "Scheduled"
     };
 
     try {
-      await warehouseService.createTransfer(newTransfer);
-      setTransfers(prev => [newTransfer, ...prev]);
-      addToast(`Transfer order ${newTransfer.id} created successfully!`, "success");
+      const res = await warehouseService.createTransfer(transfer);
+      await fetchWmsOperations();
+      addToast(`Transfer order ${res?.data?.id || res?.id || ""} created.`, "success");
+      setIsTransferModalOpen(false);
+      setTransferForm(initialTransferState);
     } catch (err) {
-      setTransfers(prev => [newTransfer, ...prev]);
-      addToast(`Transfer order ${newTransfer.id} created!`, "success");
+      addToast(`Transfer order was NOT created: ${apiErrorMessage(err, "server error")}`, "error");
     }
-
-    setIsTransferModalOpen(false);
-    setTransferForm(initialTransferState);
   };
 
   const handleInspectAndAccept = async (task) => {
     try {
-      await warehouseService.inspectAndAccept({ taskId: task.id, ...task });
+      // Clicking "Inspect & Accept" is an explicit release decision for this lot.
+      await warehouseService.inspectAndAccept({ taskId: task.id, ...task, lotNumber: task.lotNumber || task.lot, qaStatus: "Released" });
       await fetchWmsOperations();
+      addToast(`Shipment ${task.id} inspected and accepted.`, "success");
     } catch (apiErr) {
-      console.warn("Backend inspectAndAccept sync:", apiErr);
+      addToast(`Inspection was NOT recorded: ${apiErrorMessage(apiErr, "server error")}`, "error");
     }
-
-    setReceivingTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, status: "Inspected" } : t))
-    );
-
-    // Automatically create a Put Away Task for accepted items
-    const newPutAway = {
-      id: `PTA-${Math.floor(444 + putAwayTasks.length)}`,
-      lot: `LOT-INB-${task.id.replace("RCV-2026-", "")}`,
-      material: task.item,
-      qty: task.qty,
-      source: task.dock,
-      targetBin: task.tempCheck?.includes("°C") ? "Cold Zone A - Rack R02-B1" : "Ambient Bay 1 - Bin A-04",
-      priority: task.tempCheck?.includes("°C") ? "High" : "Standard",
-      status: "Ready for Put-Away"
-    };
-    setPutAwayTasks((prev) => [newPutAway, ...prev]);
-
-    addToast(`Shipment ${task.id} inspected & accepted! Put-away task ${newPutAway.id} generated.`, "success");
   };
 
   const handleCompletePutAway = async (task) => {
     try {
-      await warehouseService.completePutAway({ putAwayId: task.id, ...task }).catch(() => null);
+      await warehouseService.completePutAway({ putAwayId: task.id, ...task });
+      await fetchWmsOperations();
+      addToast(`Lot ${task.lot} put away into ${task.targetBin}.`, "success");
     } catch (apiErr) {
-      console.warn("Backend completePutAway sync:", apiErr);
+      addToast(`Put-away was NOT recorded: ${apiErrorMessage(apiErr, "server error")}`, "error");
     }
-
-    setPutAwayTasks((prev) => prev.filter((p) => p.id !== task.id));
-    addToast(`Lot ${task.lot} successfully put away into ${task.targetBin}!`, "success");
   };
 
   const handleConfirmPick = async (order) => {
     try {
-      await warehouseService.confirmPick({ orderId: order.id, ...order }).catch(() => null);
+      await warehouseService.confirmPick({ orderId: order.id, ...order });
+      await fetchWmsOperations();
+      addToast(`Pick order ${order.id} confirmed. Ready for production issue.`, "success");
     } catch (apiErr) {
-      console.warn("Backend confirmPick sync:", apiErr);
+      addToast(`Pick confirmation was NOT recorded: ${apiErrorMessage(apiErr, "server error")}`, "error");
     }
-
-    setPickOrders((prev) =>
-      prev.map((p) =>
-        p.id === order.id ? { ...p, pickedItems: p.itemsCount, status: "Pick Complete" } : p
-      )
-    );
-    addToast(`Pick order ${order.id} verified and completed. Ready for production issue.`, "success");
   };
 
   const handleReleaseStaging = async (bay) => {
     try {
-      await warehouseService.releaseStaging({ bay: bay.bay, ...bay }).catch(() => null);
+      await warehouseService.releaseStaging({ bay: bay.bay, ...bay });
+      await fetchWmsOperations();
+      addToast(`${bay.stagedItem} released to ${bay.destination}.`, "success");
     } catch (apiErr) {
-      console.warn("Backend releaseStaging sync:", apiErr);
+      addToast(`Staging release was NOT recorded: ${apiErrorMessage(apiErr, "server error")}`, "error");
     }
-
-    setStagingBays((prev) =>
-      prev.map((b) =>
-        b.bay === bay.bay ? { ...b, status: "Released to Line" } : b
-      )
-    );
-    addToast(`${bay.stagedItem} released directly to ${bay.destination}.`, "success");
   };
 
   const handleDispatchShipment = async (dsp) => {
     try {
-      await warehouseService.dispatchShipment({ dispatchId: dsp.id, ...dsp }).catch(() => null);
+      await warehouseService.dispatchShipment({ dispatchId: dsp.id, ...dsp });
+      await fetchWmsOperations();
+      addToast(`Trailer ${dsp.trailerNo} dispatched to ${dsp.customer}.`, "success");
     } catch (apiErr) {
-      console.warn("Backend dispatchShipment sync:", apiErr);
+      addToast(`Dispatch was NOT recorded: ${apiErrorMessage(apiErr, "server error")}`, "error");
     }
-
-    setDispatchOrders((prev) =>
-      prev.map((d) =>
-        d.id === dsp.id ? { ...d, status: "Dispatched" } : d
-      )
-    );
-    addToast(`Trailer ${dsp.trailerNo} sealed and dispatched to ${dsp.customer}!`, "success");
   };
 
   return (

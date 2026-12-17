@@ -61,13 +61,8 @@ export function PackagingMaterials() {
       const payload = res?.data || res;
       if (payload?.packaging && Array.isArray(payload.packaging) && payload.packaging.length > 0) {
         setPackaging(payload.packaging);
-        try { localStorage.setItem("mx_packaging_inventory", JSON.stringify(payload.packaging)); } catch {}
       } else {
-        setPackaging((prev) => {
-          const next = Array.isArray(prev) && prev.length > 0 ? prev : buildFallbackPackaging();
-          try { localStorage.setItem("mx_packaging_inventory", JSON.stringify(next)); } catch {}
-          return next;
-        });
+        setPackaging((prev) => (Array.isArray(prev) && prev.length > 0 ? prev : buildFallbackPackaging()));
       }
     } catch (err) {
       console.warn("Failed to fetch packaging materials from backend:", err);

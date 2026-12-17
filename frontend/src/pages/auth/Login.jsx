@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRole } from "../../context/RoleContext";
 import { useApp } from "../../context/AppContext";
+import { CLIENT_BRANDING } from "../../config/branding";
 import {
   Cpu,
   Lock,
@@ -268,15 +269,17 @@ export function Login() {
           {/* Info Overlay */}
           <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", gap: "12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <img
-                src="/great_canadian_meat_logo.png"
-                alt="The Great Canadian Meat Company"
-                style={{
-                  height: "38px",
-                  objectFit: "contain",
-                  filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.4))"
-                }}
-              />
+              {CLIENT_BRANDING.logoUrl ? (
+                <img
+                  src={CLIENT_BRANDING.logoUrl}
+                  alt={CLIENT_BRANDING.companyName}
+                  style={{
+                    height: "38px",
+                    objectFit: "contain",
+                    filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.4))"
+                  }}
+                />
+              ) : null}
               <div
                 style={{
                   display: "inline-flex",
@@ -297,11 +300,11 @@ export function Login() {
             </div>
 
             <h2 className="login-hero-title">
-              The Great Canadian Meat Company
+              {CLIENT_BRANDING.companyName}
             </h2>
 
             <p className="login-hero-desc">
-              Next-generation manufacturing execution, autonomous maintenance, quality governance, and continuous improvement platform for The Great Canadian Meat Company Inc.
+              Next-generation manufacturing execution, autonomous maintenance, quality governance, and continuous improvement platform for {CLIENT_BRANDING.companyName}.
             </p>
           </div>
         </div>
@@ -347,27 +350,29 @@ export function Login() {
 
             {/* Logo & Client Branding Header */}
             <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0
-                }}
-              >
-                <img
-                  src="/great_canadian_meat_logo.png"
-                  alt="The Great Canadian Meat Company"
+              {CLIENT_BRANDING.logoUrl ? (
+                <div
                   style={{
-                    height: "46px",
-                    maxWidth: "78px",
-                    objectFit: "contain"
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0
                   }}
-                />
-              </div>
+                >
+                  <img
+                    src={CLIENT_BRANDING.logoUrl}
+                    alt={CLIENT_BRANDING.companyName}
+                    style={{
+                      height: "46px",
+                      maxWidth: "78px",
+                      objectFit: "contain"
+                    }}
+                  />
+                </div>
+              ) : null}
               <div>
                 <h1 style={{ fontSize: "21px", fontWeight: 900, color: "#2B1D11", letterSpacing: "-0.4px", margin: 0, lineHeight: 1.15 }}>
-                  The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
+                  {CLIENT_BRANDING.primaryName} <span style={{ color: "#B27E33" }}>{CLIENT_BRANDING.accentName}</span>
                 </h1>
                 <p style={{ fontSize: "11.5px", color: "var(--text-secondary)", margin: "3px 0 0 0", fontWeight: 600 }}>
                   MaintenX OS Operations Portal • Demo Operations Center

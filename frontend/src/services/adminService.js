@@ -5,33 +5,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/dashboard");
     } catch (err) {
-      console.warn("Backend admin dashboard fetch fallback:", err.message);
-      const isTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
-      return {
-        systemHealth: 99.98,
-        status: "OPERATIONAL",
-        metrics: {
-          totalUsers: isTenant ? 1 : 6,
-          activeUsers: isTenant ? 1 : 5,
-          rolesCount: isTenant ? 5 : 12,
-          sitesCount: isTenant ? 0 : 2,
-          linesCount: isTenant ? 0 : 6,
-          skusCount: isTenant ? 0 : 5,
-          syncedTablesCount: isTenant ? 0 : 17,
-          liveConnectors: isTenant ? 0 : 4,
-          totalConnectors: isTenant ? 0 : 4,
-          qualityIndex: isTenant ? 99.98 : 96.2,
-        },
-        latencyTrend: [
-          { label: "00:00", value: 18 },
-          { label: "04:00", value: 19 },
-          { label: "08:00", value: 26 },
-          { label: "12:00", value: 24 },
-          { label: "16:00", value: 28 },
-          { label: "20:00", value: 21 },
-          { label: "Now", value: 22 },
-        ],
-      };
+      console.warn("Backend getDashboard failed:", err.message);
+      throw err;
     }
   }
 
@@ -39,17 +14,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/health-audit", {});
     } catch (err) {
-      console.warn("Backend runHealthAudit fallback:", err.message);
-      return {
-        success: true,
-        overallHealth: "99.98% - NOMINAL",
-        timestamp: new Date().toISOString(),
-        message: "System Health Audit Complete: All microservices, ERP connectors & IoT edge gateways are nominal (99.98% Uptime).",
-        checks: {
-          database: { service: "PostgreSQL 16 Engine", status: "HEALTHY", latencyMs: 18 },
-          apiGateway: { service: "Fastify High-Speed Core", status: "HEALTHY" },
-        },
-      };
+      console.warn("Backend runHealthAudit failed:", err.message);
+      throw err;
     }
   }
 
@@ -79,8 +45,8 @@ export class AdminService {
     try {
       return await apiClient.put(`/admin/users/${userId}/status`, { status });
     } catch (err) {
-      console.warn("Backend updateUserStatus fallback:", err.message);
-      return { id: userId, status };
+      console.warn("Backend updateUserStatus failed:", err.message);
+      throw err;
     }
   }
 
@@ -88,8 +54,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/users/bulk-status", { action });
     } catch (err) {
-      console.warn("Backend bulkUpdateUserStatus fallback:", err.message);
-      return { success: true, action };
+      console.warn("Backend bulkUpdateUserStatus failed:", err.message);
+      throw err;
     }
   }
 
@@ -144,8 +110,8 @@ export class AdminService {
     try {
       return await apiClient.delete("/admin/activity");
     } catch (err) {
-      console.warn("Backend clearAllActivityLogs fallback:", err.message);
-      return { success: true };
+      console.warn("Backend clearAllActivityLogs failed:", err.message);
+      throw err;
     }
   }
 
@@ -190,8 +156,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/permissions/matrix");
     } catch (err) {
-      console.warn("Backend getPermissionMatrix fallback:", err.message);
-      return {};
+      console.warn("Backend getPermissionMatrix failed:", err.message);
+      throw err;
     }
   }
 
@@ -199,8 +165,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/permissions/matrix", matrixData);
     } catch (err) {
-      console.warn("Backend updatePermissionMatrix fallback:", err.message);
-      return { success: true };
+      console.warn("Backend updatePermissionMatrix failed:", err.message);
+      throw err;
     }
   }
 
@@ -208,13 +174,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/permissions/test", testData);
     } catch (err) {
-      console.warn("Backend testPermissionAccess fallback:", err.message);
-      return {
-        allowed: testData.roleKey === "admin",
-        message: testData.roleKey === "admin"
-          ? `Access Granted: "${testData.roleKey}" has permission to "${testData.action?.toUpperCase()}" on "${testData.module}".`
-          : `Access Restricted — "${testData.roleKey}" does not have permission to perform "${testData.action?.toUpperCase()}" on "${testData.module}".`,
-      };
+      console.warn("Backend testPermissionAccess failed:", err.message);
+      throw err;
     }
   }
 
@@ -222,8 +183,8 @@ export class AdminService {
     try {
       return await apiClient.put(`/admin/users/${userId}/role`, { role });
     } catch (err) {
-      console.warn("Backend updateUserRoleMapping fallback:", err.message);
-      return { success: true, userId, role };
+      console.warn("Backend updateUserRoleMapping failed:", err.message);
+      throw err;
     }
   }
 
@@ -292,12 +253,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/integrations/iot");
     } catch (err) {
-      console.warn("Backend getIoTGateways fallback:", err.message);
-      return [
-        { id: "IOT-01", name: "Plant 1 OPC-UA Industrial Edge Server", protocol: "OPC-UA (TCP:4840)", connectedNodes: 142, telemetryRate: "100 Hz", status: "Connected" },
-        { id: "IOT-02", name: "Plant 1 MQTT Sensor Broker", protocol: "MQTT (TLS:8883)", connectedNodes: 86, telemetryRate: "10 Hz", status: "Connected" },
-        { id: "IOT-03", name: "Plant 2 Modbus-TCP Gateway", protocol: "Modbus TCP (Port 502)", connectedNodes: 64, telemetryRate: "1 Hz", status: "Connected" }
-      ];
+      console.warn("Backend getIoTGateways failed:", err.message);
+      throw err;
     }
   }
 
@@ -305,8 +262,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/integrations/iot", data);
     } catch (err) {
-      console.warn("Backend createIoTGateway fallback:", err.message);
-      return { id: `IOT-0${Date.now().toString().slice(-2)}`, ...data, status: "Connected" };
+      console.warn("Backend createIoTGateway failed:", err.message);
+      throw err;
     }
   }
 
@@ -314,8 +271,8 @@ export class AdminService {
     try {
       return await apiClient.put(`/admin/integrations/iot/${encodeURIComponent(id)}`, data);
     } catch (err) {
-      console.warn("Backend updateIoTGateway fallback:", err.message);
-      return { id, ...data };
+      console.warn("Backend updateIoTGateway failed:", err.message);
+      throw err;
     }
   }
 
@@ -323,8 +280,8 @@ export class AdminService {
     try {
       return await apiClient.delete(`/admin/integrations/iot/${encodeURIComponent(id)}`);
     } catch (err) {
-      console.warn("Backend deleteIoTGateway fallback:", err.message);
-      return { success: true, id };
+      console.warn("Backend deleteIoTGateway failed:", err.message);
+      throw err;
     }
   }
 
@@ -332,11 +289,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/integrations/iot/ping", {});
     } catch (err) {
-      console.warn("Backend pingIoTGateways fallback:", err.message);
-      return {
-        success: true,
-        message: "Polled all industrial edge brokers: 0 packet loss (Latency 1.2ms)."
-      };
+      console.warn("Backend pingIoTGateways failed:", err.message);
+      throw err;
     }
   }
 
@@ -345,14 +299,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/integrations/erp");
     } catch (err) {
-      console.warn("Backend getERPStatus fallback:", err.message);
-      return {
-        connectorHealth: "100%",
-        status: "Connected",
-        syncStatus: "Synchronized (Last: 2 mins ago)",
-        syncFrequency: "15 Mins",
-        errorQueue: "0 Errors"
-      };
+      console.warn("Backend getERPStatus failed:", err.message);
+      throw err;
     }
   }
 
@@ -360,12 +308,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/integrations/erp/sync", {});
     } catch (err) {
-      console.warn("Backend syncERP fallback:", err.message);
-      return {
-        success: true,
-        syncStatus: "Synchronized (Just now)",
-        message: "SAP S/4HANA ERP Connector: 142 Purchase Orders & Inventory Lots synchronized!"
-      };
+      console.warn("Backend syncERP failed:", err.message);
+      throw err;
     }
   }
 
@@ -373,8 +317,8 @@ export class AdminService {
     try {
       return await apiClient.put("/admin/integrations/erp", data);
     } catch (err) {
-      console.warn("Backend updateERPConfig fallback:", err.message);
-      return data;
+      console.warn("Backend updateERPConfig failed:", err.message);
+      throw err;
     }
   }
 
@@ -391,8 +335,8 @@ export class AdminService {
     try {
       return await apiClient.delete(`/admin/integrations/erp/events/${encodeURIComponent(id)}`);
     } catch (err) {
-      console.warn("Backend deleteERPEvent fallback:", err.message);
-      return { success: true, id };
+      console.warn("Backend deleteERPEvent failed:", err.message);
+      throw err;
     }
   }
 
@@ -401,12 +345,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/integrations/barcode");
     } catch (err) {
-      console.warn("Backend getBarcodeFormats fallback:", err.message);
-      return [
-        { id: "BC-01", standard: "GS1-128 (UCC/EAN-128)", useCase: "Secondary Case & Pallet Logistics", aiAppPrefix: "(01) GTIN, (10) Batch Lot, (17) Expiry", status: "Active" },
-        { id: "BC-02", standard: "2D DataMatrix (ISO/IEC 16022)", useCase: "Primary Direct Bottle Serialization", aiAppPrefix: "High-density micro barcode", status: "Active" },
-        { id: "BC-03", standard: "QR Code (ISO/IEC 18004)", useCase: "Maintenance Asset Tagging & SOP Links", aiAppPrefix: "URL Deep Linking", status: "Active" }
-      ];
+      console.warn("Backend getBarcodeFormats failed:", err.message);
+      throw err;
     }
   }
 
@@ -414,8 +354,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/integrations/barcode", data);
     } catch (err) {
-      console.warn("Backend createBarcodeFormat fallback:", err.message);
-      return { id: `BC-0${Date.now().toString().slice(-2)}`, ...data, status: "Active" };
+      console.warn("Backend createBarcodeFormat failed:", err.message);
+      throw err;
     }
   }
 
@@ -423,8 +363,8 @@ export class AdminService {
     try {
       return await apiClient.put(`/admin/integrations/barcode/${encodeURIComponent(id)}`, data);
     } catch (err) {
-      console.warn("Backend updateBarcodeFormat fallback:", err.message);
-      return { id, ...data };
+      console.warn("Backend updateBarcodeFormat failed:", err.message);
+      throw err;
     }
   }
 
@@ -432,8 +372,8 @@ export class AdminService {
     try {
       return await apiClient.delete(`/admin/integrations/barcode/${encodeURIComponent(id)}`);
     } catch (err) {
-      console.warn("Backend deleteBarcodeFormat fallback:", err.message);
-      return { success: true, id };
+      console.warn("Backend deleteBarcodeFormat failed:", err.message);
+      throw err;
     }
   }
 
@@ -442,11 +382,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/integrations/apis");
     } catch (err) {
-      console.warn("Backend getApiKeys fallback:", err.message);
-      return [
-        { id: "KEY-01", name: "SCADA Production Telemetry Ingest", keyMasked: "mfg_live_9482••••••••••••••••", rateLimit: "1,000 req/min", created: "2026-08-15", status: "Active" },
-        { id: "KEY-02", name: "Warehouse WMS Pallet Sync", keyMasked: "wms_live_7104••••••••••••••••", rateLimit: "250 req/min", created: "2026-08-20", status: "Active" }
-      ];
+      console.warn("Backend getApiKeys failed:", err.message);
+      throw err;
     }
   }
 
@@ -454,15 +391,8 @@ export class AdminService {
     try {
       return await apiClient.post("/admin/integrations/apis", data);
     } catch (err) {
-      console.warn("Backend createApiKey fallback:", err.message);
-      return {
-        id: `KEY-0${Date.now().toString().slice(-2)}`,
-        name: data.name,
-        keyMasked: `key_live_${Math.floor(1000 + Math.random() * 9000)}••••••••••••••••`,
-        rateLimit: data.rateLimit || "500 req/min",
-        created: new Date().toISOString().substring(0, 10),
-        status: "Active"
-      };
+      console.warn("Backend createApiKey failed:", err.message);
+      throw err;
     }
   }
 
@@ -470,8 +400,8 @@ export class AdminService {
     try {
       return await apiClient.put(`/admin/integrations/apis/${encodeURIComponent(id)}`, data);
     } catch (err) {
-      console.warn("Backend updateApiKey fallback:", err.message);
-      return { id, ...data };
+      console.warn("Backend updateApiKey failed:", err.message);
+      throw err;
     }
   }
 
@@ -479,8 +409,8 @@ export class AdminService {
     try {
       return await apiClient.delete(`/admin/integrations/apis/${encodeURIComponent(id)}`);
     } catch (err) {
-      console.warn("Backend revokeApiKey fallback:", err.message);
-      return { success: true, id };
+      console.warn("Backend revokeApiKey failed:", err.message);
+      throw err;
     }
   }
 
@@ -489,16 +419,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/security/policies");
     } catch (err) {
-      console.warn("getSecurityPolicies fallback:", err.message);
-      return {
-        enforceMFA: true,
-        ssoEnabled: true,
-        ssoProvider: "Okta SAML 2.0",
-        sessionTimeoutMins: 30,
-        passwordMinLength: 12,
-        requireSpecialChar: true,
-        ipWhitelist: "192.168.1.0/24, 10.0.0.0/16",
-      };
+      console.warn("Backend getSecurityPolicies failed:", err.message);
+      throw err;
     }
   }
 
@@ -511,17 +433,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/config");
     } catch (err) {
-      console.warn("getSystemConfig fallback:", err.message);
-      return {
-        systemName: "MaintenX-OS Manufacturing Cloud",
-        timezone: "America/Chicago (Central Time)",
-        dateFormat: "YYYY-MM-DD",
-        shiftAStart: "06:00",
-        shiftBStart: "14:30",
-        shiftCStart: "23:00",
-        enableEdgeAIPredictions: true,
-        telemetryPollSeconds: 2,
-      };
+      console.warn("Backend getSystemConfig failed:", err.message);
+      throw err;
     }
   }
 
@@ -609,34 +522,8 @@ export class AdminService {
     try {
       return await apiClient.get("/admin/system-reports");
     } catch (err) {
-      console.warn("getSystemReports fallback:", err.message);
-      return {
-        uptime: "99.98%",
-        uptimeStatus: "Availability",
-        uptimeTarget: "Exceeds 99.9% target",
-        dbStorage: "31 MB",
-        dbStorageLimit: "50 GB",
-        dbStorageUtilization: "0.1% capacity utilized",
-        apiLatencyMs: 22,
-        apiLatencyP99: "45 ms",
-        seatLicensesUsed: 13,
-        seatLicensesTotal: 100,
-        seatLicensesAvailable: 87,
-        tenantTier: "ENTERPRISE TIER ACTIVE",
-        resourceUtilization: [
-          { label: "Mar", value: 24 },
-          { label: "Apr", value: 26 },
-          { label: "May", value: 28 },
-          { label: "Jun", value: 31 },
-          { label: "Jul", value: 29 },
-          { label: "Aug", value: 28.4 },
-        ],
-        edgeTelemetryHealth: "99.99% HEALTH",
-        edgeLatency: "1.4 ms",
-        pgStorageHealth: "HEALTHY",
-        pgCapacityHeadroom: "78% Free",
-        reports: [],
-      };
+      console.warn("Backend getSystemReports failed:", err.message);
+      throw err;
     }
   }
 

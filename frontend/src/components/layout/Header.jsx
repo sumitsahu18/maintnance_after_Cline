@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { apiClient } from "../../services/apiClient";
+import { CLIENT_BRANDING } from "../../config/branding";
 import {
   Search,
   Plus,
@@ -161,32 +162,34 @@ export function Header() {
     >
       {/* Far Left: Branding Logo & Hamburger Menu Toggle */}
       <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-        {/* Client Logo - The Great Canadian Meat Company */}
-        <div
-          style={{
-            height: "36px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0
-          }}
-        >
-          <img
-            src="/great_canadian_meat_logo.png"
-            alt="The Great Canadian Meat Company"
-            style={{ height: "32px", maxWidth: "55px", objectFit: "contain" }}
-          />
-        </div>
+        {/* Client Branding */}
+        {CLIENT_BRANDING.logoUrl ? (
+          <div
+            style={{
+              height: "36px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0
+            }}
+          >
+            <img
+              src={CLIENT_BRANDING.logoUrl}
+              alt={CLIENT_BRANDING.companyName}
+              style={{ height: "32px", maxWidth: "55px", objectFit: "contain" }}
+            />
+          </div>
+        ) : null}
 
         {/* Branding Title */}
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <span style={{ fontSize: "13px", fontWeight: 900, letterSpacing: "-0.2px", color: "var(--text-primary, #261603)", lineHeight: 1, marginBottom: "2px", whiteSpace: "nowrap" }}>
-              The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
+              {CLIENT_BRANDING.primaryName} <span style={{ color: "#B27E33" }}>{CLIENT_BRANDING.accentName}</span>
             </span>
           </div>
           <span className="header-logo-subtext" style={{ fontSize: "8px", color: "var(--text-muted, #8C7B6E)", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" }}>
-            MANUFACTURING CLOUD
+            {CLIENT_BRANDING.tagline}
           </span>
         </div>
 

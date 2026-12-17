@@ -520,13 +520,13 @@ export function RoleProvider({ children }) {
   const [authenticatedRoleId, setAuthenticatedRoleId] = useState(null);
 
   useEffect(() => {
-    if (currentRole) {
+    if (isAuthenticated && currentRole) {
       localStorage.setItem("flowstate_current_role", JSON.stringify(currentRole));
       if (currentRole.user) {
         localStorage.setItem("flowstate_user_profile", JSON.stringify(currentRole.user));
       }
     }
-  }, [currentRole]);
+  }, [isAuthenticated, currentRole]);
 
   // Treat persisted UI flags as hints only. A protected route is available only
   // after the server confirms the bearer token and returns its current identity.
@@ -630,6 +630,17 @@ export function RoleProvider({ children }) {
         if (!isExplicitAuthRejection(err) && currentToken && !isJwtExpired(currentToken) && fallbackRoleId && (hasAuthFlag || savedRoleId)) {
           console.warn("Session verification deferred due to transient error:", err?.message || err);
           if (isMounted) {
+            const fallbackBase = ROLES.find((r) => r.id === fallbackRoleId);
+            if (fallbackBase) {
+              setCurrentRole((prev) =>
+                prev?.id === fallbackBase.id
+                  ? prev
+                  : {
+                      ...fallbackBase,
+                      user: prev?.user || fallbackBase.user,
+                    }
+              );
+            }
             setAuthenticatedRoleId(fallbackRoleId);
             setIsAuthenticated(true);
           }

@@ -69,6 +69,7 @@ export function PlannerDashboard() {
     fetchDashboardData(false);
   }, [fetchDashboardData]);
 
+  const dashboard = apiData || {};
   const metrics = dashboard?.metrics || {};
   const customerDemandSummary = Array.isArray(dashboard?.customerDemandSummary) ? dashboard.customerDemandSummary : [];
   const materialShortageAlerts = Array.isArray(dashboard?.materialShortageAlerts) ? dashboard.materialShortageAlerts : [];
@@ -86,6 +87,14 @@ export function PlannerDashboard() {
   const forecastsCount = Number(metrics.forecastsCount) || 0;
   const forecastUom = metrics.forecastUom || "Units";
 
+  const mrpCalculations = Array.isArray(planningContext?.mrpCalculations) ? planningContext.mrpCalculations : [];
+  const capacityCalculations = Array.isArray(planningContext?.capacityCalculations) ? planningContext.capacityCalculations : [];
+  const productionOrders = Array.isArray(planningContext?.productionOrders) ? planningContext.productionOrders : [];
+  const schedules = Array.isArray(planningContext?.schedules) ? planningContext.schedules : [];
+  const materialReservations = Array.isArray(planningContext?.materialReservations) ? planningContext.materialReservations : [];
+  const scheduleVersions = Array.isArray(planningContext?.scheduleVersions) ? planningContext.scheduleVersions : [];
+  const validateActiveSchedule = planningContext?.validateActiveSchedule || null;
+  const activeRequisitionsCount = apiData?.metrics?.activeRequisitionsCount ?? 0;
   const shortagesCount = apiData?.metrics?.shortagesCount ?? mrpCalculations.filter((m) => m.shortage > 0).length;
   const conflictsCount = apiData?.metrics?.conflictsCount ?? capacityCalculations.filter((c) => c.hasConflict).length;
 

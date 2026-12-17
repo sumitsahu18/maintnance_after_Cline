@@ -43,7 +43,7 @@ export function UserProfileModal({ isOpen, onClose, user = null, onToggleStatus 
         </div>
 
         {/* Details Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px" }}>
           <div style={{ padding: "16px", backgroundColor: "var(--bg-card)", borderRadius: "var(--radius-lg)", border: "1px solid var(--border-subtle)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--text-secondary)", fontSize: "12px", fontWeight: 700, textTransform: "uppercase", marginBottom: "8px" }}>
               <Building2 size={14} /> Company

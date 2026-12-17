@@ -62,7 +62,7 @@ export function ConfigurationPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               System Settings
@@ -88,7 +88,7 @@ export function ConfigurationPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -120,7 +120,7 @@ export function ConfigurationPage() {
       {/* Config Form */}
       <Card style={{ padding: "20px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "14px" }}>
             <div>
               <label className="form-label">Platform Instance Name</label>
               <input
@@ -152,7 +152,7 @@ export function ConfigurationPage() {
             <h4 style={{ fontSize: "13px", fontWeight: 800, color: "#8C5B23", marginBottom: "10px" }}>
               Standard Shift Operating Times
             </h4>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
               <div>
                 <label className="form-label">Shift A (Day) Start</label>
                 <input

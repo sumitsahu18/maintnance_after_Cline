@@ -21,6 +21,7 @@ export function TraceabilityNodeGraph({ stages = [] }) {
           display: "flex",
           gap: "16px",
           overflowX: "auto",
+          WebkitOverflowScrolling: "touch",
           paddingBottom: "16px",
           alignItems: "stretch"
         }}

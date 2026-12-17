@@ -76,7 +76,7 @@ export function MasterUsers() {
 
       <Card style={{ padding: "0" }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
-          <div style={{ width: "260px", minWidth: "180px", position: "relative" }}>
+          <div style={{ flex: "1 1 220px", minWidth: "min(100%, 180px)", position: "relative" }}>
             <Search size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input 
               type="text" 
@@ -86,12 +86,13 @@ export function MasterUsers() {
               style={{ width: "100%", padding: "7px 12px 7px 32px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px", boxSizing: "border-box", outline: "none" }}
             />
           </div>
-          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+          <div style={{ display: "flex", gap: "6px", alignItems: "center", flex: "1 1 150px", minWidth: "min(100%, 140px)" }}>
             <Filter size={14} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
             <select 
+              className="responsive-filter-select"
               value={statusFilter} 
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ width: "150px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
+              style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
             >
               <option value="All">All Statuses</option>
               <option value="Active">Active</option>
@@ -100,8 +101,8 @@ export function MasterUsers() {
           </div>
         </div>
 
-        {/* Mobile View: 2-Column Side-by-Side User Cards (Aamne-Samne) */}
-        <div className="mobile-cards-view grid-2" style={{ padding: "12px", gap: "10px" }}>
+        {/* Mobile & Tablet View: 1-col on phones, 2-col on tablets */}
+        <div className="mobile-cards-view" style={{ padding: "12px", gap: "10px", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))" }}>
           {filteredUsers.map(user => (
             <div 
               key={user.id} 
@@ -162,30 +163,30 @@ export function MasterUsers() {
         </div>
 
         {/* Desktop View: Full Width Table */}
-        <div className="desktop-table-view" style={{ overflowX: "auto" }}>
+        <div className="desktop-table-view" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", width: "100%" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ backgroundColor: "var(--bg-card-subtle)", borderBottom: "1px solid var(--border-subtle)", textAlign: "left" }}>
-                <th style={{ padding: "16px 20px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>User Name</th>
-                <th style={{ padding: "16px 20px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Email</th>
-                <th style={{ padding: "16px 20px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Company</th>
-                <th style={{ padding: "16px 20px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Role</th>
-                <th style={{ padding: "16px 20px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Status</th>
-                <th style={{ padding: "16px 20px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", textAlign: "right", whiteSpace: "nowrap" }}>Actions</th>
+                <th style={{ padding: "14px 14px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>User Name</th>
+                <th style={{ padding: "14px 14px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Email</th>
+                <th style={{ padding: "14px 14px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Company</th>
+                <th style={{ padding: "14px 14px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Role</th>
+                <th style={{ padding: "14px 14px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", whiteSpace: "nowrap" }}>Status</th>
+                <th style={{ padding: "14px 14px", fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", textAlign: "right", whiteSpace: "nowrap" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredUsers.map(user => (
                 <tr key={user.id} style={{ borderBottom: "1px solid var(--border-subtle)" }} className="hover-row">
-                  <td style={{ padding: "16px 20px", fontWeight: 700, color: "var(--text-primary)", whiteSpace: "nowrap" }}>
+                  <td style={{ padding: "14px 14px", fontWeight: 700, color: "var(--text-primary)" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                      <div style={{ width: "32px", height: "32px", borderRadius: "50%", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: "var(--text-primary)", fontSize: "12px" }}>
+                      <div style={{ width: "32px", height: "32px", borderRadius: "50%", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: "var(--text-primary)", fontSize: "12px", flexShrink: 0 }}>
                         {user.name.charAt(0)}
                       </div>
-                      {user.name}
+                      <span>{user.name}</span>
                     </div>
                   </td>
-                  <td style={{ padding: "16px 20px", fontSize: "13px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                  <td style={{ padding: "14px 14px", fontSize: "13px", color: "var(--text-secondary)", overflowWrap: "anywhere" }}>
                     {user.email ? (
                       <a href={`mailto:${user.email}`} style={{ color: "#2563EB", textDecoration: "none", fontWeight: 500 }}>
                         {user.email}
@@ -194,12 +195,12 @@ export function MasterUsers() {
                       <span style={{ color: "var(--text-muted)" }}>—</span>
                     )}
                   </td>
-                  <td style={{ padding: "16px 20px", fontWeight: 600, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{user.company}</td>
-                  <td style={{ padding: "16px 20px", fontSize: "14px", fontWeight: 500, color: "var(--text-primary)", whiteSpace: "nowrap" }}>{user.role}</td>
-                  <td style={{ padding: "16px 20px", whiteSpace: "nowrap" }}>
+                  <td style={{ padding: "14px 14px", fontWeight: 600, color: "var(--text-secondary)" }}>{user.company}</td>
+                  <td style={{ padding: "14px 14px", fontSize: "14px", fontWeight: 500, color: "var(--text-primary)" }}>{user.role}</td>
+                  <td style={{ padding: "14px 14px", whiteSpace: "nowrap" }}>
                     <Badge variant={user.status === "Active" ? "emerald" : "secondary"}>{user.status}</Badge>
                   </td>
-                  <td style={{ padding: "16px 20px", textAlign: "right", whiteSpace: "nowrap" }}>
+                  <td style={{ padding: "14px 14px", textAlign: "right", whiteSpace: "nowrap" }}>
                     <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
                       <Button variant="ghost" size="sm" onClick={() => handleViewProfile(user)} title="View Profile"><Eye size={16} /></Button>
                       {user.status === "Active" ? (

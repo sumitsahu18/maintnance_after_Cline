@@ -212,7 +212,7 @@ export function Staging() {
       </div>
 
       {/* Top KPI Metrics Row */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <div style={{ backgroundColor: "#FFFFFF", padding: "18px 20px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary, #6B5B4E)" }}>ACTIVE STAGED PALLETS</span>
@@ -457,7 +457,7 @@ export function Staging() {
                 </div>
 
                 {/* Sub-Details Ribbon */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", backgroundColor: "#F6F3EE", padding: "12px 16px", borderRadius: "10px", fontSize: "12.5px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px", backgroundColor: "#F6F3EE", padding: "12px 16px", borderRadius: "10px", fontSize: "12.5px" }}>
                   <div>
                     <span style={{ color: "#8C7B6E", display: "block", fontSize: "11px", fontWeight: 700 }}>RECEIVED TIMESTAMP</span>
                     <strong style={{ color: "#2B1D11" }}>{lot.receivedDate} at {lot.receivedTime || "09:00 AM"}</strong>
@@ -770,7 +770,7 @@ export function Staging() {
               </div>
 
               {/* Material & Lot details */}
-              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "8px", borderBottom: "1px solid #000", paddingBottom: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "8px", borderBottom: "1px solid #000", paddingBottom: "8px" }}>
                 <div>
                   <div style={{ fontSize: "9px", color: "#666" }}>DESCRIPTION</div>
                   <div style={{ fontSize: "13px", fontWeight: 800, color: "#000" }}>{lpnModalLot.materialName}</div>
@@ -783,7 +783,7 @@ export function Staging() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", borderBottom: "1px solid #000", paddingBottom: "8px", fontSize: "11px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "8px", borderBottom: "1px solid #000", paddingBottom: "8px", fontSize: "11px" }}>
                 <div>
                   <div style={{ fontSize: "9px", color: "#666" }}>LOT NUMBER</div>
                   <strong style={{ fontFamily: "var(--font-mono, monospace)" }}>{lpnModalLot.lotNumber}</strong>

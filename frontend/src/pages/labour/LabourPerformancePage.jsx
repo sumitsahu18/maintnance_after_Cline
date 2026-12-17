@@ -114,7 +114,7 @@ export function LabourPerformancePage() {
       </div>
 
       {/* Primary KPI Tickers */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "14px" }}>
         {/* Labour Utilization */}
         <StatCard
           title="Work Efficiency"
@@ -224,7 +224,7 @@ export function LabourPerformancePage() {
                   <Badge variant={idx === 0 ? "emerald" : "cyan"}>{shift.efficiency} Efficiency</Badge>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", marginTop: "4px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "10px", marginTop: "4px" }}>
                   <div>
                     <span style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block" }}>Output Units</span>
                     <strong style={{ fontSize: "14px", color: "var(--text-primary)", fontFamily: "var(--font-mono)" }}>

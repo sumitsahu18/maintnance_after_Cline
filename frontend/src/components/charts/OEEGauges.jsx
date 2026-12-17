@@ -36,8 +36,8 @@ export function OEEGauges({ oee = 86.4, availability = 91.2, performance = 96.6,
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-around", flexWrap: "wrap", gap: "24px" }}>
       {/* Main Multi-Ring OEE Circle */}
-      <div style={{ position: "relative", width: "200px", height: "200px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <svg width="200" height="200" viewBox="0 0 200 200">
+      <div style={{ position: "relative", width: "100%", maxWidth: "200px", aspectRatio: "1 / 1", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <svg viewBox="0 0 200 200" style={{ width: "100%", height: "100%" }}>
           {/* Quality Ring (Outer) */}
           {renderCircle(quality, 85, 8, "#10B981")}
           {/* Performance Ring (Middle) */}

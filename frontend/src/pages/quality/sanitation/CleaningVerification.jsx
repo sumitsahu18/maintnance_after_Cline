@@ -161,7 +161,7 @@ export function CleaningVerification() {
             Confirm that ATP surface swab test levels across all production lines and rinse loop headers are below target critical limits (threshold: &lt;10 RLU).
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
             <div style={{ padding: "14px", backgroundColor: "rgba(200, 149, 71, 0.08)", borderRadius: "10px", border: "1px solid rgba(200, 149, 71, 0.2)" }}>
               <div style={{ fontSize: "11px", fontWeight: 700, color: "#8B6914" }}>ATP TEST RESULT</div>
               <div style={{ fontSize: "18px", fontWeight: 850, color: "#2B1D11", marginTop: "4px" }}>{data.atpTestResult}</div>

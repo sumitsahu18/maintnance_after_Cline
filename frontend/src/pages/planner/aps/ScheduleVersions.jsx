@@ -170,7 +170,7 @@ export function ScheduleVersions() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -411,7 +411,7 @@ export function ScheduleVersions() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", fontSize: "12px" }}>
                 <div style={{ padding: "10px", backgroundColor: "#FAF8F5", borderRadius: "6px" }}>
                   <span style={{ color: "var(--text-muted)" }}>Batches Count:</span>
                   <div style={{ fontWeight: 800, color: "var(--text-primary)", marginTop: "2px" }}>{viewingDiffVersion.ordersCount || 4} Orders</div>

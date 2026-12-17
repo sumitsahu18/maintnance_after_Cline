@@ -1044,8 +1044,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 1100;
   padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
   animation: fadeIn 0.15s ease-out;
 }
 
@@ -1057,6 +1058,7 @@ body {
   max-width: 680px;
   width: 100%;
   max-height: 90vh;
+  max-height: 90dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1068,14 +1070,32 @@ body {
   right: 0;
   bottom: 0;
   width: 520px;
-  max-width: 90vw;
+  max-width: 92vw;
   background-color: var(--bg-card);
   border-left: 1px solid var(--border-highlight);
   box-shadow: var(--shadow-lg);
-  z-index: 100;
+  z-index: 1100;
   display: flex;
   flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
   animation: slideInRight 0.2s ease-out;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .modal-content {
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    border-radius: var(--radius-lg);
+  }
+  .drawer-content {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    border-left: none;
+  }
 }
 
 /* Animations */
@@ -1117,20 +1137,46 @@ body {
   100% { transform: scale(2.2); opacity: 0; }
 }
 
-/* Grid Layouts */
-.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-.grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
-
-/* Responsive adjustments */
+/* Responsive Breakpoints (Single Source of Truth) */
 @media (max-width: 1280px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1024px) {
-  .grid-3 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-header {
+    height: 56px !important;
+    min-height: 56px !important;
+    z-index: 45 !important;
+  }
+  .mobile-backdrop-overlay {
+    top: 56px !important;
+    z-index: 44 !important;
+  }
+  .app-sidebar {
+    position: fixed !important;
+    top: 56px !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    height: calc(100dvh - 56px) !important;
+    width: 280px !important;
+    max-width: 84vw !important;
+    transform: translateX(-100%) !important;
+    z-index: 46 !important;
+    box-shadow: 4px 0 24px rgba(43, 29, 17, 0.2) !important;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    border-right: 1px solid var(--border-subtle) !important;
+  }
+  .app-sidebar.mobile-open {
+    transform: translateX(0) !important;
+  }
+  .mobile-menu-toggle {
+    display: flex !important;
+  }
+  .desktop-sidebar-toggle {
+    display: none !important;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1141,23 +1187,6 @@ body {
     overflow-x: hidden !important;
     height: 100% !important;
     position: relative !important;
-  }
-  .app-sidebar {
-    position: fixed !important;
-    top: 61px !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    height: calc(100vh - 61px) !important;
-    width: 280px !important;
-    max-width: 82vw !important;
-    transform: translateX(-100%) !important;
-    z-index: 1000 !important;
-    box-shadow: 0 0 30px rgba(70, 45, 15, 0.25) !important;
-    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-    border-right: 1px solid var(--border-subtle) !important;
-  }
-  .app-sidebar.mobile-open {
-    transform: translateX(0) !important;
   }
   .app-header {
     padding: 8px 12px !important;
@@ -1179,12 +1208,13 @@ body {
     width: 100% !important;
     max-width: 100vw !important;
     padding: 12px 14px !important;
+    padding-bottom: max(20px, env(safe-area-inset-bottom)) !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
   }
   .grid-2, .grid-3 {
     grid-template-columns: 1fr !important;
-    gap: 14px !important;
+    gap: 12px !important;
   }
   .grid-4, .grid-6, .kpi-grid-responsive {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1197,6 +1227,12 @@ body {
   .stat-value {
     font-size: 18px !important;
     word-break: break-word !important;
+  }
+}
+
+@media (max-width: 359px) {
+  .grid-4, .grid-6, .kpi-grid-responsive {
+    grid-template-columns: 1fr !important;
   }
 }
 
@@ -1354,14 +1390,14 @@ textarea.input-field {
 
 /* Custom Responsive Styles */
 @media (max-width: 768px) {
-  .app-header { padding: 8px 12px !important; gap: 8px !important; z-index: 1000 !important; }
+  .app-header { padding: 8px 12px !important; gap: 8px !important; z-index: 45 !important; }
   .app-sidebar {
     position: fixed !important;
-    top: 52px !important;
+    top: 56px !important;
     left: 0 !important;
     bottom: 0 !important;
-    height: calc(100vh - 52px) !important;
-    z-index: 995 !important;
+    height: calc(100dvh - 56px) !important;
+    z-index: 46 !important;
     transform: translateX(-100%);
     transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
     box-shadow: 4px 0 24px rgba(43, 29, 17, 0.2) !important;
@@ -1518,5 +1554,158 @@ textarea.input-field {
   }
   .mobile-cards-view {
     display: grid !important;
+  }
+}
+
+/* =========================================================
+   UNIVERSAL RESPONSIVE UTILITIES & OVERFLOW GUARDS
+   ========================================================= */
+.app-shell-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  background-color: var(--bg-main);
+  overflow: hidden;
+  position: relative;
+}
+
+.page-content-wrapper > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+img, video, canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+.scroll-x-touch {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.responsive-grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+.responsive-split-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.responsive-flex-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.responsive-filter-select {
+  width: 100%;
+  max-width: 200px;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .responsive-split-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .header-brand-title-group {
+    display: none !important;
+  }
+  .header-left-group,
+  .header-right-group {
+    gap: 6px !important;
+  }
+  .header-role-btn {
+    padding: 0 8px !important;
+    height: 34px !important;
+    gap: 4px !important;
+  }
+  .header-role-label {
+    max-width: 72px !important;
+    font-size: 11px !important;
+  }
+  .responsive-filter-select {
+    max-width: 100% !important;
+  }
+  .modal-footer-responsive {
+    flex-wrap: wrap !important;
+  }
+  .modal-footer-responsive > button,
+  .modal-footer-responsive > .btn {
+    flex: 1 1 auto !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-header {
+    gap: 6px !important;
+    padding: 8px 10px !important;
+  }
+  .header-role-label {
+    display: none !important;
+  }
+  .header-profile-dropdown,
+  .header-notif-dropdown {
+    max-width: calc(100vw - 16px) !important;
+    right: 0 !important;
+  }
+  .page-content-wrapper h1 {
+    font-size: clamp(18px, 5vw, 24px) !important;
+    word-break: break-word;
+  }
+  .page-content-wrapper h2 {
+    font-size: clamp(15px, 4.2vw, 18px) !important;
+    word-break: break-word;
+  }
+  .page-content-wrapper select {
+    max-width: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn, button, select.input-field {
+    min-height: 38px;
+  }
+}
+
+/* Long dynamic text wrapping guard */
+.flow-card,
+.stat-card,
+.data-table td {
+  overflow-wrap: anywhere;
+}
+
+/* Universal Responsive Guard for Custom Inline Fixed Modals */
+div[style*="position: fixed"][style*="inset: 0"]:not(.modal-backdrop) {
+  padding: 12px !important;
+  padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  overflow-y: auto !important;
+}
+
+div[style*="position: fixed"][style*="inset: 0"]:not(.modal-backdrop) > div {
+  max-height: 92dvh !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Ultra-wide display width cap (2160px / 2560px+) */
+@media (min-width: 1921px) {
+  .page-content-wrapper > * {
+    max-width: 1840px;
+    margin-left: auto;
+    margin-right: auto;
   }
 }

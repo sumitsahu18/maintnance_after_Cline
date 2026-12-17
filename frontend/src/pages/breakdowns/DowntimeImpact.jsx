@@ -77,7 +77,7 @@ export function DowntimeImpact() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Total Financial Loss"
           value={`$${totalDirectCost.toLocaleString()}`}
@@ -113,7 +113,7 @@ export function DowntimeImpact() {
       </div>
 
       {/* Main Grid: Line Impact Table & ROI Simulator */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Line by Line Financial Loss */}
         <Card>

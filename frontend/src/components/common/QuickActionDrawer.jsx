@@ -475,7 +475,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* WO Type & Priority Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Type
@@ -609,7 +609,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* Category & Failure Code Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Failure Category
@@ -649,7 +649,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* Severity & First Responder */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Severity
@@ -742,7 +742,7 @@ export function QuickActionDrawer() {
           </div>
 
           {/* Stage & Severity Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
             <div className="form-group">
               <label className="form-label" style={{ fontWeight: 700, fontSize: "12px", marginBottom: "4px", display: "block" }}>
                 Manufacturing Stage

@@ -300,7 +300,7 @@ export function PreventiveActions() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Preventive Actions
@@ -338,7 +338,7 @@ export function PreventiveActions() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -401,7 +401,7 @@ export function PreventiveActions() {
             backgroundColor: "var(--bg-card-subtle)"
           }}
         >
-          <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
             <Search
               size={15}
               style={{
@@ -661,7 +661,7 @@ export function PreventiveActions() {
                 {formErrors.description && <div style={{ color: "#DC2626", fontSize: "11px", marginTop: "4px" }}>{formErrors.description}</div>}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Responsible Person *</label>
                   <select
@@ -702,7 +702,7 @@ export function PreventiveActions() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Priority *</label>
                   <select
@@ -786,7 +786,7 @@ export function PreventiveActions() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Responsible Person *</label>
                   <select
@@ -821,7 +821,7 @@ export function PreventiveActions() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Priority *</label>
                   <select
@@ -887,7 +887,7 @@ export function PreventiveActions() {
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px", maxHeight: "80vh", overflowY: "auto" }}>
               {/* Metadata Grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", padding: "12px", borderRadius: "10px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "12px", padding: "12px", borderRadius: "10px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)" }}>
                 <div>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700 }}>Related Investigation</div>
                   {selectedAction.rcaId ? (
@@ -980,7 +980,7 @@ export function PreventiveActions() {
                     </h3>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: verifyForm.result === "Not Effective" ? "1fr 1fr" : "1fr", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: verifyForm.result === "Not Effective" ? "repeat(auto-fit, minmax(min(100%, 180px), 1fr))" : "1fr", gap: "12px" }}>
                     <div>
                       <label className="form-label">Verification Result *</label>
                       <select

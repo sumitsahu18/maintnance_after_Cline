@@ -426,8 +426,8 @@ export function WorkOrderList() {
     {
       header: "Issue / Title",
       accessor: "title",
-      headerStyle: { minWidth: "220px" },
-      cellStyle: { minWidth: "220px" },
+      headerStyle: { minWidth: "min(100%, 220px)" },
+      cellStyle: { minWidth: "min(100%, 220px)" },
       render: (val, row) => (
         <div style={{ maxWidth: "260px" }}>
           <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}>{val}</div>
@@ -501,14 +501,14 @@ export function WorkOrderList() {
       sortable: false,
       headerStyle: {
         width: "270px",
-        minWidth: "270px",
+        minWidth: "min(100%, 270px)",
         textAlign: "right",
         whiteSpace: "nowrap",
         paddingRight: "20px"
       },
       cellStyle: {
         width: "270px",
-        minWidth: "270px",
+        minWidth: "min(100%, 270px)",
         textAlign: "right",
         whiteSpace: "nowrap",
         paddingRight: "20px"
@@ -644,7 +644,7 @@ export function WorkOrderList() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%"
         }}
@@ -690,8 +690,8 @@ export function WorkOrderList() {
       {/* Filters Toolbar */}
       <Card style={{ padding: "14px 18px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "260px" }}>
-            <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 260px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
               <input
                 type="text"
                 placeholder="Search WO ID, asset, issue, technician..."
@@ -789,7 +789,7 @@ export function WorkOrderList() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Target Asset *</label>
               <select
@@ -819,7 +819,7 @@ export function WorkOrderList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Priority Level</label>
               <select
@@ -845,7 +845,7 @@ export function WorkOrderList() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Assigned Specialist</label>
               <select
@@ -914,7 +914,7 @@ export function WorkOrderList() {
               </span>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", fontSize: "13px" }}>
               <div>
                 <span style={{ color: "var(--text-muted)", fontSize: "11px", textTransform: "uppercase", fontWeight: 600 }}>Work Order Title:</span>
                 <div style={{ fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>
@@ -999,7 +999,7 @@ export function WorkOrderList() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Priority</label>
                 <select
@@ -1030,7 +1030,7 @@ export function WorkOrderList() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">Assigned Technician</label>
                 <input
@@ -1053,7 +1053,7 @@ export function WorkOrderList() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label" style={{ display: "flex", justifyContent: "space-between" }}>
                   <span>Actual Labour Hours (hrs)</span>

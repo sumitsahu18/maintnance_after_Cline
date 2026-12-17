@@ -132,7 +132,7 @@ export function QualityChecks() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
             {/* Core Temp Check */}
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
@@ -241,7 +241,7 @@ export function QualityChecks() {
         </h3>
 
         <div style={{ overflowX: "auto", width: "100%" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: "340px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: "min(100%, 340px)" }}>
             {checkHistory.length === 0 ? (
               <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "12px 0", textAlign: "center" }}>
                 No quality checks recorded in this shift yet.
@@ -251,7 +251,7 @@ export function QualityChecks() {
                 key={idx}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "70px 1fr 1fr 1fr auto",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 110px), 1fr))",
                   fontSize: "12px",
                   padding: "10px 16px",
                   borderRadius: "8px",

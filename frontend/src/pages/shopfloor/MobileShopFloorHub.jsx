@@ -189,7 +189,7 @@ export function MobileShopFloorHub() {
       {/* E. Quick Action Area */}
       <div>
         <h3 style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "12px" }}>Quick Actions</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
           <button
             onClick={() => openQrModal("Shop-Floor Asset Scanner", "FM-001", { name: "High-Speed Rotary Filler 12-Head", location: "Line 1" })}
             style={{

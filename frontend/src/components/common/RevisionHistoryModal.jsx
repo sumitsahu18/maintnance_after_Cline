@@ -209,7 +209,7 @@ export function RevisionHistoryModal({ isOpen, onClose, entityTitle, entityCode,
             /* Comparison View */
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               {/* Revision Pickers */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "8px" }}>
                 <div>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Base Revision</label>
                   <select

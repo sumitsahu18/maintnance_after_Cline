@@ -918,7 +918,7 @@ export function ProductionOrdersPage() {
       {/* Header */}
       <div ref={useRef(null)} style={{ display: "none" }} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Production Orders
@@ -948,7 +948,7 @@ export function ProductionOrdersPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -1058,7 +1058,7 @@ export function ProductionOrdersPage() {
       <Card style={{ padding: "18px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", marginBottom: "16px", justifyContent: "space-between" }}>
           {/* Search */}
-          <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"
@@ -1426,7 +1426,7 @@ export function ProductionOrdersPage() {
 
             <form onSubmit={handleAddSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "82vh", overflowY: "auto" }}>
               {/* Order Number & Order Type */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Order Number *</label>
                   <input
@@ -1487,7 +1487,7 @@ export function ProductionOrdersPage() {
               </div>
 
               {/* Company & Plant */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Company / Legal Entity</label>
                   <select
@@ -1628,7 +1628,7 @@ export function ProductionOrdersPage() {
                     </span>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "8px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", marginBottom: "8px" }}>
                     <div>
                       <label className="form-label" style={{ color: "#2B1D11" }}>Select Master Recipe / BOM</label>
                       <select
@@ -1690,7 +1690,7 @@ export function ProductionOrdersPage() {
               )}
 
               {/* Line & Priority */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Assigned Production Line</label>
                   <select
@@ -1724,7 +1724,7 @@ export function ProductionOrdersPage() {
               </div>
 
               {/* Target Quantity & UOM */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Target Quantity *</label>
                   <input
@@ -1755,7 +1755,7 @@ export function ProductionOrdersPage() {
               </div>
 
               {/* Planned Start & Planned End */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Planned Start *</label>
                   <input
@@ -1899,7 +1899,7 @@ export function ProductionOrdersPage() {
               )}
 
               {/* Order Type & Status */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Order Type *</label>
                   <select
@@ -1934,7 +1934,7 @@ export function ProductionOrdersPage() {
               </div>
 
               {/* Target Quantity & UOM */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Target Quantity *</label>
                   <input
@@ -1978,7 +1978,7 @@ export function ProductionOrdersPage() {
               </div>
 
               {/* Planned Start & Planned End */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Planned Start *</label>
                   <input
@@ -2132,7 +2132,7 @@ export function ProductionOrdersPage() {
                       Status: {selectedOrderDetails.status || "PLANNED"}
                     </span>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px", marginBottom: selectedOrderDetails.recipeBomDetails?.items?.length ? "10px" : "0" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", fontSize: "12px", marginBottom: selectedOrderDetails.recipeBomDetails?.items?.length ? "10px" : "0" }}>
                     <div>
                       <span style={{ color: "#8C5B23", fontSize: "11px", display: "block" }}>Recipe Formula:</span>
                       <strong style={{ color: "#2B1D11" }}>{selectedOrderDetails.recipe || selectedOrderDetails.bomName || "SAUSAGE-RECIPE-01"}</strong>
@@ -3095,7 +3095,7 @@ export function ProductionOrdersPage() {
                       Revision: {selectedOrderDetails.routingDetails?.revision || "R1"}
                     </span>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px", marginBottom: selectedOrderDetails.routingDetails?.steps?.length ? "10px" : "0" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", fontSize: "12px", marginBottom: selectedOrderDetails.routingDetails?.steps?.length ? "10px" : "0" }}>
                     <div>
                       <span style={{ color: "#0284C7", fontSize: "11px", display: "block" }}>Routing Code:</span>
                       <strong style={{ color: "#0C4A6E" }}>{selectedOrderDetails.routingCode || selectedOrderDetails.routing || "SAUSAGE-ROUTING-01"}</strong>
@@ -3157,7 +3157,7 @@ export function ProductionOrdersPage() {
                       Schedule Status: {selectedOrderDetails.apsSchedule?.status || "PUBLISHED"}
                     </span>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", fontSize: "12px" }}>
                     <div>
                       <span style={{ color: "#7C3AED", fontSize: "11px", display: "block" }}>Scheduled Line / Work Center:</span>
                       <strong style={{ color: "#2E1065" }}>{selectedOrderDetails.apsSchedule?.lineName || "Line 2"}</strong>
@@ -3175,7 +3175,7 @@ export function ProductionOrdersPage() {
               )}
 
               {/* Attributes Grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", fontSize: "13px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "14px", fontSize: "13px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", fontSize: "11px", display: "block" }}>Product SKU</span>
                   <strong style={{ color: "var(--text-primary)" }}>{getName(selectedOrderDetails)}</strong>
@@ -3467,7 +3467,7 @@ export function ProductionOrdersPage() {
               </div>
 
               {/* Quantity & UOM */}
-              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "10px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px", color: "var(--text-primary)" }}>
                     Actual Consumed Quantity <span style={{ color: "#DC2626" }}>*</span>

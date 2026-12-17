@@ -308,7 +308,7 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
     <div className="executive-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Top Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Enterprise management</div>
           <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px", lineHeight: 1.15, margin: 0 }}>
             Executive Overview
@@ -358,7 +358,7 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
 
       <SectionHeading eyebrow="Decision view" title="Executive summary" description="High-level production, quality, maintenance and operational risk signals." />
       {/* Top Executive Stats Row */}
-      <div className="kpi-grid-responsive" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "12px" }}>
+      <div className="kpi-grid-responsive" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "12px" }}>
         <div onClick={() => navigate("/executive/enterprise/kpis")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
           <StatCard
             title="Production target vs actual"
@@ -591,7 +591,7 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
         }
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "14px", fontSize: "13px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div style={{ padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px" }}>
               <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Active Lines:</span>
               <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>{activePlantDetail?.lines} Packaging Lines</div>

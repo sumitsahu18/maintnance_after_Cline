@@ -114,7 +114,7 @@ export function PlannerDashboard() {
     <div className="planner-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0, paddingBottom: "40px" }}>
       {/* Header and Horizon Toggle */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Production Planning</div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px", lineHeight: 1.15, margin: 0 }}>
@@ -165,7 +165,7 @@ export function PlannerDashboard() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
           gap: "14px",
           width: "100%",
           minWidth: 0
@@ -202,7 +202,7 @@ export function PlannerDashboard() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", width: "100%" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px", width: "100%" }}>
         <div onClick={() => navigate("/planner/production-orders")} style={{ cursor: "pointer" }}>
           <StatCard title="Planned production orders" value={prodOrdersCount.toLocaleString()} unit="Orders" description="Current planning order volume" icon={Factory} colorVariant="cyan" />
         </div>
@@ -220,7 +220,7 @@ export function PlannerDashboard() {
 
       <SectionHeading eyebrow="Pending planning tasks" title="Material availability and scheduling" description="Resolve shortages and capacity issues before publishing." />
       {/* Interactive Planning Exceptions & Alerts */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "16px" }}>
         {/* MRP Material Allocations Card */}
         <Card style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px", borderRadius: "16px", background: "white", border: "1px solid #E8DDCF" }}>
           <h3 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "8px", margin: 0 }}>

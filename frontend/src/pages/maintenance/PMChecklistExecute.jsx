@@ -529,7 +529,7 @@ export function PMChecklistExecute() {
           Supervisor PM Sign-Off & Change Log
         </h3>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px" }}>
           <div className="form-group">
             <label className="form-label">Reviewing Supervisor</label>
             <input

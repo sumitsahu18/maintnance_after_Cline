@@ -151,7 +151,7 @@ export function FailureCodes() {
         subtitle="Add a new failure taxonomy mode for work orders and breakdown logs"
       >
         <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Failure Code *</label>
               <input

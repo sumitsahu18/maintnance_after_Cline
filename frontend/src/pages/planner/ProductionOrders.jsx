@@ -383,7 +383,7 @@ export function ProductionOrders() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "280px", flex: "1 1 360px" }}>
+        <div style={{ minWidth: "min(100%, 280px)", flex: "1 1 360px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Supply Planning Production Orders
@@ -437,7 +437,7 @@ export function ProductionOrders() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -539,7 +539,7 @@ export function ProductionOrders() {
         {activeTab === "PACKAGING" && (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
-              <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
+              <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: "1 1 280px" }}>
                 <Search
                   size={15}
                   color="var(--text-muted)"
@@ -992,7 +992,7 @@ export function ProductionOrders() {
                     borderRadius: "8px",
                     padding: "10px 12px",
                     display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                     gap: "10px",
                     fontSize: "11px"
                   }}
@@ -1019,7 +1019,7 @@ export function ProductionOrders() {
               )}
 
               {/* Assigned Line / Work Center from Master Lines */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                     Assigned Work Center / Line *
@@ -1055,7 +1055,7 @@ export function ProductionOrders() {
               </div>
 
               {/* Date & Priority */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                     Planned Start Date

@@ -61,7 +61,7 @@ export function AppLayout() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", width: "100%", maxWidth: "100vw", backgroundColor: "var(--bg-main)", overflow: "hidden", position: "relative" }}>
+    <div className="app-shell-root">
       {/* Global Header - Full Width */}
       <ErrorBoundary>
         <Header />
@@ -98,8 +98,8 @@ export function AppLayout() {
       <div
         style={{
           position: "fixed",
-          bottom: "20px",
-          right: "20px",
+          bottom: "max(20px, env(safe-area-inset-bottom))",
+          right: "16px",
           display: "flex",
           flexDirection: "column",
           gap: "8px",

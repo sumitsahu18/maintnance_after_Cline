@@ -197,7 +197,7 @@ export function PickLists() {
           </div>
         </div>
 
-        <form onSubmit={handleCalculateFefo} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", alignItems: "flex-end" }}>
+        <form onSubmit={handleCalculateFefo} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px", alignItems: "flex-end" }}>
           <div>
             <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "6px" }}>
               Finished Good SKU
@@ -505,7 +505,7 @@ export function PickLists() {
                 padding: "20px"
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "250px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "min(100%, 250px)" }}>
                 <div style={{ padding: "10px", backgroundColor: "rgba(200, 149, 71, 0.1)", borderRadius: "10px", flexShrink: 0, height: "fit-content" }}>
                   <FileText size={24} color="#C89547" />
                 </div>

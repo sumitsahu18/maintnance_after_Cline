@@ -84,7 +84,7 @@ export function BreakdownAnalysis() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Plant MTTR"
           value={`${reliabilityMetrics.plantOverall.mttrHours}`}
@@ -120,7 +120,7 @@ export function BreakdownAnalysis() {
       </div>
 
       {/* Main Charts */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Pareto Chart */}
         <Card>

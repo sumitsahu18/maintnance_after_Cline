@@ -107,7 +107,7 @@ export function MachineIoTPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
             <select
               className="form-select"
-              style={{ height: "36px", minWidth: "240px", fontWeight: 700 }}
+              style={{ height: "36px", minWidth: "min(100%, 240px)", fontWeight: 700 }}
               value={selectedMachine}
               onChange={(e) => setSelectedMachine(e.target.value)}
             >
@@ -127,7 +127,7 @@ export function MachineIoTPage() {
       </Card>
 
       {/* 6 Real-Time Live Telemetry Gauges */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         
         {/* Vibration RMS */}
         <StatCard
@@ -226,7 +226,7 @@ export function MachineIoTPage() {
       </Card>
 
       {/* Threshold Alarms Config & Edge Device Topology */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "20px" }}>
         
         {/* Active Threshold Rules */}
         <Card>
@@ -271,7 +271,7 @@ export function MachineIoTPage() {
             Edge Gateway Hardware Status
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", fontSize: "12px" }}>
             <div style={{ padding: "10px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "6px" }}>
               <span style={{ color: "var(--text-muted)" }}>Edge Protocol:</span>
               <div style={{ fontWeight: 700, color: "#38BDF8" }}>MQTT / Sparkplug B</div>

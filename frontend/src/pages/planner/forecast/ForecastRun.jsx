@@ -195,7 +195,7 @@ export function ForecastRun() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -231,7 +231,7 @@ export function ForecastRun() {
       </div>
 
       {/* Engine Configuration & Status Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "20px" }}>
         {/* Parameters Card */}
         <Card style={{ padding: "22px", background: "white", border: "1px solid #E8DDCF", borderRadius: "16px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "18px", borderBottom: "1px solid #F0EAE1", paddingBottom: "12px" }}>
@@ -254,7 +254,7 @@ export function ForecastRun() {
               </select>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
               <div>
                 <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "6px" }}>Projection Horizon</label>
                 <select
@@ -356,7 +356,7 @@ export function ForecastRun() {
                   </span>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "12px", fontSize: "12px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", marginTop: "12px", fontSize: "12px" }}>
                   <div>
                     <span style={{ color: "var(--text-muted)" }}>Target Horizon:</span>
                     <div style={{ fontWeight: 700, color: "var(--text-primary)" }}>{lastRunStats.horizonWeeks || horizon} Weeks ({lastRunStats.period || "2026-W40"})</div>

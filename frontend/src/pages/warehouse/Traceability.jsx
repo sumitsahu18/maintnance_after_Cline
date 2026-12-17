@@ -526,7 +526,7 @@ export function Traceability() {
       </div>
 
       {/* Top 4 Key Traceability Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <div style={{ backgroundColor: "#FFFFFF", padding: "18px 20px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary, #6B5B4E)" }}>TRACE INTEGRITY SCORE</span>
@@ -961,7 +961,7 @@ export function Traceability() {
                     <p style={{ fontSize: "13px", color: "#6B5B4E", margin: "4px 0 10px 0" }}>
                       Logged at {currentTrace.currentLocation} under internal quality protocol.
                     </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px", backgroundColor: "#F6F3EE", padding: "10px 14px", borderRadius: "8px", fontSize: "12px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "10px", backgroundColor: "#F6F3EE", padding: "10px 14px", borderRadius: "8px", fontSize: "12px" }}>
                       <div><span>Temperature Check:</span> <strong style={{ color: "#0284c7" }}>{currentTrace.tempLog || "Ambient Verified"}</strong></div>
                       <div><span>Quality Clearance:</span> <strong style={{ color: "#059669" }}>{currentTrace.qaCert || "COA-PASSED"}</strong></div>
                       <div><span>Chain-of-Custody:</span> <strong style={{ color: "#B27E33" }}>100% Integrity Validated</strong></div>
@@ -1054,7 +1054,7 @@ export function Traceability() {
                 </p>
               </div>
 
-              <div style={{ backgroundColor: "#FFFFFF", borderRadius: "16px", border: "1px solid var(--border-subtle, #E8DDCF)", overflow: "hidden" }}>
+              <div className="scroll-x-touch" style={{ backgroundColor: "#FFFFFF", borderRadius: "16px", border: "1px solid var(--border-subtle, #E8DDCF)", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
                   <thead>
                     <tr style={{ backgroundColor: "#F6F3EE", borderBottom: "1px solid #E8DDCF" }}>
@@ -1150,7 +1150,7 @@ export function Traceability() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "16px" }}>
                 <div style={{ backgroundColor: "#FFFFFF", padding: "20px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)" }}>
                   <span style={{ fontSize: "11.5px", fontWeight: 800, color: "#991b1b", textTransform: "uppercase" }}>AFFECTED MANUFACTURING BATCHES</span>
                   <div style={{ fontSize: "24px", fontWeight: 900, color: "#2B1D11", margin: "8px 0" }}>
@@ -1197,7 +1197,7 @@ export function Traceability() {
         maxWidth="640px"
       >
         <form onSubmit={handleCreateBatchSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "14px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12.5px", fontWeight: 750, color: "#2B1D11", marginBottom: "5px" }}>
                 Batch Number <span style={{ color: "#dc2626" }}>*</span>
@@ -1433,7 +1433,7 @@ export function Traceability() {
         maxWidth="640px"
       >
         <form onSubmit={handleEditBatchSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "14px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12.5px", fontWeight: 750, color: "#2B1D11", marginBottom: "5px" }}>
                 Batch Number
@@ -1898,7 +1898,7 @@ export function Traceability() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Target Finished Good:</span>
                   <strong style={{ color: "var(--text-primary)" }}>{currentTrace.materialName}</strong>
@@ -1968,7 +1968,7 @@ export function Traceability() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Current Location:</span>
                   <strong style={{ color: "#8C5B23" }}>{currentTrace.currentLocation}</strong>
@@ -2031,7 +2031,7 @@ export function Traceability() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Logistics Carrier:</span>
                   <strong style={{ color: "var(--text-primary)" }}>{currentTrace.shipmentManifest?.carrier || "No Carrier Assigned Yet"}</strong>

@@ -187,7 +187,7 @@ export function Trends() {
         }
       >
         <form onSubmit={handleConfirmSimulation} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Simulation Time Horizon *
@@ -266,7 +266,7 @@ export function Trends() {
             <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
               Metrics to Model & Forecast
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px" }}>
               {[
                 { key: "batchCost", label: "Standard Batch Cost (-1.2% Target)" },
                 { key: "fpy", label: "First Pass Yield (FPY +0.3%)" },

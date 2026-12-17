@@ -287,7 +287,7 @@ export function APSScheduler() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -318,7 +318,7 @@ export function APSScheduler() {
 
       {/* Filter Bar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-        <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
+        <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: "1 1 280px" }}>
           <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
           <input
             type="text"
@@ -697,7 +697,7 @@ export function APSScheduler() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", fontSize: "13px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", fontSize: "11px", display: "block" }}>Product Name</span>
                   <strong>{viewDetailItem.productName}</strong>
@@ -817,7 +817,7 @@ export function APSScheduler() {
                     borderRadius: "8px",
                     padding: "10px 12px",
                     display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                     gap: "10px",
                     fontSize: "11px"
                   }}
@@ -843,7 +843,7 @@ export function APSScheduler() {
                 </div>
               )}
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Target Line / Work Center *</label>
                   <select
@@ -889,7 +889,7 @@ export function APSScheduler() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Run Speed (BPM)</label>
                   <input

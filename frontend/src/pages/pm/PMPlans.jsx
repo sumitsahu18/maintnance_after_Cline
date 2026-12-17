@@ -142,7 +142,7 @@ export function PMPlans() {
           width: "100%"
         }}
       >
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Master Preventive Maintenance Plans
@@ -176,7 +176,7 @@ export function PMPlans() {
         className="kpi-grid-responsive"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -221,7 +221,7 @@ export function PMPlans() {
           }}
         >
           {/* Search Box */}
-          <div style={{ position: "relative", minWidth: "220px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 220px)", flex: 1 }}>
             <Search
               size={15}
               color="var(--text-muted)"
@@ -360,7 +360,7 @@ export function PMPlans() {
                   borderTop: "1px solid var(--border-subtle)",
                   paddingTop: "10px",
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 110px), 1fr))",
                   gap: "8px",
                   fontSize: "12px",
                   backgroundColor: "var(--bg-card-subtle)",
@@ -538,7 +538,7 @@ export function PMPlans() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Target Asset *</label>
                   <select
@@ -575,7 +575,7 @@ export function PMPlans() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Lead Technician</label>
                   <input
@@ -788,7 +788,7 @@ export function PMPlans() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", fontSize: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "12px", borderRadius: "10px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)" }}>Frequency:</span>
                   <div style={{ fontWeight: 700, color: "var(--text-primary)" }}>{schedulingPlan.frequency}</div>

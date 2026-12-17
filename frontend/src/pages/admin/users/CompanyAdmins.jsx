@@ -97,31 +97,33 @@ export function CompanyAdmins() {
       </div>
 
       <Card style={{ padding: "0", overflow: "hidden", borderRadius: "14px" }}>
-        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
-          <div style={{ width: "260px", minWidth: "180px", position: "relative" }}>
+        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", backgroundColor: "#FFFFFF" }}>
+          <div style={{ flex: "1 1 220px", minWidth: "min(100%, 180px)", position: "relative" }}>
             <Search size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <input 
               type="text" 
               placeholder="Search by name or email..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ width: "100%", padding: "7px 10px 7px 32px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", fontSize: "12px", outline: "none" }}
+              style={{ width: "100%", padding: "7px 10px 7px 32px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", fontSize: "12px", boxSizing: "border-box", outline: "none" }}
             />
           </div>
-          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", flex: "1 1 240px", minWidth: "min(100%, 200px)" }}>
             <Filter size={14} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
             <select 
+              className="responsive-filter-select"
               value={companyFilter} 
               onChange={(e) => setCompanyFilter(e.target.value)}
-              style={{ width: "160px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", color: "var(--text-primary)", fontSize: "12px", outline: "none", cursor: "pointer" }}
+              style={{ flex: "1 1 140px", width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
             >
               <option value="All">All Companies</option>
               {availableCompanies.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
             <select 
+              className="responsive-filter-select"
               value={statusFilter} 
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ width: "130px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", color: "var(--text-primary)", fontSize: "12px", outline: "none", cursor: "pointer" }}
+              style={{ flex: "1 1 120px", width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
             >
               <option value="All">All Statuses</option>
               <option value="Active">Active</option>

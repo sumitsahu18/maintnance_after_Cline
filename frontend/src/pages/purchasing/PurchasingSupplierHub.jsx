@@ -504,7 +504,7 @@ export function PurchasingSupplierHub() {
       accessor: "actions",
       sortable: false,
       render: (_, row) => (
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "210px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "min(100%, 210px)" }}>
           <Button
             variant="secondary"
             size="sm"
@@ -675,7 +675,7 @@ export function PurchasingSupplierHub() {
       accessor: "actions",
       sortable: false,
       render: (_, row) => (
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "210px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "min(100%, 210px)" }}>
           <Button
             variant="secondary"
             size="sm"
@@ -759,7 +759,7 @@ export function PurchasingSupplierHub() {
           </div>
 
           {/* Supplier Specific KPI Cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px", width: "100%" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "14px", width: "100%" }}>
             <StatCard
               title="Approved Suppliers"
               value={(supplierMetrics.activeVendors ?? suppliers.length).toString()}
@@ -801,7 +801,7 @@ export function PurchasingSupplierHub() {
                 No registered vendors found in database. Click <strong>"Register Approved Vendor"</strong> to add one.
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "14px" }}>
                 {suppliers.map((sup) => (
                   <div
                     key={sup.id}
@@ -830,7 +830,7 @@ export function PurchasingSupplierHub() {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(2, 1fr)",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                         gap: "8px",
                         padding: "10px",
                         backgroundColor: "var(--bg-card)",
@@ -912,7 +912,7 @@ export function PurchasingSupplierHub() {
           </div>
 
           {/* Purchasing Specific KPI Cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px", width: "100%" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "14px", width: "100%" }}>
             <StatCard
               title="Total Order Value"
               value={`$${totalPoSpend.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
@@ -1012,7 +1012,7 @@ export function PurchasingSupplierHub() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(2, 1fr)",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                   gap: "12px",
                   padding: "14px",
                   backgroundColor: "var(--bg-card-subtle)",
@@ -1044,7 +1044,7 @@ export function PurchasingSupplierHub() {
                 <h4 style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
                   Material Line Items & Deliverables:
                 </h4>
-                <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px", overflow: "hidden" }}>
+                <div className="scroll-x-touch" style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
                     <thead>
                       <tr style={{ backgroundColor: "var(--bg-card-subtle)", borderBottom: "1px solid var(--border-subtle)" }}>
@@ -1153,7 +1153,7 @@ export function PurchasingSupplierHub() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(2, 1fr)",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                   gap: "12px",
                   padding: "14px",
                   backgroundColor: "var(--bg-card-subtle)",
@@ -1266,7 +1266,7 @@ export function PurchasingSupplierHub() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">PO Amount (CAD/USD) *</label>
                   <input
@@ -1357,7 +1357,7 @@ export function PurchasingSupplierHub() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Supplier Code (Optional)</label>
                   <input
@@ -1401,7 +1401,7 @@ export function PurchasingSupplierHub() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Risk Rating *</label>
                   <select
@@ -1431,7 +1431,7 @@ export function PurchasingSupplierHub() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Procurement Contact Email *</label>
                   <input
@@ -1553,7 +1553,7 @@ export function PurchasingSupplierHub() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Quantity *</label>
                   <input
@@ -1594,7 +1594,7 @@ export function PurchasingSupplierHub() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Expected Delivery Date *</label>
                   <input
@@ -1699,7 +1699,7 @@ export function PurchasingSupplierHub() {
             </div>
 
             <form onSubmit={handleUpdateSupplier} style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Supplier Name *</label>
                   <input
@@ -1724,7 +1724,7 @@ export function PurchasingSupplierHub() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Category *</label>
                   <select
@@ -1766,7 +1766,7 @@ export function PurchasingSupplierHub() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Contact Email</label>
                   <input

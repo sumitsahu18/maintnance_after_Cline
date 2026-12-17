@@ -194,7 +194,7 @@ export function BinsRacks() {
       </div>
 
       {/* Top Storage Capacity Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <div style={{ backgroundColor: "#FFFFFF", padding: "18px 20px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary, #6B5B4E)" }}>TOTAL WAREHOUSE BINS</span>
@@ -391,7 +391,7 @@ export function BinsRacks() {
                           fontSize: "13px",
                           fontWeight: 700,
                           outline: "none",
-                          minWidth: "280px"
+                          minWidth: "min(100%, 280px)"
                         }}
                         value={selectedBin}
                         onChange={(e) => handleSelectBin(s.lotNumber, e.target.value)}
@@ -494,7 +494,7 @@ export function BinsRacks() {
           Facility Warehouse Zones & Storage Capacity
         </h2>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px" }}>
           {zones.map((z) => {
             const pct = Math.round((z.occupied / z.capacity) * 100);
             const isHigh = pct >= 80;

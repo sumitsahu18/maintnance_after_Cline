@@ -185,7 +185,7 @@ export function AuditLogsPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Activity History
@@ -213,7 +213,7 @@ export function AuditLogsPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -246,8 +246,8 @@ export function AuditLogsPage() {
       <Card style={{ padding: "18px", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
         {/* Table Toolbar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "240px" }}>
-            <div style={{ position: "relative", minWidth: "220px", flex: 1 }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "min(100%, 240px)" }}>
+            <div style={{ position: "relative", minWidth: "min(100%, 220px)", flex: 1 }}>
               <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
               <input
                 type="text"
@@ -263,7 +263,7 @@ export function AuditLogsPage() {
               value={entityFilter}
               onChange={(e) => setEntityFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "180px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "100%", maxWidth: "180px", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Entity Types</option>
               <option value="SKU Master">SKU Master</option>
@@ -280,7 +280,7 @@ export function AuditLogsPage() {
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "150px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "100%", maxWidth: "150px", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Actions</option>
               <option value="Created">Created</option>
@@ -494,7 +494,7 @@ export function AuditLogsPage() {
             </div>
 
             <form onSubmit={handleCreateSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">User Actor *</label>
                   <input
@@ -524,7 +524,7 @@ export function AuditLogsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Entity Type *</label>
                   <select
@@ -557,7 +557,7 @@ export function AuditLogsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Old Value</label>
                   <input
@@ -651,7 +651,7 @@ export function AuditLogsPage() {
             </div>
 
             <form onSubmit={handleEditSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Action *</label>
                   <input
@@ -676,7 +676,7 @@ export function AuditLogsPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Old Value</label>
                   <input

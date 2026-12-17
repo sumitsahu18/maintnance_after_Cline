@@ -143,7 +143,7 @@ export function BatchReview() {
       </div>
 
       {/* KPI Overview Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <Card style={{ padding: "18px 20px", borderRadius: "14px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: "13px", color: "#6B5B4E", fontWeight: 600 }}>Active Batches</span>
@@ -207,7 +207,7 @@ export function BatchReview() {
 
       {/* Search & Filter Bar */}
       <Card style={{ padding: "16px 20px", borderRadius: "14px", border: "1px solid #E8DDCF", backgroundColor: "#FFFFFF", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, minWidth: "260px", maxWidth: "450px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF", borderRadius: "10px", padding: "8px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, minWidth: "min(100%, 260px)", maxWidth: "450px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF", borderRadius: "10px", padding: "8px 14px" }}>
           <Search size={18} color="#6B5B4E" />
           <input 
             type="text" 
@@ -423,7 +423,7 @@ export function BatchReview() {
                 <p style={{ margin: "2px 0 0 0", fontSize: "13px", color: "#6B5B4E" }}>Line: {selectedBatch.line || "Line 1"} | Progress: {selectedBatch.progressPercent}% Complete</p>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid #E8DDCF" }}>
                   <span style={{ fontSize: "11px", color: "#6B5B4E", display: "block" }}>Thermal Pasteurization</span>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: "#8B6914" }}>83.5°C (PASSED)</span>

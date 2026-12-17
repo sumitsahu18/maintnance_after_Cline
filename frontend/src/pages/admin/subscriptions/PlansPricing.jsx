@@ -64,8 +64,8 @@ export function PlansPricing() {
         </Button>
       </div>
 
-      {/* Plans Grid — 2x2 on mobile, 4 on desktop */}
-      <div className="kpi-grid-responsive grid-4" style={{ gap: "10px" }}>
+      {/* Plans Grid — 1 col on phones, 2 on tablet, 4 on desktop */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "14px" }}>
         {plans.map((plan) => (
           <Card key={plan.id} style={{ padding: "0", overflow: "hidden", display: "flex", flexDirection: "column", position: "relative", minWidth: 0 }}>
             {plan.status === "Inactive" && (
@@ -84,8 +84,8 @@ export function PlansPricing() {
                 ? "rgba(37, 99, 235, 0.05)"
                 : "transparent"
             }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", minWidth: 0, flex: "1 1 auto" }}>
                   <Badge variant={
                     plan.name === "MaintenX OS Complete" ? "primary"
                     : (plan.isPopular || plan.name === "Bundles") ? "amber"
@@ -99,7 +99,7 @@ export function PlansPricing() {
                   )}
                 </div>
                 {/* Actions — above the inactive overlay z-index */}
-                <div style={{ display: "flex", gap: "4px", position: "relative", zIndex: 2 }}>
+                <div style={{ display: "flex", gap: "4px", position: "relative", zIndex: 2, flexShrink: 0 }}>
                   <Button variant="ghost" size="sm" onClick={() => toggleStatus(plan.id, plan.status)} title={plan.status === "Active" ? "Deactivate" : "Activate"} style={{ padding: "4px" }}>
                     {plan.status === "Active" ? <X size={14} /> : <Check size={14} color="#10B981" />}
                   </Button>
@@ -118,7 +118,7 @@ export function PlansPricing() {
               </div>
 
               {/* Price */}
-              <div style={{ marginTop: "10px", display: "flex", alignItems: "baseline", gap: "3px" }}>
+              <div style={{ marginTop: "10px", display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "4px" }}>
                 <span style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)", lineHeight: 1 }}>
                   {Number(plan.priceMonthly) === 0 ? "₹0" : `$${Number(plan.priceMonthly || 0).toLocaleString()}`}
                 </span>
@@ -135,17 +135,17 @@ export function PlansPricing() {
 
             {/* Plan Details */}
             <div style={{ padding: "14px 16px", flex: 1, display: "flex", flexDirection: "column", gap: "10px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
                 <span style={{ color: "var(--text-secondary)" }}>User Limit</span>
-                <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>{plan.userLimit || "Unlimited"}</span>
+                <span style={{ fontWeight: 700, color: "var(--text-primary)", textAlign: "right" }}>{plan.userLimit || "Unlimited"}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
                 <span style={{ color: "var(--text-secondary)" }}>Duration</span>
-                <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>{plan.duration || "Unlimited"}</span>
+                <span style={{ fontWeight: 700, color: "var(--text-primary)", textAlign: "right" }}>{plan.duration || "Unlimited"}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
                 <span style={{ color: "var(--text-secondary)" }}>Access Level</span>
-                <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>{plan.accessLevel || "Standard"}</span>
+                <span style={{ fontWeight: 700, color: "var(--text-primary)", textAlign: "right" }}>{plan.accessLevel || "Standard"}</span>
               </div>
 
               {/* Features */}
@@ -155,9 +155,9 @@ export function PlansPricing() {
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                   {(Array.isArray(plan.features) ? plan.features : []).map((feature, i) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11.5px", color: "var(--text-primary)" }}>
-                      <Check size={12} color="#10B981" style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{feature}</span>
+                    <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: "6px", fontSize: "11.5px", lineHeight: 1.35, color: "var(--text-primary)" }}>
+                      <Check size={12} color="#10B981" style={{ flexShrink: 0, marginTop: "2px" }} />
+                      <span>{feature}</span>
                     </div>
                   ))}
                   {(Array.isArray(plan.features) ? plan.features : []).length === 0 && (

@@ -291,7 +291,7 @@ export function CommandCenter() {
     <div className="command-center-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div className="command-center-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "5px" }}>
             <span style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase" }}>
               Plant Manager
@@ -342,7 +342,7 @@ export function CommandCenter() {
 
       {/* Plant-at-a-glance KPIs: all values come from the existing command-center payload. */}
       <section aria-label="Plant at a glance">
-        <div className="command-center-kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", width: "100%" }}>
+        <div className="command-center-kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px", width: "100%" }}>
           <StatCard
             title="Production target vs actual"
             value={Number(hbTransactions.total.actual).toLocaleString()}
@@ -434,7 +434,7 @@ export function CommandCenter() {
         </div>
 
         {/* 3 Balanced Sections: Processing, Packaging, Total */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "14px" }}>
           {/* SECTION 1: PROCESSING H/B */}
           <div
             onClick={() => navigate("/production/batches")}
@@ -447,7 +447,7 @@ export function CommandCenter() {
               <Badge variant="amber">{hbTransactions.processing.status}</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", fontSize: "12px" }}>
               <div>Target: <strong style={{ fontFamily: "var(--font-mono)" }}>{Number(hbTransactions.processing.target).toLocaleString()} Units</strong></div>
               <div>Actual: <strong style={{ fontFamily: "var(--font-mono)", color: "var(--text-primary)" }}>{Number(hbTransactions.processing.actual).toLocaleString()} Units</strong></div>
               <div>Variance: <strong style={{ color: Number(hbTransactions.processing.variance) >= 0 ? "#059669" : "#DC2626", fontFamily: "var(--font-mono)" }}>{Number(hbTransactions.processing.variance) > 0 ? `+${hbTransactions.processing.variance}` : hbTransactions.processing.variance} Units</strong></div>
@@ -470,7 +470,7 @@ export function CommandCenter() {
               <Badge variant="emerald">{hbTransactions.packaging.status}</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", fontSize: "12px" }}>
               <div>Target: <strong style={{ fontFamily: "var(--font-mono)" }}>{Number(hbTransactions.packaging.target).toLocaleString()} Units</strong></div>
               <div>Actual: <strong style={{ fontFamily: "var(--font-mono)", color: "var(--text-primary)" }}>{Number(hbTransactions.packaging.actual).toLocaleString()} Units</strong></div>
               <div>Variance: <strong style={{ color: Number(hbTransactions.packaging.variance) >= 0 ? "#059669" : "#DC2626", fontFamily: "var(--font-mono)" }}>{Number(hbTransactions.packaging.variance) > 0 ? `+${hbTransactions.packaging.variance}` : hbTransactions.packaging.variance} Units</strong></div>
@@ -493,7 +493,7 @@ export function CommandCenter() {
               <Badge variant="cyan">{hbTransactions.total.status}</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", fontSize: "12px" }}>
               <div>Target: <strong style={{ fontFamily: "var(--font-mono)" }}>{Number(hbTransactions.total.target).toLocaleString()}</strong></div>
               <div>Actual: <strong style={{ fontFamily: "var(--font-mono)", color: "#8C5B23" }}>{Number(hbTransactions.total.actual).toLocaleString()}</strong></div>
               <div>Net Variance: <strong style={{ color: Number(hbTransactions.total.netVariance) >= 0 ? "#059669" : "#DC2626", fontFamily: "var(--font-mono)" }}>{Number(hbTransactions.total.netVariance) > 0 ? `+${hbTransactions.total.netVariance}` : hbTransactions.total.netVariance || hbTransactions.total.variance}</strong></div>
@@ -521,7 +521,7 @@ export function CommandCenter() {
             </div>
             <Badge variant="cyan">{apiData.lineStatuses.length} Plant Lines</Badge>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "10px" }}>
             {apiData.lineStatuses.map((ln) => {
               const isRun = String(ln.status || "").toUpperCase() === "RUNNING";
               const isPause = String(ln.status || "").toUpperCase().startsWith("PAUSE");
@@ -610,7 +610,7 @@ export function CommandCenter() {
               <Badge variant="cyan">BULK PROCESSING</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "14px" }}>
               {processingMachines.map((m) => {
                 const params = m.processParameters || {};
                 return (
@@ -642,7 +642,7 @@ export function CommandCenter() {
                     </div>
 
                     {/* Live Process Telemetry Parameters */}
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "11px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", fontSize: "11px" }}>
                       <div style={{ backgroundColor: "rgba(2, 132, 199, 0.06)", padding: "6px 8px", borderRadius: "6px", border: "1px solid rgba(2, 132, 199, 0.15)" }}>
                         <div style={{ color: "var(--text-muted)" }}>Temperature</div>
                         <div style={{ fontSize: "13px", fontWeight: 800, color: "#0284C7", fontFamily: "var(--font-mono)" }}>
@@ -695,7 +695,7 @@ export function CommandCenter() {
               <Badge variant="emerald">HIGH-SPEED PACKAGING</Badge>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "14px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "14px" }}>
               {packagingMachines.map((m) => {
                 const params = m.processParameters || {};
                 const produced = Number(m.producedCount) || 0;
@@ -746,7 +746,7 @@ export function CommandCenter() {
                     </div>
 
                     {/* Quality Defect / Scrap metric */}
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "11px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", fontSize: "11px" }}>
                       <div style={{ backgroundColor: "rgba(220, 38, 38, 0.05)", padding: "6px 8px", borderRadius: "6px", border: "1px solid rgba(220, 38, 38, 0.15)" }}>
                         <div style={{ color: "var(--text-muted)" }}>Rejects / Scrap</div>
                         <div style={{ fontSize: "12px", fontWeight: 800, color: "#DC2626", fontFamily: "var(--font-mono)" }}>
@@ -796,7 +796,7 @@ export function CommandCenter() {
           <Badge variant="cyan">{holdingTanks.length} ACTIVE STORAGE VESSELS</Badge>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "12px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
           {holdingTanks.map((tank, idx) => {
             const isQuarantine = tank.qaStatus?.includes("Quarantine");
             const fillPct = tank.currentOccupancy?.includes("%")
@@ -859,7 +859,7 @@ export function CommandCenter() {
       </Card>
       )}
       {/* ========================================================================= */}
-      <div className="command-center-loss-strip" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px", width: "100%", minWidth: 0 }}>
+      <div className="command-center-loss-strip" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px", width: "100%", minWidth: 0 }}>
         {/* 1. TODAY'S SCRAP & DOWNTIME LOSS */}
         <StatCard
           title="Today's Scrap & Downtime"
@@ -967,7 +967,7 @@ export function CommandCenter() {
                     gap: "10px"
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", flex: 1, minWidth: "260px" }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", flex: 1, minWidth: "min(100%, 260px)" }}>
                     <Badge variant={isP1 ? "rose" : ex.severity === "P2" ? "amber" : "cyan"}>
                       {ex.severity}
                     </Badge>
@@ -1015,7 +1015,7 @@ export function CommandCenter() {
       {(hourlyPace.length > 0 || chartData.length > 0) && <SectionHeading eyebrow="Recent activity" title="Shift pacing and throughput" description="Detailed activity from the current operating window." />}
       {/* HOURLY TIME-WINDOW PACING BREAKDOWN & THROUGHPUT CHART (only when data exists) */}
       {(hourlyPace.length > 0 || chartData.length > 0) && (
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "20px", width: "100%", minWidth: 0 }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "20px", width: "100%", minWidth: 0 }}>
         <Card style={{ padding: "18px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "8px" }}>
             <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>

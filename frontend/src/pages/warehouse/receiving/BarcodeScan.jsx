@@ -367,7 +367,7 @@ export function BarcodeScan() {
 
       {/* Page Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "14px", width: "100%" }}>
-        <div style={{ minWidth: "260px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 260px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(20px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", margin: 0 }}>
               Inbound Barcode & QR Receiving Scanner
@@ -411,7 +411,7 @@ export function BarcodeScan() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -451,7 +451,7 @@ export function BarcodeScan() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
           gap: "18px",
           width: "100%",
           alignItems: "start"
@@ -853,7 +853,7 @@ export function BarcodeScan() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))",
                   gap: "10px"
                 }}
               >
@@ -1231,7 +1231,7 @@ export function BarcodeScan() {
             </div>
 
             {/* Quantity & Location Row */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", borderBottom: "2px solid #000", paddingBottom: "10px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", borderBottom: "2px solid #000", paddingBottom: "10px" }}>
               <div>
                 <div style={{ fontSize: "10px", fontWeight: 700 }}>NET QUANTITY:</div>
                 <div style={{ fontSize: "18px", fontWeight: 900 }}>{scannedData.quantity}</div>

@@ -182,7 +182,7 @@ export function MaterialRequest() {
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px" }}>
             {/* SKU */}
             <div>
               <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase", display: "block", marginBottom: "6px" }}>
@@ -273,7 +273,7 @@ export function MaterialRequest() {
                 border: editingId === r.id ? "1.5px solid #0EA5E9" : "1px solid var(--border-subtle)"
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: "220px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: "min(100%, 220px)" }}>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>
                   {r.id}: {r.sku}
                 </div>

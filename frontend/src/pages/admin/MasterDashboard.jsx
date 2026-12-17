@@ -184,7 +184,7 @@ export function MasterDashboard() {
           <BarChart label="Bundles Plan Companies" value={bundlesCount} max={totalCompanies || 1} color="#2563EB" />
           <BarChart label="Individual Modules Companies" value={individualCount} max={totalCompanies || 1} color="#10B981" />
           
-          <div style={{ borderTop: "1px solid var(--border-subtle)", marginTop: "8px", paddingTop: "14px", display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", textAlign: "center" }}>
+          <div style={{ borderTop: "1px solid var(--border-subtle)", marginTop: "8px", paddingTop: "14px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "8px", textAlign: "center" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: "11px", color: "var(--text-secondary)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Company Administrators">Company Admins</div>
               <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-primary)", marginTop: "2px" }}>{totalAdmins}</div>

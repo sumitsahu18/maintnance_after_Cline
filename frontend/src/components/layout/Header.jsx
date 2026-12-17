@@ -160,7 +160,7 @@ export function Header() {
       }}
     >
       {/* Far Left: Branding Logo & Hamburger Menu Toggle */}
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
+      <div className="header-left-group" style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
         {/* Client Logo - The Great Canadian Meat Company */}
         <div
           style={{
@@ -179,7 +179,7 @@ export function Header() {
         </div>
 
         {/* Branding Title */}
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        <div className="header-brand-title-group" style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <span style={{ fontSize: "13px", fontWeight: 900, letterSpacing: "-0.2px", color: "var(--text-primary, #261603)", lineHeight: 1, marginBottom: "2px", whiteSpace: "nowrap" }}>
               The Great Canadian <span style={{ color: "#B27E33" }}>Meat Co.</span>
@@ -193,7 +193,7 @@ export function Header() {
         {/* Sidebar Toggle Button (3 Lines Menu Icon) */}
         <button
           onClick={() => {
-            if (window.innerWidth <= 768) {
+            if (window.innerWidth <= 1024) {
               setMobileMenuOpen(!mobileMenuOpen);
             } else {
               setSidebarCollapsed(!sidebarCollapsed);
@@ -265,10 +265,11 @@ export function Header() {
       </div>
 
       {/* Far Right: Role Switcher, Notification Bell, User Avatar */}
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+      <div className="header-right-group" style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
         {/* Role Switcher Dropdown */}
         <div ref={roleDropdownRef} style={{ position: "relative", flexShrink: 0 }}>
           <button
+            className="header-role-btn"
             onClick={() => {
               setShowRoleSubmenu(!showRoleSubmenu);
               setShowNotificationsMenu(false);
@@ -294,7 +295,7 @@ export function Header() {
             title="Switch Active Role"
           >
             <ShieldCheck size={15} color="#B27E33" style={{ flexShrink: 0 }} />
-            <span style={{ maxWidth: "135px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span className="header-role-label" style={{ maxWidth: "135px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {currentRole?.label || "Switch Role"}
             </span>
             <ChevronDown size={14} color="#8C7B6E" style={{ flexShrink: 0 }} />
@@ -307,6 +308,7 @@ export function Header() {
                 right: 0,
                 top: "44px",
                 width: "240px",
+                maxWidth: "calc(100vw - 24px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",
@@ -422,6 +424,7 @@ export function Header() {
                 right: 0,
                 top: "46px",
                 width: "310px",
+                maxWidth: "calc(100vw - 24px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",
@@ -581,6 +584,7 @@ export function Header() {
                 right: 0,
                 top: "46px",
                 width: "240px",
+                maxWidth: "calc(100vw - 24px)",
                 backgroundColor: "#FFFFFF",
                 border: "1px solid var(--border-highlight, #E2B670)",
                 borderRadius: "14px",

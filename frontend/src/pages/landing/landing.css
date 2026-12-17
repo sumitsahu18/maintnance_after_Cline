@@ -1086,3 +1086,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 420px) {
+  .saas-hero-stats-row,
+  .saas-features-top-row,
+  .saas-features-bottom-row,
+  .saas-pricing-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .saas-why-metrics-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+@media (max-width: 350px) {
+  .saas-why-metrics-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

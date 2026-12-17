@@ -179,7 +179,7 @@ export function Risks() {
                 borderLeft: r.impact === "Critical" ? "4px solid #DC2626" : "4px solid #D97706"
               }}
             >
-              <div style={{ flex: 1, minWidth: "220px" }}>
+              <div style={{ flex: 1, minWidth: "min(100%, 220px)" }}>
                 <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                   <AlertTriangle size={16} color={r.impact === "Critical" ? "#DC2626" : "#D97706"} style={{ flexShrink: 0 }} />
                   <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>{r.id}: {r.title}</span>
@@ -217,7 +217,7 @@ export function Risks() {
             Log New Enterprise Risk
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
             <input
               type="text"
               placeholder="Risk description / title"
@@ -280,7 +280,7 @@ export function Risks() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Lead Executive Auditor
@@ -307,7 +307,7 @@ export function Risks() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Mitigation Strategy

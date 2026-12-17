@@ -220,7 +220,7 @@ export function ProductionDashboard() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Production Floor Dashboard
@@ -274,7 +274,7 @@ export function ProductionDashboard() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -363,7 +363,7 @@ export function ProductionDashboard() {
             </div>
           </Card>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "16px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "16px" }}>
             {displayWorkCenters.map((m) => {
               const pct = m.targetCount > 0
                 ? Math.min(100, Math.round((m.producedCount / m.targetCount) * 100))
@@ -413,7 +413,7 @@ export function ProductionDashboard() {
                   </div>
 
                   {/* Telemetry Metrics Grid */}
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", textAlign: "center" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "10px", textAlign: "center" }}>
                     <div style={{ padding: "8px", backgroundColor: "rgba(200, 149, 71, 0.06)", borderRadius: "6px" }}>
                       <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", display: "block" }}>Run Speed</span>
                       <strong style={{ fontSize: "15px", color: isRunning ? "#059669" : "var(--text-primary)", fontFamily: "var(--font-mono)" }}>
@@ -590,7 +590,7 @@ export function ProductionDashboard() {
             </div>
 
             <form onSubmit={handleCreateHandoff} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                 <div>
                   <label className="form-label">Shift From *</label>
                   <input
@@ -617,7 +617,7 @@ export function ProductionDashboard() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                 <div>
                   <label className="form-label">Outgoing Lead</label>
                   <input

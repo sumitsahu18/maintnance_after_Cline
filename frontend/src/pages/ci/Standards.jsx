@@ -125,7 +125,7 @@ export function Standards() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               SOPs & Standards
@@ -152,7 +152,7 @@ export function Standards() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -214,7 +214,7 @@ export function Standards() {
             backgroundColor: "var(--bg-card-subtle)"
           }}
         >
-          <div style={{ position: "relative", minWidth: "240px", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 240px)", flex: 1 }}>
             <Search
               size={15}
               style={{
@@ -418,7 +418,7 @@ export function Standards() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Classification Type</label>
                   <select
@@ -496,7 +496,7 @@ export function Standards() {
                 <strong style={{ color: "var(--text-primary)" }}>Title:</strong>
                 <div style={{ color: "var(--text-secondary)", marginTop: "2px" }}>{selectedDoc.title}</div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                 <div>
                   <strong style={{ color: "var(--text-primary)" }}>Category:</strong>
                   <div style={{ color: "var(--text-secondary)" }}>{selectedDoc.type}</div>
@@ -506,7 +506,7 @@ export function Standards() {
                   <div style={{ color: "var(--text-secondary)" }}>{selectedDoc.owner}</div>
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                 <div>
                   <strong style={{ color: "var(--text-primary)" }}>Effective Date:</strong>
                   <div style={{ color: "var(--text-secondary)" }}>{selectedDoc.effectiveDate}</div>
@@ -544,7 +544,7 @@ export function Standards() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "40px", fontSize: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "20px", marginBottom: "40px", fontSize: "14px" }}>
             <div>
               <p style={{ margin: "4px 0" }}><strong>Owner:</strong> {printingDoc.owner}</p>
               <p style={{ margin: "4px 0" }}><strong>Status:</strong> {printingDoc.status}</p>
@@ -565,12 +565,12 @@ export function Standards() {
             </p>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "60px", borderTop: "1px solid #000", paddingTop: "20px" }}>
-            <div style={{ width: "250px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", justifyContent: "space-between", marginTop: "60px", borderTop: "1px solid #000", paddingTop: "20px" }}>
+            <div style={{ width: "100%", maxWidth: "250px" }}>
               <div style={{ borderBottom: "1px solid #000", height: "30px" }}></div>
               <div style={{ fontSize: "12px", marginTop: "8px", textAlign: "center" }}>Approved By Signature</div>
             </div>
-            <div style={{ width: "200px" }}>
+            <div style={{ width: "100%", maxWidth: "200px" }}>
               <div style={{ borderBottom: "1px solid #000", height: "30px" }}></div>
               <div style={{ fontSize: "12px", marginTop: "8px", textAlign: "center" }}>Date</div>
             </div>

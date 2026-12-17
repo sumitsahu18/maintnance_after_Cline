@@ -302,7 +302,7 @@ export function OperatorDashboard() {
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", textAlign: "center", padding: "8px 0" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "8px", textAlign: "center", padding: "8px 0" }}>
             <div style={{ backgroundColor: "rgba(16, 185, 129, 0.08)", borderRadius: "8px", padding: "8px 4px" }}>
               <div style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: 700 }}>PRODUCED</div>
               <div style={{ fontSize: "16px", fontWeight: 800, color: "#059669", fontFamily: "var(--font-mono)" }}>

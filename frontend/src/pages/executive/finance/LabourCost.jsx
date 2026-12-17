@@ -204,7 +204,7 @@ export function LabourCost() {
               backgroundColor: "rgba(178, 126, 51, 0.08)",
               border: "1px solid rgba(178, 126, 51, 0.2)",
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
               gap: "10px",
               fontSize: "12px"
             }}
@@ -216,7 +216,7 @@ export function LabourCost() {
           </div>
 
           {/* Form Fields */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Target Shift & Dept *
@@ -266,7 +266,7 @@ export function LabourCost() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Executive / HR Auditor *
@@ -318,7 +318,7 @@ export function LabourCost() {
             <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
               Audited Staffing Roles
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px" }}>
               {[
                 { key: "operator", label: "Line Operator ($22.50/hr)" },
                 { key: "lead", label: "Line Lead / Setup ($28.00/hr)" },

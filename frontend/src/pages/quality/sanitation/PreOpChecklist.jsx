@@ -398,7 +398,7 @@ export function PreOpChecklist() {
       </div>
 
       {/* KPI Overview Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <div style={{ backgroundColor: "#FFFFFF", padding: "18px 20px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary, #6B5B4E)" }}>TOTAL VERIFICATIONS</span>
@@ -453,7 +453,7 @@ export function PreOpChecklist() {
       {/* Target Setup Configuration Bar */}
       <div style={{ backgroundColor: "#FFFFFF", padding: "18px 22px", borderRadius: "14px", border: "1px solid var(--border-subtle, #E8DDCF)", boxShadow: "0 2px 8px rgba(40, 25, 10, 0.03)", display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", flex: 1 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "220px", flex: 1 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "min(100%, 220px)", flex: 1 }}>
             <label style={{ fontSize: "11.5px", fontWeight: 800, color: "#6B5B4E", textTransform: "uppercase" }}>
               Production Line:
             </label>
@@ -481,7 +481,7 @@ export function PreOpChecklist() {
             </select>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "240px", flex: 1 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "min(100%, 240px)", flex: 1 }}>
             <label style={{ fontSize: "11.5px", fontWeight: 800, color: "#6B5B4E", textTransform: "uppercase" }}>
               Scheduled Batch Run:
             </label>
@@ -509,7 +509,7 @@ export function PreOpChecklist() {
             </select>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "200px", flex: 1 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "min(100%, 200px)", flex: 1 }}>
             <label style={{ fontSize: "11.5px", fontWeight: 800, color: "#6B5B4E", textTransform: "uppercase" }}>
               Authorized QA Officer:
             </label>

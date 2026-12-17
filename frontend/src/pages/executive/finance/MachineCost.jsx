@@ -210,7 +210,7 @@ export function MachineCost() {
               backgroundColor: "rgba(178, 126, 51, 0.08)",
               border: "1px solid rgba(178, 126, 51, 0.2)",
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
               gap: "10px",
               fontSize: "12px"
             }}
@@ -222,7 +222,7 @@ export function MachineCost() {
           </div>
 
           {/* Form Inputs Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Machine Line / Focus Group *
@@ -272,7 +272,7 @@ export function MachineCost() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                 Engineering Lead / Officer *
@@ -324,7 +324,7 @@ export function MachineCost() {
             <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
               Monitored Utility Subsystems
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px" }}>
               {[
                 { key: "motors", label: "Electric Drive Motors & Agitator Load" },
                 { key: "pneumatics", label: "Pneumatic Air Compressors (Line 1 & 2)" },

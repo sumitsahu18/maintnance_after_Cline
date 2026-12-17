@@ -211,7 +211,7 @@ export function RCACAPAWizard() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
               <div className="form-group">
                 <label className="form-label">CAPA Owner</label>
                 <input type="text" className="form-input" value={owner} onChange={(e) => setOwner(e.target.value)} />

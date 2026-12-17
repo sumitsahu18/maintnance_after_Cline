@@ -47,7 +47,7 @@ export function Agents() {
             backgroundColor: "#FFFFFF",
             border: "1px solid var(--border-subtle)"
           }}>
-            <div style={{ display: "flex", gap: "12px", alignItems: "center", flex: 1, minWidth: "200px" }}>
+            <div style={{ display: "flex", gap: "12px", alignItems: "center", flex: 1, minWidth: "min(100%, 200px)" }}>
               <div style={{ width: "36px", height: "36px", borderRadius: "50%", backgroundColor: a.status === "Active" ? "rgba(5, 150, 105, 0.1)" : "rgba(217, 119, 6, 0.1)", display: "flex", alignItems: "center", justifyContent: "center", color: a.status === "Active" ? "#059669" : "#D97706", flexShrink: 0 }}>
                 <Layers size={18} />
               </div>

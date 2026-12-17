@@ -94,7 +94,7 @@ export function NotificationsPage() {
       </div>
 
       {/* KPI Tickers */}
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <StatCard
           title="Unread Alerts"
           value={unreadNotifCount.toString()}
@@ -185,7 +185,7 @@ export function NotificationsPage() {
                   transition: "all 0.15s ease"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: 1, minWidth: "260px" }}>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: 1, minWidth: "min(100%, 260px)" }}>
                   <div style={{ marginTop: "2px" }}>{getNotifIcon(n.type)}</div>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>

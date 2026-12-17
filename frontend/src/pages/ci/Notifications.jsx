@@ -307,7 +307,7 @@ export function Notifications() {
                 }}
                 onClick={() => n.path && navigate(n.path)}
               >
-                <div style={{ display: "flex", gap: "16px", flex: 1, minWidth: "280px" }}>
+                <div style={{ display: "flex", gap: "16px", flex: 1, minWidth: "min(100%, 280px)" }}>
                   <div style={{ display: "flex", alignItems: "center", paddingTop: "8px", width: "12px" }}>
                     {!n.read && <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: color }} />}
                   </div>

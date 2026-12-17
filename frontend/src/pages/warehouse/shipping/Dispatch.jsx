@@ -256,7 +256,7 @@ export function Dispatch() {
                   boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: "260px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: "min(100%, 260px)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: "14px", color: "#8C5B23" }}>
                       {d.id}
@@ -395,7 +395,7 @@ export function Dispatch() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Freight Payload (Quantity) *</label>
                   <input
@@ -435,7 +435,7 @@ export function Dispatch() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Trailer #</label>
                   <input
@@ -495,7 +495,7 @@ export function Dispatch() {
             </div>
 
             <form onSubmit={handleUpdateDispatch} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Freight Payload (Quantity) *</label>
                   <input
@@ -532,7 +532,7 @@ export function Dispatch() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Trailer #</label>
                   <input

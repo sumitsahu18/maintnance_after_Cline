@@ -96,7 +96,7 @@ export function SupportTickets() {
             <select 
               value={statusFilter} 
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ width: "140px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
+              style={{ width: "100%", maxWidth: "140px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)", color: "var(--text-primary)", fontSize: "12px", fontWeight: 600, outline: "none", cursor: "pointer" }}
             >
               <option value="All">All Statuses</option>
               <option value="Open">Open</option>
@@ -107,7 +107,7 @@ export function SupportTickets() {
         </div>
 
         {/* Mobile View: 2-Column Side-by-Side Ticket Cards (Aamne-Samne) */}
-        <div className="mobile-cards-view" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", padding: "12px", gap: "10px" }}>
+        <div className="mobile-cards-view" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", padding: "12px", gap: "10px" }}>
           {filteredTickets.map(ticket => (
             <div 
               key={ticket.id} 

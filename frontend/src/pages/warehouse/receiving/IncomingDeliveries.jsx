@@ -115,7 +115,7 @@ export function IncomingDeliveries() {
                   boxShadow: "0 2px 10px rgba(37, 99, 235, 0.04)"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: "260px", flex: 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: "min(100%, 260px)", flex: 1 }}>
                   <div style={{ width: "46px", height: "46px", borderRadius: "12px", backgroundColor: "#eff6ff", display: "flex", alignItems: "center", justifyContent: "center", color: "#2563eb", flexShrink: 0 }}>
                     <Boxes size={24} />
                   </div>
@@ -231,7 +231,7 @@ export function IncomingDeliveries() {
                   boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
                 }}
               >
-                <div style={{ display: "flex", flex: 1, flexDirection: "column", gap: "8px", minWidth: "250px" }}>
+                <div style={{ display: "flex", flex: 1, flexDirection: "column", gap: "8px", minWidth: "min(100%, 250px)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                     <Truck size={24} color="#38BDF8" strokeWidth={2} />
                     <span style={{ fontSize: "16px", fontWeight: 700, color: "#2B1D11" }}>

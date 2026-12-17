@@ -129,7 +129,7 @@ export function SupervisorDashboard() {
     <div className="supervisor-dashboard-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Operations Supervisor</div>
           <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", lineHeight: 1.15, margin: 0, fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px" }}>
             Operations Overview
@@ -260,7 +260,7 @@ export function SupervisorDashboard() {
                 return (
                   <div key={batch.id} style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", fontSize: "12px", padding: "8px", borderRadius: "6px", backgroundColor: "#FFFFFF", border: "1px solid #CBD5E1" }}>
                     {/* Processing Source */}
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "220px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: "min(100%, 220px)" }}>
                       <Badge variant="purple">⚡ {batch.tankNumber || "—"}</Badge>
                       <div>
                         <span style={{ fontWeight: 800, color: "#0F172A" }}>{batch.batchNumber}</span>

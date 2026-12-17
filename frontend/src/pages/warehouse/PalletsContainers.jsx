@@ -109,7 +109,7 @@ export function PalletsContainers() {
       </div>
 
       {/* KPI Metric Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "16px" }}>
         <Card style={{ padding: "18px 20px", display: "flex", alignItems: "center", gap: "14px", backgroundColor: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "12px" }}>
           <div style={{ padding: "10px", backgroundColor: "rgba(124, 58, 237, 0.1)", borderRadius: "10px", color: "#7c3aed" }}>
             <Boxes size={24} />
@@ -197,7 +197,7 @@ export function PalletsContainers() {
                 boxShadow: "0 1px 3px rgba(0,0,0,0.02)"
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "280px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "min(100%, 280px)" }}>
                 <div style={{ padding: "12px", backgroundColor: isLoaded ? "rgba(22, 163, 74, 0.1)" : "rgba(200, 149, 71, 0.1)", borderRadius: "10px", flexShrink: 0, color: isLoaded ? "#16a34a" : "#C89547" }}>
                   <Boxes size={24} />
                 </div>

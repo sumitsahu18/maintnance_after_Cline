@@ -318,7 +318,7 @@ export function InventoryDashboard() {
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div className="form-group">
               <label className="form-label">Received Quantity</label>
               <input

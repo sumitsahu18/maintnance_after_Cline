@@ -314,7 +314,7 @@ const getSafeStr = (val, fallback = "") => {
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))",
                     gap: "12px",
                     padding: "12px 14px",
                     borderRadius: "8px",

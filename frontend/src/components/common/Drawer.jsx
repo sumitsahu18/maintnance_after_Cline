@@ -59,12 +59,14 @@ export function Drawer({
 
         {footer && (
           <div
+            className="modal-footer-responsive"
             style={{
               padding: "16px 24px",
               borderTop: "1px solid var(--border-subtle)",
               display: "flex",
               alignItems: "center",
               justifyContent: "flex-end",
+              flexWrap: "wrap",
               gap: "12px",
               backgroundColor: "var(--bg-card-subtle)"
             }}

@@ -249,7 +249,7 @@ export function ShipmentTracking() {
                   boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: "260px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: "min(100%, 260px)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                     <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: "14px", color: "#8C5B23" }}>
                       {t.trackingNumber || t.id}
@@ -391,7 +391,7 @@ export function ShipmentTracking() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Carrier *</label>
                   <input
@@ -417,7 +417,7 @@ export function ShipmentTracking() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Estimated Delivery (ETA) *</label>
                   <input
@@ -490,7 +490,7 @@ export function ShipmentTracking() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Carrier *</label>
                   <input
@@ -514,7 +514,7 @@ export function ShipmentTracking() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Status *</label>
                   <select

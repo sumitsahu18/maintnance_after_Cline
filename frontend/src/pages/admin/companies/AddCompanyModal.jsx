@@ -181,7 +181,7 @@ export function AddCompanyModal({ isOpen, onClose }) {
               />
             </div>
             {/* Row 2: Email + Phone side by side */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
               <div>
                 <label style={fieldLabelStyle}>
                   <Mail size={12} style={{ display: "inline", marginRight: "4px" }} />

@@ -943,7 +943,7 @@ export function BatchesPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Batch Execution & Electronic Batch Records (eBR)
@@ -970,7 +970,7 @@ export function BatchesPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -1040,7 +1040,7 @@ export function BatchesPage() {
       <div ref={tableRef} style={{ scrollMarginTop: "16px" }}>
       <Card style={{ padding: "18px", minWidth: 0, width: "100%", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: "1 1 280px" }}>
+          <div style={{ position: "relative", minWidth: "min(100%, 260px)", flex: "1 1 280px" }}>
             <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               type="text"
@@ -1304,7 +1304,7 @@ export function BatchesPage() {
                   <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)" }}>
                     Step 2: Vessel Tare & Load Cell Calibration
                   </div>
-                  <div style={{ padding: "16px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "10px", border: "1px solid var(--border-subtle)", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+                  <div style={{ padding: "16px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "10px", border: "1px solid var(--border-subtle)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "14px" }}>
                     <div>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>Vessel Tare Weight</span>
                       <strong style={{ fontSize: "18px", color: "var(--text-primary)", fontFamily: "var(--font-mono)" }}>0.00 kg</strong>
@@ -1324,7 +1324,7 @@ export function BatchesPage() {
                     Step 3: Thermal Processing & Agitation Telemetry
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
                     <div style={{ padding: "14px", backgroundColor: "rgba(200, 149, 71, 0.08)", borderRadius: "10px", border: "1px solid #C89547", textAlign: "center" }}>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>Pasteurizer Temp (°C)</span>
                       <input
@@ -1403,7 +1403,7 @@ export function BatchesPage() {
                     Step 5: High-Speed Packaging & Container Count
                   </div>
 
-                  <div style={{ padding: "16px", backgroundColor: "rgba(5, 150, 105, 0.08)", borderRadius: "10px", border: "1px solid #059669", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+                  <div style={{ padding: "16px", backgroundColor: "rgba(5, 150, 105, 0.08)", borderRadius: "10px", border: "1px solid #059669", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "14px" }}>
                     <div>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>Bottles Filled & Sealed</span>
                       <strong style={{ fontSize: "22px", color: "#059669", fontFamily: "var(--font-mono)" }}>24,000 Units</strong>
@@ -1479,7 +1479,7 @@ export function BatchesPage() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", fontSize: "13px" }}>
                 <div>
                   <span style={{ color: "var(--text-muted)", fontSize: "11px", display: "block" }}>Master Recipe</span>
                   <strong>{getProductName(selectedBatchDetails)}</strong>
@@ -1796,7 +1796,7 @@ export function BatchesPage() {
 
                 {/* Inline form to record new parameter */}
                 {showAddParam && (
-                  <form onSubmit={handleCreateProcessParameter} style={{ backgroundColor: "#FFFFFF", padding: "12px", borderRadius: "6px", border: "1px solid #E0F2FE", marginBottom: "12px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "8px", alignItems: "end" }}>
+                  <form onSubmit={handleCreateProcessParameter} style={{ backgroundColor: "#FFFFFF", padding: "12px", borderRadius: "6px", border: "1px solid #E0F2FE", marginBottom: "12px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "8px", alignItems: "end" }}>
                     <div>
                       <label style={{ fontSize: "10px", fontWeight: 600, color: "#475569", display: "block", marginBottom: "2px" }}>Batch Step *</label>
                       <select 
@@ -2177,7 +2177,7 @@ export function BatchesPage() {
                     <div style={{ fontSize: "12px", fontWeight: 600, color: "#0F172A", marginBottom: "8px" }}>
                       New Yield Measurement
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Actual Input Qty (Optional - auto-discovers if empty)
@@ -2226,7 +2226,7 @@ export function BatchesPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Expected Target % (BOM/Routing)
@@ -2267,7 +2267,7 @@ export function BatchesPage() {
 
                 {/* KPI Summary Cards */}
                 {batchYieldData?.latestYield && (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "8px", marginBottom: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 110px), 1fr))", gap: "8px", marginBottom: "12px" }}>
                     <div style={{ padding: "8px", backgroundColor: "#FFFFFF", borderRadius: "6px", border: "1px solid #E2E8F0", textAlign: "center" }}>
                       <div style={{ fontSize: "10px", color: "#64748B", textTransform: "uppercase" }}>Actual Input</div>
                       <div style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
@@ -2399,7 +2399,7 @@ export function BatchesPage() {
                       New Scrap / Loss Entry
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Processing Step (Optional)
@@ -2455,7 +2455,7 @@ export function BatchesPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Scrap / Loss Quantity <span style={{ color: "#DC2626" }}>*</span>
@@ -2639,7 +2639,7 @@ export function BatchesPage() {
                       New Equipment Usage Entry
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Equipment / Machine <span style={{ color: "#DC2626" }}>*</span>
@@ -2678,7 +2678,7 @@ export function BatchesPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Usage Start Time <span style={{ color: "#DC2626" }}>*</span>
@@ -2849,7 +2849,7 @@ export function BatchesPage() {
                       New Labour Entry
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Employee <span style={{ color: "#DC2626" }}>*</span>
@@ -2888,7 +2888,7 @@ export function BatchesPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "8px", marginBottom: "8px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "8px", marginBottom: "8px" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#475569", display: "block", marginBottom: "3px" }}>
                           Labour Activity / Role
@@ -3144,7 +3144,7 @@ export function BatchesPage() {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
                         gap: "8px",
                         marginBottom: "12px"
                       }}

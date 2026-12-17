@@ -183,7 +183,7 @@ export function TrialExpiredLockout() {
                 <CreditCard size={16} /> Buy Plan Now
               </button>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px" }}>
                 <button
                   onClick={() => navigate("/pricing")}
                   style={{
@@ -226,7 +226,7 @@ export function TrialExpiredLockout() {
               </div>
             </>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "8px" }}>
               <button
                 onClick={() => navigate("/support")}
                 style={{

@@ -32,7 +32,7 @@ export function GanttTimeline({
   const hours = Array.from({ length: 24 }, (_, i) => i);
 
   return (
-    <div style={{ width: "100%", overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: "10px", backgroundColor: "var(--bg-card)" }}>
+    <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--border-subtle)", borderRadius: "10px", backgroundColor: "var(--bg-card)" }}>
       {/* Time Header */}
       <div style={{ display: "flex", minWidth: "900px", borderBottom: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card-subtle)" }}>
         <div style={{ width: "220px", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderRight: "1px solid var(--border-subtle)" }}>

@@ -89,7 +89,7 @@ export function Asset360Page() {
             <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Select Asset:</span>
             <select
               className="form-select"
-              style={{ height: "36px", minWidth: "220px", fontWeight: 700 }}
+              style={{ height: "36px", minWidth: "min(100%, 220px)", fontWeight: 700 }}
               value={currentAsset.id}
               onChange={(e) => handleAssetSelect(e.target.value)}
             >
@@ -120,7 +120,7 @@ export function Asset360Page() {
       </div>
 
       {/* Asset Hero & Condition Telemetry Overview */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "20px" }}>
         
         {/* Machine Identity & Status Card */}
         <Card>
@@ -145,7 +145,7 @@ export function Asset360Page() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px", borderTop: "1px solid var(--border-subtle)", paddingTop: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px", fontSize: "12px", borderTop: "1px solid var(--border-subtle)", paddingTop: "12px" }}>
             <div>
               <span style={{ color: "var(--text-muted)" }}>Plant:</span>
               <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{currentAsset.plant}</div>
@@ -203,7 +203,7 @@ export function Asset360Page() {
             Condition Monitoring Telemetry
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
             <div style={{ padding: "12px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
               <div style={{ fontSize: "11px", color: "var(--text-muted)", textTransform: "uppercase" }}>Vibration RMS</div>
               <div style={{ fontSize: "20px", fontWeight: 800, color: currentAsset.vibration > 3.0 ? "#EF4444" : "#10B981", fontFamily: "var(--font-mono)", marginTop: "4px" }}>

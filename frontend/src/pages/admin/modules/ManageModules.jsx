@@ -54,7 +54,7 @@ export function ManageModules() {
             <select 
               value={planFilter} 
               onChange={(e) => setPlanFilter(e.target.value)}
-              style={{ width: "180px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", color: "var(--text-primary)", fontSize: "12px", outline: "none", cursor: "pointer" }}
+              style={{ width: "100%", maxWidth: "180px", padding: "7px 10px", borderRadius: "8px", border: "1px solid var(--border-color)", backgroundColor: "var(--bg-body)", color: "var(--text-primary)", fontSize: "12px", outline: "none", cursor: "pointer" }}
             >
               <option value="All">All Plans</option>
               <option value="MaintenX OS Complete">MaintenX OS Complete</option>

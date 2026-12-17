@@ -1300,7 +1300,7 @@ export function LandingPage() {
                   </div>
 
                   {/* Row 2: Email + Phone */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#2B1D11", marginBottom: "4px" }}>
                         <Mail size={12} style={{ display: "inline", marginRight: "4px" }} />

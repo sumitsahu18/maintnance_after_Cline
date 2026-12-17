@@ -475,7 +475,7 @@ export function ReleaseReview() {
         </div>
 
         {/* Verification Checkpoint Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "14px" }}>
           <div style={{ padding: "16px", borderRadius: "12px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF" }}>
             <span style={{ fontSize: "11px", color: "#6B5B4E", display: "block", fontWeight: 700, textTransform: "uppercase" }}>CCP Temperature</span>
             <strong style={{ fontSize: "16px", fontWeight: 800, color: "#8B6914", marginTop: "6px", display: "block" }}>
@@ -524,7 +524,7 @@ export function ReleaseReview() {
               variant="primary" 
               icon={ShieldCheck} 
               onClick={() => setShowSignModal(true)} 
-              style={{ flex: 1, minWidth: "200px", padding: "14px 20px", fontSize: "14px", justifyContent: "center" }}
+              style={{ flex: 1, minWidth: "min(100%, 200px)", padding: "14px 20px", fontSize: "14px", justifyContent: "center" }}
             >
               Approve & Release (21 CFR Part 11)
             </Button>
@@ -532,7 +532,7 @@ export function ReleaseReview() {
               variant="outline" 
               icon={AlertOctagon} 
               onClick={handleBlock} 
-              style={{ flex: 1, minWidth: "200px", padding: "14px 20px", fontSize: "14px", justifyContent: "center", color: "#B91C1C", borderColor: "#E8DDCF" }}
+              style={{ flex: 1, minWidth: "min(100%, 200px)", padding: "14px 20px", fontSize: "14px", justifyContent: "center", color: "#B91C1C", borderColor: "#E8DDCF" }}
             >
               Block & HOLD
             </Button>

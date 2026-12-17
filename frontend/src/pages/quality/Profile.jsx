@@ -132,7 +132,7 @@ export function Profile() {
       </div>
 
       {/* Profile Overview & Stats Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "20px" }}>
         {/* Officer Card */}
         <Card style={{ 
           display: "flex", 
@@ -210,7 +210,7 @@ export function Profile() {
         {/* Key Metrics Grid */}
         <Card style={{ 
           display: "grid", 
-          gridTemplateColumns: "1fr 1fr", 
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", 
           gap: "16px", 
           padding: "24px", 
           borderRadius: "16px",

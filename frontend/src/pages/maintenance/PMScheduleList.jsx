@@ -345,8 +345,8 @@ export function PMScheduleList({ initialViewMode }) {
     {
       header: "PM Title & Scope",
       accessor: "title",
-      headerStyle: { minWidth: "260px", paddingLeft: "20px" },
-      cellStyle: { minWidth: "260px", paddingLeft: "20px" },
+      headerStyle: { minWidth: "min(100%, 260px)", paddingLeft: "20px" },
+      cellStyle: { minWidth: "min(100%, 260px)", paddingLeft: "20px" },
       render: (val, row) => (
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <div style={{ padding: "8px", borderRadius: "8px", backgroundColor: "rgba(200, 149, 71, 0.15)", color: "#8C5B23", flexShrink: 0 }}>
@@ -548,7 +548,7 @@ export function PMScheduleList({ initialViewMode }) {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
           gap: "14px",
           width: "100%"
         }}
@@ -1099,7 +1099,7 @@ export function PMScheduleList({ initialViewMode }) {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(2, 1fr)",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                   gap: "14px",
                   padding: "16px",
                   backgroundColor: "var(--bg-card-subtle)",
@@ -1280,7 +1280,7 @@ export function PMScheduleList({ initialViewMode }) {
                   </select>
                 </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Recurrence</label>
                   <select
@@ -1393,7 +1393,7 @@ export function PMScheduleList({ initialViewMode }) {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Recurrence Frequency</label>
                   <select
@@ -1428,7 +1428,7 @@ export function PMScheduleList({ initialViewMode }) {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <label className="form-label">Assigned Technician</label>
                   <input

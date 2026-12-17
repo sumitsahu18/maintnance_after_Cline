@@ -16,7 +16,7 @@ export function SparkLine({ data = [10, 15, 8, 22, 18, 25, 29], color = "#38BDF8
     .join(" ");
 
   return (
-    <svg width={width} height={height} style={{ overflow: "visible" }}>
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", maxWidth: `${width}px`, height: "auto", overflow: "visible" }}>
       <polyline
         fill="none"
         stroke={color}

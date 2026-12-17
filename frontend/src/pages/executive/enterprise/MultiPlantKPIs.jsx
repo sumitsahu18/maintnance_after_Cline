@@ -257,7 +257,7 @@ export function MultiPlantKPIs() {
             </div>
 
             {/* Audit Scope Selection */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
               <div>
                 <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
                   Audit Scope & Category
@@ -335,7 +335,7 @@ export function MultiPlantKPIs() {
               <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
                 Mandatory Inspection Focus Areas
               </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                 {[
                   { key: "oee", label: "OEE Speed Loss & Bottleneck Verification" },
                   { key: "quality", label: "CCP & QA Release Gate Compliance" },

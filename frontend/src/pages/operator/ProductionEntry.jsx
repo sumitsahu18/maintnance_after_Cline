@@ -604,7 +604,7 @@ export function ProductionEntry() {
               </Button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
               {(Array.isArray(serverData?.recipeSteps) && serverData.recipeSteps.length > 0 ? serverData.recipeSteps : [
                 { step: 1, title: "1. Raw Material Prep & Weighing", detail: "Stage and weigh raw materials & verify lot traceability" },
                 { step: 2, title: "2. Mixing & Formulation", detail: "Blend ingredients per active batch BOM & target parameters" },
@@ -642,7 +642,7 @@ export function ProductionEntry() {
           </Card>
 
           {/* Dosing & Parameters Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))", gap: "20px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 350px), 1fr))", gap: "20px" }}>
             {/* Ingredient Weighing Card */}
             <Card style={{ backgroundColor: "#FFFFFF", padding: "20px", border: "1px solid var(--border-subtle)", borderTop: "4px solid #C89547" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
@@ -680,7 +680,7 @@ export function ProductionEntry() {
                   </select>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                   <div>
                     <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>Target Scale ({activeOrder.unit || "lbs"})</label>
                     <input type="number" value={targetKg} onChange={(e) => setTargetKg(e.target.value)} className="input-field" style={{ width: "100%", marginTop: "4px" }} />
@@ -710,7 +710,7 @@ export function ProductionEntry() {
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
                   <div>
                     <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>Core Meat Temp (°C)</label>
                     <input type="number" value={vesselTemp} onChange={(e) => setVesselTemp(e.target.value)} className="input-field" style={{ width: "100%", marginTop: "4px" }} />
@@ -759,7 +759,7 @@ export function ProductionEntry() {
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
           {/* STEPPER INPUTS FORM */}
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "16px" }}>
               {/* Produced Quantity Card */}
               <Card style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "20px", borderTop: "4px solid #C89547", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -874,7 +874,7 @@ export function ProductionEntry() {
           </form>
 
           {/* WIP Lot Link & Materials Controls */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))", gap: "20px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 350px), 1fr))", gap: "20px" }}>
             {/* Upstream WIP Link Card */}
             <Card style={{ backgroundColor: "#FFFFFF", padding: "20px", border: "1px solid var(--border-subtle)", borderTop: "4px solid #C89547" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>

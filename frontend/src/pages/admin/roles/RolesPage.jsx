@@ -164,7 +164,7 @@ export function RolesPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1200px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
-        <div style={{ minWidth: "240px", flex: 1 }}>
+        <div style={{ minWidth: "min(100%, 240px)", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
               Roles & Permissions
@@ -190,7 +190,7 @@ export function RolesPage() {
         className="kpi-grid-responsive grid-4"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
           gap: "12px",
           width: "100%",
           minWidth: 0
@@ -221,7 +221,7 @@ export function RolesPage() {
       </div>
 
       {/* Roles Grid */}
-      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: displayRoles.length === 0 ? "1fr" : "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px", width: "100%", minWidth: 0 }}>
+      <div className="grid-2" style={{ display: "grid", gridTemplateColumns: displayRoles.length === 0 ? "1fr" : "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "16px", width: "100%", minWidth: 0 }}>
         {displayRoles.length === 0 ? (
           <Card style={{ padding: "48px 24px", textAlign: "center", border: "1px dashed var(--border-subtle)", background: "var(--bg-card)" }}>
             <div style={{ display: "inline-flex", padding: "16px", borderRadius: "50%", background: "rgba(16, 185, 129, 0.1)", marginBottom: "16px" }}>
@@ -413,7 +413,7 @@ export function RolesPage() {
             </div>
 
             <div style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px" }}>
                 <div>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>Role Title</span>
                   <strong style={{ color: "var(--text-primary)", fontSize: "14px" }}>{viewingRole.name}</strong>

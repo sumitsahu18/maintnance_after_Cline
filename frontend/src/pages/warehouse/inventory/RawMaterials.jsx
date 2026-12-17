@@ -103,7 +103,7 @@ export function RawMaterials() {
               padding: "20px"
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "250px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "16px", flex: 1, minWidth: "min(100%, 250px)" }}>
               <div style={{ padding: "10px", backgroundColor: "rgba(200, 149, 71, 0.1)", borderRadius: "10px", flexShrink: 0, height: "fit-content" }}>
                 <Package size={24} color="#C89547" />
               </div>

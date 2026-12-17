@@ -22,7 +22,7 @@ class QualityController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, `CCP check recorded (${data.status})`));
     }
     async deleteCcpCheck(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.deleteCcpCheck(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "CCP check deleted successfully"));
     }
@@ -31,12 +31,12 @@ class QualityController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getQaReleaseMetrics(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.getQaReleaseMetrics(tenantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getBatchReleaseDossier(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0bf4f354-4e0e-41f3-9974-e24de98d25ff";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.getBatchReleaseDossier(tenantId, request.params.batchId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
@@ -176,7 +176,7 @@ class QualityController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async deleteProductCheck(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.deleteProductCheck(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Product check deleted successfully"));
     }
@@ -447,7 +447,7 @@ class QualityController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getQualityRecords(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.listQualityRecords(tenantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
@@ -456,27 +456,27 @@ class QualityController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getDeviationCategories(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.getDeviationCategories(tenantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async saveDeviationCategory(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.saveDeviationCategory(tenantId, request.body);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Deviation category saved successfully"));
     }
     async deleteDeviationCategory(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.deleteDeviationCategory(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Deviation category deleted successfully"));
     }
     async deleteDeviation(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.deleteDeviation(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async deleteQualityHold(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await quality_service_js_1.qualityService.deleteQualityHold(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }

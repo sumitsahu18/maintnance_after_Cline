@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.maintenanceService = exports.MaintenanceService = void 0;
 exports.detectEquipmentStage = detectEquipmentStage;
+const node_crypto_1 = require("node:crypto");
 const database_js_1 = require("../../config/database.js");
 const maintenance_js_1 = require("../../db/schema/maintenance.js");
 const masterData_js_1 = require("../../db/schema/masterData.js");
@@ -1030,7 +1031,7 @@ class MaintenanceService {
             return anyMatch.id;
         // 4. If not found in users table, dynamically create user in users table so it has a real DB foreign key!
         try {
-            const tId = tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const tId = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const cleanEmail = `${firstName.toLowerCase()}.${(lastName || "tech").toLowerCase().replace(/[^a-z0-9]/g, "")}@maintenx.com`;
             const [newUser] = await database_js_1.db
                 .insert(users_js_1.users)
@@ -1050,38 +1051,21 @@ class MaintenanceService {
         }
     }
     async createWorkOrder(tenantId, plantId, input, userId) {
-        const woNumber = `WO-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-        let resolvedAssetId = input.assetId;
-        if (input.assetId) {
-            const [existingAsset] = (0, tenantContext_js_1.isValidUuid)(input.assetId)
-                ? await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, tenantId), (0, drizzle_orm_1.eq)(masterData_js_1.assets.id, input.assetId))).limit(1)
-                : [];
-            if (existingAsset) {
-                resolvedAssetId = existingAsset.id;
-            }
-            else {
-                const [foundAsset] = await database_js_1.db
-                    .select()
-                    .from(masterData_js_1.assets)
-                    .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, tenantId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.assets.assetCode, input.assetId), (0, drizzle_orm_1.eq)(masterData_js_1.assets.name, input.assetId))))
-                    .limit(1);
-                if (foundAsset) {
-                    resolvedAssetId = foundAsset.id;
-                }
-                else {
-                    const [firstAsset] = await database_js_1.db.select().from(masterData_js_1.assets).limit(1);
-                    if (firstAsset) {
-                        resolvedAssetId = firstAsset.id;
-                    }
-                }
-            }
-        }
-        else {
-            const [firstAsset] = await database_js_1.db.select().from(masterData_js_1.assets).limit(1);
-            if (firstAsset) {
-                resolvedAssetId = firstAsset.id;
-            }
-        }
+        (0, tenantContext_js_1.requireTenantId)(tenantId);
+        const woNumber = `WO-${new Date().getFullYear()}-${(0, node_crypto_1.randomUUID)().slice(0, 8).toUpperCase()}`;
+        // The work order must reference an asset of this company (no first-asset-of-any-company fallback).
+        if (!input.assetId)
+            throw new AppError_js_1.ValidationError("Asset is required to create a work order.");
+        const [ownedAsset] = await database_js_1.db
+            .select()
+            .from(masterData_js_1.assets)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, tenantId), (0, tenantContext_js_1.isValidUuid)(input.assetId)
+            ? (0, drizzle_orm_1.eq)(masterData_js_1.assets.id, input.assetId)
+            : (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.assets.assetCode, input.assetId), (0, drizzle_orm_1.eq)(masterData_js_1.assets.name, input.assetId))))
+            .limit(1);
+        if (!ownedAsset)
+            throw new AppError_js_1.ValidationError(`Asset "${input.assetId}" was not found for this company.`);
+        const resolvedAssetId = ownedAsset.id;
         const rawTech = input.assignedTechnician || input.technician || input.assignedTo;
         const resolvedUserId = await this.resolveTechnicianUserId(rawTech, tenantId);
         const scheduledDateVal = input.scheduledDate
@@ -1093,7 +1077,7 @@ class MaintenanceService {
             tenantId,
             plantId,
             woNumber,
-            assetId: (resolvedAssetId || "e6807d29-37e2-4d5f-a331-734bc8aae1ba"),
+            assetId: resolvedAssetId,
             title: input.title,
             description: input.description,
             type: input.type,
@@ -1154,7 +1138,7 @@ class MaintenanceService {
         return updated;
     }
     async updateWorkOrder(tenantId, id, input) {
-        const tId = tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const [wo] = (0, tenantContext_js_1.isValidUuid)(id)
             ? await database_js_1.db.select().from(maintenance_js_1.workOrders).where((0, drizzle_orm_1.eq)(maintenance_js_1.workOrders.id, id)).limit(1)
             : await database_js_1.db.select().from(maintenance_js_1.workOrders).where((0, drizzle_orm_1.eq)(maintenance_js_1.workOrders.woNumber, id)).limit(1);
@@ -1325,32 +1309,28 @@ class MaintenanceService {
         });
     }
     async createPMSchedule(tenantId, plantId, input) {
-        const tId = tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         // 1. Resolve assetId
         let resolvedAssetId = null;
         let foundAsset = null;
         if (input.assetId) {
             const [found] = (0, tenantContext_js_1.isValidUuid)(input.assetId)
-                ? await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.eq)(masterData_js_1.assets.id, input.assetId)).limit(1)
-                : await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.assets.assetCode, input.assetId), (0, drizzle_orm_1.eq)(masterData_js_1.assets.name, input.assetId))).limit(1);
+                ? await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, tId), (0, drizzle_orm_1.eq)(masterData_js_1.assets.id, input.assetId))).limit(1)
+                : await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, tId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.assets.assetCode, input.assetId), (0, drizzle_orm_1.eq)(masterData_js_1.assets.name, input.assetId)))).limit(1);
             if (found) {
                 resolvedAssetId = found.id;
                 foundAsset = found;
             }
         }
         if (!resolvedAssetId && input.assetName) {
-            const [foundByName] = await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.assets.name, input.assetName), (0, drizzle_orm_1.eq)(masterData_js_1.assets.assetCode, input.assetName))).limit(1);
+            const [foundByName] = await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, tId), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(masterData_js_1.assets.name, input.assetName), (0, drizzle_orm_1.eq)(masterData_js_1.assets.assetCode, input.assetName)))).limit(1);
             if (foundByName) {
                 resolvedAssetId = foundByName.id;
                 foundAsset = foundByName;
             }
         }
         if (!resolvedAssetId) {
-            const [firstAsset] = await database_js_1.db.select().from(masterData_js_1.assets).limit(1);
-            if (firstAsset) {
-                resolvedAssetId = firstAsset.id;
-                foundAsset = firstAsset;
-            }
+            throw new AppError_js_1.ValidationError("Asset is required for a PM schedule and must belong to this company.");
         }
         if (!resolvedAssetId) {
             throw new Error("No asset available to link PM schedule. Please register an asset first.");
@@ -1358,8 +1338,7 @@ class MaintenanceService {
         // 2. Resolve plantId
         let resolvedPlantId = plantId;
         if (!resolvedPlantId || !(0, tenantContext_js_1.isValidUuid)(resolvedPlantId)) {
-            const [p] = await database_js_1.db.select({ id: tenants_js_1.plants.id }).from(tenants_js_1.plants).limit(1);
-            resolvedPlantId = p ? p.id : "bead41e2-b735-41b8-bd00-bdba1682fb6a";
+            resolvedPlantId = await (0, tenantContext_js_1.resolvePlantId)((0, tenantContext_js_1.requireTenantId)(tenantId));
         }
         const scheduleCode = `PM-SCH-${Math.floor(100 + Math.random() * 900)}`;
         const freqMap = { Daily: 1, Weekly: 7, "Bi-Weekly": 14, Monthly: 30, Quarterly: 90, Annual: 365 };
@@ -1483,7 +1462,7 @@ class MaintenanceService {
     }
     async executePMChecklist(tenantId, plantId, input) {
         const histId = `EXEC-${Date.now()}`;
-        const tId = tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         // 1. Find matching PM schedule for this tenant
         let existingSchedule = null;
         if ((0, tenantContext_js_1.isValidUuid)(tenantId) && (input.scheduleId || input.id)) {
@@ -1586,7 +1565,7 @@ class MaintenanceService {
     }
     async savePMChecklistDraft(tenantId, plantId, input) {
         const draftId = `DRAFT-PM-${Date.now()}`;
-        const tId = tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         // Find schedule
         let existingSchedule = null;
         if (input.scheduleId || input.id) {
@@ -1829,7 +1808,7 @@ class MaintenanceService {
         if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
             throw new Error("Valid tenant UUID required");
         const plantList = await database_js_1.db.select().from(tenants_js_1.plants).where((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId)).limit(1);
-        const pId = plantList[0]?.id || "bead41e2-b735-41b8-bd00-bdba1682fb6a";
+        const pId = (0, tenantContext_js_1.requirePlantRef)(plantList[0]?.id);
         const partNumber = (input.partNo || input.partNumber || `SP-${Math.floor(1000 + Math.random() * 9000)}`).trim();
         const stock = Number(input.stock ?? input.currentStock ?? 0);
         const minStock = Number(input.minStock ?? input.minStockLevel ?? 5);
@@ -2151,7 +2130,7 @@ class MaintenanceService {
             dbNotifs = await database_js_1.db
                 .select()
                 .from(common_js_1.notifications)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(common_js_1.notifications.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(common_js_1.notifications.targetRole, "MAINTENANCE"), (0, drizzle_orm_1.inArray)(common_js_1.notifications.category, ["Breakdowns", "Work Orders", "Preventive Maintenance"]))))
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(common_js_1.notifications.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(common_js_1.notifications.targetRole, "MAINTENANCE"), (0, drizzle_orm_1.inArray)(common_js_1.notifications.category, ["Breakdowns", "Work Orders", "Preventive Maintenance"]))))
                 .orderBy((0, drizzle_orm_1.desc)(common_js_1.notifications.createdAt));
         }
         // Dynamic synchronization: ensure notifications reflect latest breakdown & work order edits (category, codes, notes, status)
@@ -2345,7 +2324,7 @@ class MaintenanceService {
             const existingStaff = await database_js_1.db
                 .select()
                 .from(masterData_js_1.staff)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.or)(...lookupConditions)))
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.or)(...lookupConditions)))
                 .limit(1);
             if (existingStaff[0]) {
                 await database_js_1.db.update(masterData_js_1.staff).set({
@@ -2606,13 +2585,13 @@ class MaintenanceService {
         let allWOs = await database_js_1.db
             .select()
             .from(maintenance_js_1.workOrders)
-            .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(maintenance_js_1.workOrders.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+            .where((0, drizzle_orm_1.eq)(maintenance_js_1.workOrders.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
         let allPMs = [];
         try {
             allPMs = await database_js_1.db
                 .select()
                 .from(maintenance_js_1.pmSchedules)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(maintenance_js_1.pmSchedules.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+                .where((0, drizzle_orm_1.eq)(maintenance_js_1.pmSchedules.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
         }
         catch { }
         const pmWOs = allWOs.filter((w) => w.type === "PREVENTIVE");
@@ -2854,7 +2833,7 @@ class MaintenanceService {
         };
     }
     async issueWorkOrderPart(tenantId, input) {
-        const tId = tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const partIdentifier = input.partNo || input.partNumber || input.sparePartId;
         const qty = Number(input.qty || input.quantityUsed || 1);
         const isReturn = input.action === "RETURN" || qty < 0;

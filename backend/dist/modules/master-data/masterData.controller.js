@@ -69,6 +69,26 @@ class MasterDataController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Department deleted successfully"));
     }
     // ==========================================
+    // SHIFTS (Company Admin: Production Lines & Shifts)
+    // ==========================================
+    async getShifts(request, reply) {
+        const { plantId } = request.query || {};
+        const data = await masterData_service_js_1.masterDataService.listShifts(request.user?.tenantId, plantId);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
+    }
+    async createShift(request, reply) {
+        const data = await masterData_service_js_1.masterDataService.createShift(request.user?.tenantId, request.body);
+        return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Shift created successfully"));
+    }
+    async updateShift(request, reply) {
+        const data = await masterData_service_js_1.masterDataService.updateShift(request.user?.tenantId, request.params.id, request.body);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Shift updated successfully"));
+    }
+    async deleteShift(request, reply) {
+        const data = await masterData_service_js_1.masterDataService.deleteShift(request.user?.tenantId, request.params.id);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Shift deleted successfully"));
+    }
+    // ==========================================
     // PRODUCTION LINES
     // ==========================================
     async getLines(request, reply) {

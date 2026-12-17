@@ -688,41 +688,48 @@ export class AdminService {
       throw new NotFoundError(`User with ID ${userId} not found in the authenticated organization.`);
     }
 
+    // Preserve 21 CFR Part 11 digital signatures and audit logs (never erase compliance history)
+    const sigCheck = await db
+      .execute(sql`SELECT 1 FROM digital_signatures WHERE user_id = ${targetUser.id} LIMIT 1`)
+      .catch(() => ({ rows: [] as any[] }));
+    if ((sigCheck as any).rows?.length > 0) {
+      throw new ValidationError("User has signed 21 CFR Part 11 records and cannot be hard-deleted. Deactivate the user instead.");
+    }
+
     try {
       // 1. Remove role associations
       await db.delete(userRoles).where(eq(userRoles.userId, targetUser.id)).catch(() => {});
       await db.execute(sql`DELETE FROM user_roles WHERE "userId" = ${targetUser.id} OR user_id = ${targetUser.id}`).catch(() => {});
 
-      // 2. Preserve 21 CFR Part 11 digital signatures and audit logs (never erase compliance history)
-      const sigCheck = await db.execute(sql`SELECT 1 FROM digital_signatures WHERE user_id = ${targetUser.id} LIMIT 1`).catch(() => ({ rows: [] as any[] }));
-      if ((sigCheck as any).rows?.length > 0) {
-        throw new ValidationError("User has signed 21 CFR Part 11 records and cannot be hard-deleted. Deactivate the user instead.");
+      // 2. Dynamically clear any foreign key references to public.users(id)
+      const fkRes = await db.execute(sql`
+        SELECT n.nspname AS schema_name,
+               cl.relname AS table_name,
+               a.attname AS column_name,
+               a.attnotnull AS is_not_null
+        FROM pg_constraint c
+        JOIN pg_class cl ON cl.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = cl.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+        WHERE c.contype = 'f'
+          AND c.confrelid = 'public.users'::regclass
+          AND n.nspname = 'public'
+      `).catch(() => ({ rows: [] as any[] }));
+
+      for (const fk of ((fkRes as any).rows || [])) {
+        const tbl = `"${String(fk.schema_name).replace(/"/g, "")}"."${String(fk.table_name).replace(/"/g, "")}"`;
+        const col = `"${String(fk.column_name).replace(/"/g, "")}"`;
+        if (fk.is_not_null) {
+          await db.execute(sql.raw(`DELETE FROM ${tbl} WHERE ${col} = '${targetUser.id}'`)).catch(() => {});
+        } else {
+          await db.execute(sql.raw(`UPDATE ${tbl} SET ${col} = NULL WHERE ${col} = '${targetUser.id}'`)).catch(() => {});
+        }
       }
-      await db.execute(sql`DELETE FROM notifications WHERE user_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE qa_releases SET disposition_by = NULL WHERE disposition_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE batch_steps SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE batch_steps SET verified_by = NULL WHERE verified_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE capa_records SET assigned_to = NULL WHERE assigned_to = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE ccp_checks SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE ccp_checks SET verified_by = NULL WHERE verified_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE ci_ideas SET submitted_by = NULL WHERE submitted_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE deviations SET reported_by = NULL WHERE reported_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE documents SET approved_by = NULL WHERE approved_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE documents SET author_id = NULL WHERE author_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE downtime_logs SET logged_by = NULL WHERE logged_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE goods_receipts SET received_by = NULL WHERE received_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE inventory_transactions SET performed_by = NULL WHERE performed_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE quality_holds SET hold_by = NULL WHERE hold_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE recall_events SET initiated_by = NULL WHERE initiated_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE shift_logs SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE work_orders SET assigned_to = NULL WHERE assigned_to = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE work_orders SET reported_by = NULL WHERE reported_by = ${targetUser.id}`).catch(() => {});
 
       // 3. HARD DELETE from PostgreSQL users table
       await db.delete(users).where(and(eq(users.id, targetUser.id), eq(users.tenantId, tenantId)));
     } catch (err: any) {
       console.error("Hard delete user error:", err.message);
-      // If error occurs, try direct SQL delete
       await db.execute(sql`DELETE FROM users WHERE id = ${targetUser.id} AND tenant_id = ${tenantId}::uuid`);
     }
 

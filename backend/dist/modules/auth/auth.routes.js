@@ -35,6 +35,14 @@ async function authRoutes(fastify) {
             security: [{ bearerAuth: [] }],
         },
     }, auth_controller_js_1.authController.digitalSignOff.bind(auth_controller_js_1.authController));
+    fastify.post("/signature-pin", {
+        preHandler: [authenticate_js_1.authenticate],
+        schema: {
+            tags: ["Authentication"],
+            summary: "Set or change own e-signature PIN (requires current password)",
+            security: [{ bearerAuth: [] }],
+        },
+    }, auth_controller_js_1.authController.setSignaturePin.bind(auth_controller_js_1.authController));
     fastify.post("/logout", {
         schema: {
             tags: ["Authentication"],

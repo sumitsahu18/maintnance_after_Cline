@@ -110,7 +110,7 @@ class ExecutiveService {
      */
     async ensureExecutiveDataSeeded(tenantId, plantId) {
         try {
-            let resolvedTenantId = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0bf4f354-4e0e-41f3-9974-e24de98d25ff";
+            let resolvedTenantId = (0, tenantContext_js_1.requireTenantId)(tenantId);
             let [t] = await database_js_1.db.select().from(tenants_js_1.tenants).where((0, drizzle_orm_2.eq)(tenants_js_1.tenants.id, resolvedTenantId)).limit(1);
             if (!t) {
                 const [firstT] = await database_js_1.db.select().from(tenants_js_1.tenants).limit(1);
@@ -415,7 +415,7 @@ class ExecutiveService {
     async getDashboardSummary(tenantId, plantId) {
         await this.ensureExecutiveDataSeeded(tenantId, plantId);
         const isAllPlants = !plantId || plantId === "ALL" || !(0, tenantContext_js_1.isValidUuid)(plantId);
-        let resolvedTenantId = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0bf4f354-4e0e-41f3-9974-e24de98d25ff";
+        let resolvedTenantId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const [t] = await database_js_1.db.select().from(tenants_js_1.tenants).where((0, drizzle_orm_2.eq)(tenants_js_1.tenants.id, resolvedTenantId)).limit(1);
         if (!t) {
             const [firstT] = await database_js_1.db.select().from(tenants_js_1.tenants).limit(1);
@@ -808,7 +808,7 @@ class ExecutiveService {
         };
     }
     async getMultiPlantKpis(tenantId) {
-        let resolvedTenantId = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0bf4f354-4e0e-41f3-9974-e24de98d25ff";
+        let resolvedTenantId = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const dbPlants = await database_js_1.db.select().from(tenants_js_1.plants).where((0, drizzle_orm_2.eq)(tenants_js_1.plants.tenantId, resolvedTenantId));
         if (!dbPlants || dbPlants.length === 0) {
             return {
@@ -901,7 +901,11 @@ class ExecutiveService {
      * =========================================================================
      */
     async calculateActualProductionCost(tenantId, batchNumberOrId) {
-        const isTenantValid = (0, tenantContext_js_1.isValidUuid)(tenantId);
+        // Costing is always computed inside the caller's organization (never across tenants).
+        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
+            throw new AppError_js_1.ValidationError("Organization context is required for production costing.");
+        const isTenantValid = true;
+        const resolvedTenantId = tenantId;
         // 1. Fetch target batch from PostgreSQL
         const batchQuery = isTenantValid
             ? (0, drizzle_orm_2.and)((0, drizzle_orm_2.eq)(production_js_1.batches.tenantId, tenantId), (0, drizzle_orm_2.or)((0, drizzle_orm_2.eq)(production_js_1.batches.batchNumber, batchNumberOrId), (0, tenantContext_js_1.isValidUuid)(batchNumberOrId) ? (0, drizzle_orm_2.eq)(production_js_1.batches.id, batchNumberOrId) : (0, drizzle_orm_2.sql) `1=0`))
@@ -935,7 +939,7 @@ class ExecutiveService {
             const [po] = await database_js_1.db
                 .select()
                 .from(production_js_1.productionOrders)
-                .where((0, drizzle_orm_2.eq)(production_js_1.productionOrders.id, targetBatch.productionOrderId))
+                .where((0, drizzle_orm_2.and)((0, drizzle_orm_2.eq)(production_js_1.productionOrders.id, targetBatch.productionOrderId), (0, drizzle_orm_2.eq)(production_js_1.productionOrders.tenantId, resolvedTenantId)))
                 .limit(1);
             prodOrder = po;
         }
@@ -945,7 +949,7 @@ class ExecutiveService {
         // 2. Fetch Master SKU
         let targetSku = null;
         if (targetBatch.skuId) {
-            const [s] = await database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_2.eq)(masterData_js_1.skus.id, targetBatch.skuId)).limit(1);
+            const [s] = await database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_2.and)((0, drizzle_orm_2.eq)(masterData_js_1.skus.id, targetBatch.skuId), (0, drizzle_orm_2.eq)(masterData_js_1.skus.tenantId, resolvedTenantId))).limit(1);
             targetSku = s;
         }
         const actualOutputUnits = Number(targetBatch.actualVolume) > 0
@@ -959,7 +963,7 @@ class ExecutiveService {
         let rawMaterialCost = 0;
         let packagingMaterialCost = 0;
         const allBoms = targetSku
-            ? await database_js_1.db.select().from(masterData_js_1.boms).where((0, drizzle_orm_2.eq)(masterData_js_1.boms.skuId, targetSku.id))
+            ? await database_js_1.db.select().from(masterData_js_1.boms).where((0, drizzle_orm_2.and)((0, drizzle_orm_2.eq)(masterData_js_1.boms.skuId, targetSku.id), (0, drizzle_orm_2.eq)(masterData_js_1.boms.tenantId, resolvedTenantId)))
             : [];
         const activeBom = allBoms.find(b => b.status === "ACTIVE" || b.isDefault) || allBoms[0];
         let bomItemRows = [];

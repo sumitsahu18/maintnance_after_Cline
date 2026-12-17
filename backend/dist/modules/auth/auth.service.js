@@ -230,6 +230,23 @@ class AuthService {
             } : null,
         };
     }
+    /**
+     * Lets the signed-in user set (or change) their own 21 CFR Part 11 e-signature PIN.
+     * Provisioning stores a random PIN nobody knows, so without this no user could ever sign.
+     */
+    async setDigitalSignaturePin(userId, tenantId, currentPassword, pin) {
+        if (!/^\d{4,8}$/.test(String(pin || ""))) {
+            throw new AppError_js_1.UnauthorizedError("Signature PIN must be 4 to 8 digits.", "INVALID_PIN_FORMAT");
+        }
+        const [user] = await database_js_1.db.select().from(index_js_1.users).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(index_js_1.users.id, userId), (0, drizzle_orm_1.eq)(index_js_1.users.tenantId, tenantId))).limit(1);
+        if (!user)
+            throw new AppError_js_1.NotFoundError("User");
+        const passwordOk = user.passwordHash ? await bcryptjs_1.default.compare(String(currentPassword || ""), user.passwordHash) : false;
+        if (!passwordOk)
+            throw new AppError_js_1.UnauthorizedError("Current password is incorrect.", "INVALID_PASSWORD");
+        const pinHash = await bcryptjs_1.default.hash(String(pin), 10);
+        await database_js_1.db.update(index_js_1.users).set({ digitalSignaturePinHash: pinHash, updatedAt: new Date() }).where((0, drizzle_orm_1.eq)(index_js_1.users.id, userId));
+    }
     async verifyDigitalSignaturePin(userId, pin) {
         const [user] = await database_js_1.db.select().from(index_js_1.users).where((0, drizzle_orm_1.eq)(index_js_1.users.id, userId)).limit(1);
         if (!user || !user.digitalSignaturePinHash)

@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.planningService = exports.PlanningService = void 0;
+const node_crypto_1 = require("node:crypto");
 const database_js_1 = require("../../config/database.js");
 const planning_js_1 = require("../../db/schema/planning.js");
 const masterData_js_1 = require("../../db/schema/masterData.js");
@@ -11,6 +12,7 @@ const drizzle_orm_1 = require("drizzle-orm");
 const AppError_js_1 = require("../../shared/errors/AppError.js");
 const forecastEngine_js_1 = require("../../shared/engines/forecastEngine.js");
 const mrpEngine_js_1 = require("../../shared/engines/mrpEngine.js");
+const unitConverter_js_1 = require("../../shared/utils/unitConverter.js");
 const warehouse_service_js_1 = require("../warehouse/warehouse.service.js");
 const notifyHandoff_js_1 = require("../../shared/utils/notifyHandoff.js");
 const tenantContext_js_1 = require("../../shared/utils/tenantContext.js");
@@ -63,8 +65,9 @@ let promotionsList = [
 class PlanningService {
     scheduleVersionsStore = [];
     async resolvePlantId(tenantId, plantId) {
-        const isUuid = plantId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(plantId);
-        if (isUuid) {
+        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
+            throw new AppError_js_1.ValidationError("Organization context is required.");
+        if (plantId && (0, tenantContext_js_1.isValidUuid)(plantId)) {
             const [existing] = await database_js_1.db.select({ id: tenants_js_1.plants.id }).from(tenants_js_1.plants).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId), (0, drizzle_orm_1.eq)(tenants_js_1.plants.id, plantId))).limit(1);
             if (existing)
                 return existing.id;
@@ -74,35 +77,34 @@ class PlanningService {
             if (byCode)
                 return byCode.id;
         }
+        // Default to the organization's own first plant only (never another company's plant).
         const [firstPlant] = await database_js_1.db.select({ id: tenants_js_1.plants.id }).from(tenants_js_1.plants).where((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, tenantId)).limit(1);
         if (firstPlant)
             return firstPlant.id;
-        const [anyPlant] = await database_js_1.db.select({ id: tenants_js_1.plants.id }).from(tenants_js_1.plants).limit(1);
-        return anyPlant?.id || "00000000-0000-0000-0000-000000000001";
+        throw new AppError_js_1.ValidationError("No plant facility exists for this organization. Please configure a Plant first.");
     }
     async resolveSkuId(tenantId, skuIdOrCode) {
-        try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
-            const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, sku_code, name, uom FROM public.skus WHERE tenant_id = ${validTenant}`);
-            const skuRows = (res.rows || []);
-            if (skuRows.length > 0) {
-                if (skuIdOrCode) {
-                    const matched = skuRows.find(s => s.id === skuIdOrCode || s.sku_code === skuIdOrCode || (s.name && s.name.toLowerCase().includes(skuIdOrCode.toLowerCase())));
-                    if (matched)
-                        return { id: matched.id, skuCode: matched.sku_code, name: matched.name, uom: matched.uom || "Bottles" };
-                }
-                return { id: skuRows[0].id, skuCode: skuRows[0].sku_code, name: skuRows[0].name, uom: skuRows[0].uom || "Bottles" };
-            }
-            const globalRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, sku_code, name, uom FROM public.skus LIMIT 1`);
-            if (globalRes.rows && globalRes.rows[0]) {
-                const row = globalRes.rows[0];
-                return { id: row.id, skuCode: row.sku_code, name: row.name, uom: row.uom || "Bottles" };
-            }
+        const lookup = String(skuIdOrCode || "").trim();
+        if (!lookup) {
+            throw new AppError_js_1.ValidationError("Product SKU reference (skuId or itemCode/productCode) is required.");
         }
-        catch (e) {
-            console.warn("resolveSkuId sql notice:", e.message);
-        }
-        return { id: "ad766a63-81be-4f2a-8b9c-b86435003a00", skuCode: "SKU-5001", name: "500ml Sparkling Citrus Soda", uom: "Bottles" };
+        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
+            throw new AppError_js_1.ValidationError("Organization context is required.");
+        const rows = await database_js_1.db
+            .select({ id: masterData_js_1.skus.id, skuCode: masterData_js_1.skus.skuCode, name: masterData_js_1.skus.name, uom: masterData_js_1.skus.uom, category: masterData_js_1.skus.category, minStockLevel: masterData_js_1.skus.minStockLevel })
+            .from(masterData_js_1.skus)
+            .where((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, tenantId));
+        const exact = rows.find((r) => r.id === lookup || r.skuCode.toLowerCase() === lookup.toLowerCase() || r.name.toLowerCase() === lookup.toLowerCase());
+        if (!exact)
+            throw new AppError_js_1.ValidationError(`Product SKU '${lookup}' was not found in Product Master.`);
+        return {
+            id: exact.id,
+            skuCode: exact.skuCode,
+            name: exact.name,
+            uom: (0, unitConverter_js_1.normalizeUom)(exact.uom, "Units"),
+            category: exact.category,
+            minStockLevel: Number(exact.minStockLevel ?? 0) || 0,
+        };
     }
     mapOrderRow(row, skuMap) {
         const sku = skuMap.get(row.skuId);
@@ -1097,245 +1099,554 @@ class PlanningService {
             .limit(1);
         return this.formatApsRow(row, sku, line);
     }
-    async listApsSchedules(tenantId, plantId) {
-        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
-            return [];
+    // ---- Restored from dc23aca7 (lost in merge d9ed0905): DB-backed APS scheduling ----
+    async getCustomUoms() {
         try {
-            const [dbSchedules, allSkus, allLines] = await Promise.all([
-                database_js_1.db
-                    .select()
-                    .from(planning_js_1.apsSchedules)
-                    .where((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId))
-                    .orderBy(planning_js_1.apsSchedules.sequenceNumber, planning_js_1.apsSchedules.startTime),
-                database_js_1.db
-                    .select({ id: masterData_js_1.skus.id, skuCode: masterData_js_1.skus.skuCode, name: masterData_js_1.skus.name, uom: masterData_js_1.skus.uom, category: masterData_js_1.skus.category })
-                    .from(masterData_js_1.skus)
-                    .where((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, tenantId)),
-                database_js_1.db
-                    .select({ id: masterData_js_1.productionLines.id, code: masterData_js_1.productionLines.code, name: masterData_js_1.productionLines.name, nominalSpeedBpm: masterData_js_1.productionLines.nominalSpeedBpm })
-                    .from(masterData_js_1.productionLines)
-                    .where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId))
-            ]);
-            const skuMap = new Map(allSkus.map((s) => [s.id, s]));
-            const lineMap = new Map(allLines.map((l) => [l.id, l]));
-            return (dbSchedules || []).map((row) => this.formatApsRow(row, skuMap.get(row.skuId), lineMap.get(row.lineId)));
+            const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+        SELECT code, name, base_unit, conversion_factor
+        FROM public.uoms
+        WHERE status IS NULL OR UPPER(status) = 'ACTIVE'
+      `);
+            return (res.rows || []);
         }
-        catch (err) {
-            console.warn("DB list APS schedules error:", err.message);
+        catch {
             return [];
         }
     }
-    async resolveLineId(tenantId, lineIdOrCode) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "5bce8458-909a-4dd2-b221-614c32ac7c89";
-        try {
-            const allLines = await database_js_1.db
-                .select({ id: masterData_js_1.productionLines.id, code: masterData_js_1.productionLines.code, name: masterData_js_1.productionLines.name })
-                .from(masterData_js_1.productionLines)
-                .where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, validTenant));
-            if (allLines.length > 0) {
-                if (lineIdOrCode) {
-                    const needle = lineIdOrCode.toLowerCase();
-                    const matched = allLines.find((l) => l.id === lineIdOrCode ||
-                        (l.code && l.code.toLowerCase() === needle) ||
-                        l.name.toLowerCase().includes(needle));
-                    if (matched)
-                        return matched.id;
-                }
-                return allLines[0].id;
+    parseTimeMinutes(timeStr) {
+        const m = String(timeStr || "").trim().match(/^(\d{1,2}):(\d{2})$/);
+        if (!m)
+            return null;
+        const h = Number(m[1]);
+        const min = Number(m[2]);
+        if (h < 0 || h > 23 || min < 0 || min > 59)
+            return null;
+        return h * 60 + min;
+    }
+    async getShiftCapacityConfig(tenantId, plantId, explicitShiftsPerDay) {
+        const dbShifts = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+      SELECT id, plant_id, code, name, start_time, end_time, is_active
+      FROM public.shifts
+      WHERE tenant_id = ${tenantId} AND (is_active IS NULL OR is_active = true)
+    `).then((r) => (r.rows || [])).catch(() => []);
+        const plantShifts = plantId
+            ? dbShifts.filter((s) => !s.plant_id || String(s.plant_id) === String(plantId))
+            : dbShifts;
+        const activeShifts = plantShifts.length > 0 ? plantShifts : dbShifts;
+        if (activeShifts.length > 0 && !explicitShiftsPerDay) {
+            let totalHoursPerDay = 0;
+            const shiftDetails = activeShifts.map((s) => {
+                const startMin = this.parseTimeMinutes(s.start_time) ?? 360;
+                const endMin = this.parseTimeMinutes(s.end_time) ?? 840;
+                const diffMin = endMin > startMin ? endMin - startMin : (1440 - startMin) + endMin;
+                const hrs = Number((diffMin / 60).toFixed(2));
+                totalHoursPerDay += hrs;
+                return {
+                    id: s.id,
+                    code: s.code,
+                    name: s.name,
+                    startTime: s.start_time,
+                    endTime: s.end_time,
+                    durationHours: hrs,
+                };
+            });
+            return {
+                hoursPerDay: Math.min(24, Number(totalHoursPerDay.toFixed(2))),
+                shiftsCount: activeShifts.length,
+                shifts: shiftDetails,
+                capacitySource: "DB_SHIFTS",
+            };
+        }
+        const shiftsCount = explicitShiftsPerDay || (activeShifts.length > 0 ? activeShifts.length : 1);
+        let singleShiftHours = 8;
+        if (activeShifts.length > 0) {
+            const s = activeShifts[0];
+            const startMin = this.parseTimeMinutes(s.start_time) ?? 360;
+            const endMin = this.parseTimeMinutes(s.end_time) ?? 840;
+            const diffMin = endMin > startMin ? endMin - startMin : (1440 - startMin) + endMin;
+            singleShiftHours = Number((diffMin / 60).toFixed(2)) || 8;
+        }
+        return {
+            hoursPerDay: Math.min(24, Number((shiftsCount * singleShiftHours).toFixed(2))),
+            shiftsCount,
+            shifts: activeShifts,
+            capacitySource: activeShifts.length > 0 ? "DB_SHIFT_DURATION_X_COUNT" : "SHIFT_COUNT_CONFIG",
+        };
+    }
+    async resolveLineRecord(tenantId, lineIdOrCode) {
+        const allLines = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+      SELECT pl.id, pl.plant_id, pl.work_center_id, pl.code, pl.name, pl.line_type,
+             pl.nominal_speed_bpm, pl.rated_speed_bph, pl.status,
+             wc.capacity_per_hour AS wc_capacity_per_hour
+      FROM public.production_lines pl
+      LEFT JOIN public.work_centers wc ON wc.id = pl.work_center_id
+      WHERE pl.tenant_id = ${tenantId}
+    `).then((r) => (r.rows || []));
+        if (allLines.length === 0) {
+            throw new AppError_js_1.ValidationError("No production lines configured in Master Data for this organization.");
+        }
+        let matched = null;
+        if (lineIdOrCode && String(lineIdOrCode).trim()) {
+            const q = String(lineIdOrCode).trim();
+            matched = allLines.find((l) => l.id === q ||
+                String(l.code || "").toLowerCase() === q.toLowerCase() ||
+                String(l.name || "").toLowerCase() === q.toLowerCase());
+            if (!matched) {
+                throw new AppError_js_1.ValidationError(`Production Line '${lineIdOrCode}' does not exist in this organization.`);
             }
-            const globalLines = await database_js_1.db.select({ id: masterData_js_1.productionLines.id }).from(masterData_js_1.productionLines).limit(1);
-            if (globalLines.length > 0)
-                return globalLines[0].id;
         }
-        catch (_) { }
-        return "65a28720-3690-476c-aca0-3609f2a28138";
+        else {
+            matched = allLines.find((l) => String(l.status || "").toUpperCase() === "ACTIVE" || String(l.status || "").toUpperCase() === "RUNNING") || allLines[0];
+        }
+        const bpm = Number(matched.nominal_speed_bpm) || 0;
+        const bph = Number(matched.rated_speed_bph) || (bpm > 0 ? bpm * 60 : 0);
+        const wcCap = Number(matched.wc_capacity_per_hour) || 0;
+        const unitsPerHour = bph > 0 ? bph : wcCap > 0 ? wcCap : 1000;
+        return {
+            id: matched.id,
+            plantId: matched.plant_id,
+            code: matched.code,
+            name: matched.name,
+            status: matched.status,
+            nominalSpeedBpm: bpm,
+            unitsPerHour,
+        };
     }
-    async createApsSchedule(tenantId, plantId, input) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "5bce8458-909a-4dd2-b221-614c32ac7c89";
-        const resolvedSku = await this.resolveSkuId(validTenant, input.skuId || input.productCode || input.productName);
-        const resolvedPlant = await this.resolvePlantId(validTenant, plantId);
-        const resolvedLineId = await this.resolveLineId(validTenant, input.lineId);
-        const targetQty = input.targetQuantity || input.quantity || 24000;
-        const runRate = input.runRate || 500;
-        const prodDuration = Math.round((targetQty / (runRate * 60)) * 10) / 10;
-        const changeoverDur = input.changeoverMinutes ? Math.round((input.changeoverMinutes / 60) * 10) / 10 : 0.5;
-        const totalDur = Math.max(0.5, Math.round((prodDuration + changeoverDur) * 10) / 10);
-        const startTimeObj = input.startTime ? (isNaN(Date.parse(input.startTime)) ? new Date() : new Date(input.startTime)) : new Date();
-        const endTimeObj = input.endTime ? (isNaN(Date.parse(input.endTime)) ? new Date(startTimeObj.getTime() + totalDur * 3600000) : new Date(input.endTime)) : new Date(startTimeObj.getTime() + totalDur * 3600000);
-        const orderNumber = input.orderNumber || input.productionOrderId || `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-        const [inserted] = await database_js_1.db
-            .insert(planning_js_1.apsSchedules)
-            .values({
-            tenantId: validTenant,
-            plantId: resolvedPlant,
-            lineId: resolvedLineId,
-            shiftId: input.shiftId && (0, tenantContext_js_1.isValidUuid)(input.shiftId) ? input.shiftId : null,
-            orderId: input.orderId && (0, tenantContext_js_1.isValidUuid)(input.orderId) ? input.orderId : null,
-            mrpRequirementId: input.mrpRequirementId && (0, tenantContext_js_1.isValidUuid)(input.mrpRequirementId) ? input.mrpRequirementId : null,
-            skuId: resolvedSku.id,
-            orderNumber,
+    async validateApprovedMrpAndMaterialsForSchedule(tenantId, sku, targetQty, options) {
+        // 1. Validate MRP connection if mrpRequirementId is passed
+        let linkedMrp = null;
+        if (options.mrpRequirementId) {
+            if (!(0, tenantContext_js_1.isValidUuid)(options.mrpRequirementId)) {
+                throw new AppError_js_1.ValidationError(`Invalid MRP Requirement ID '${options.mrpRequirementId}'.`);
+            }
+            const [mrpRow] = await database_js_1.db
+                .select()
+                .from(planning_js_1.mrpRequirements)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.mrpRequirements.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.mrpRequirements.id, options.mrpRequirementId)))
+                .limit(1);
+            if (!mrpRow) {
+                throw new AppError_js_1.ValidationError(`Referenced MRP plan '${options.mrpRequirementId}' does not exist.`);
+            }
+            if (String(mrpRow.status || "").toUpperCase() !== "APPROVED") {
+                throw new AppError_js_1.ValidationError(`MRP plan '${mrpRow.skuCode || mrpRow.id}' has status '${mrpRow.status}'. Only APPROVED MRP plans can be scheduled.`);
+            }
+            linkedMrp = mrpRow;
+        }
+        // 2. Check live BOM material availability for the requested production quantity
+        const bomRows = await database_js_1.db
+            .select()
+            .from(masterData_js_1.boms)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.boms.tenantId, tenantId), (0, drizzle_orm_1.eq)(masterData_js_1.boms.skuId, sku.id)));
+        const activeBom = bomRows.find((b) => String(b.status || "").toUpperCase() !== "INACTIVE" && b.isDefault) || bomRows[0];
+        const missingMaterials = [];
+        if (activeBom) {
+            const itemsRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+        SELECT bi.component_sku_id, bi.component_name, bi.sku_code, bi.quantity, bi.scrap_percentage, bi.uom,
+               s.id AS comp_id, s.sku_code AS master_code, s.name AS master_name, s.uom AS master_uom
+        FROM public.bom_items bi
+        LEFT JOIN public.skus s ON s.id = bi.component_sku_id
+        WHERE bi.bom_id = ${activeBom.id}
+      `);
+            const bomChildren = (itemsRes.rows || []);
+            const customUoms = await this.getCustomUoms();
+            const now = new Date();
+            const lots = await database_js_1.db
+                .select({
+                skuId: warehouse_js_1.inventoryLots.skuId,
+                currentQuantity: warehouse_js_1.inventoryLots.currentQuantity,
+                reservedQuantity: warehouse_js_1.inventoryLots.reservedQuantity,
+                uom: warehouse_js_1.inventoryLots.uom,
+                expiryDate: warehouse_js_1.inventoryLots.expiryDate,
+                status: warehouse_js_1.inventoryLots.status,
+            })
+                .from(warehouse_js_1.inventoryLots)
+                .where((0, drizzle_orm_1.eq)(warehouse_js_1.inventoryLots.tenantId, tenantId));
+            for (const child of bomChildren) {
+                const compId = child.comp_id || child.component_sku_id;
+                if (!compId || compId === sku.id)
+                    continue;
+                const compUom = (0, unitConverter_js_1.normalizeUom)(child.master_uom || child.uom, "Units");
+                const bomCompUom = (0, unitConverter_js_1.normalizeUom)(child.uom || compUom, compUom);
+                const batchUom = (0, unitConverter_js_1.normalizeUom)(activeBom.batchUom || sku.uom, sku.uom);
+                const parentConv = (0, unitConverter_js_1.convertQuantity)(targetQty, sku.uom, batchUom, { customUoms });
+                const demandInBatchUom = parentConv.compatible ? parentConv.convertedQuantity : targetQty;
+                const compConv = (0, unitConverter_js_1.convertQuantity)(1, bomCompUom, compUom, { customUoms });
+                const uomFactor = compConv.compatible ? compConv.conversionFactor : 1;
+                const bomCalc = (0, mrpEngine_js_1.calculateBomComponentConsumption)({
+                    parentDemandQty: demandInBatchUom,
+                    batchSize: Math.max(0.0001, Number(activeBom.batchSize) || 1),
+                    componentQtyPerBatch: Math.max(0, Number(child.quantity) || 0),
+                    scrapPercentage: Math.max(0, Number(child.scrap_percentage) || 0),
+                    yieldPercent: Math.min(100, Math.max(1, Number(activeBom.yieldPercent) || 100)),
+                    uomConversionFactor: uomFactor,
+                });
+                let availableQty = 0;
+                for (const lot of lots) {
+                    if (lot.skuId !== compId)
+                        continue;
+                    if (String(lot.status || "").toUpperCase() !== "RELEASED")
+                        continue;
+                    if (lot.expiryDate && new Date(lot.expiryDate) < now)
+                        continue;
+                    const lotUom = (0, unitConverter_js_1.normalizeUom)(lot.uom || compUom, compUom);
+                    const unresRaw = Math.max(0, (Number(lot.currentQuantity) || 0) - (Number(lot.reservedQuantity) || 0));
+                    const c = (0, unitConverter_js_1.convertQuantity)(unresRaw, lotUom, compUom, { customUoms });
+                    availableQty += c.compatible ? c.convertedQuantity : unresRaw;
+                }
+                availableQty = Number(availableQty.toFixed(4));
+                if (availableQty < bomCalc.grossRequirement) {
+                    missingMaterials.push({
+                        skuId: compId,
+                        skuCode: child.master_code || child.sku_code,
+                        name: child.master_name || child.component_name,
+                        requiredQty: bomCalc.grossRequirement,
+                        availableQty,
+                        shortageQty: Number((bomCalc.grossRequirement - availableQty).toFixed(4)),
+                        uom: compUom,
+                    });
+                }
+            }
+        }
+        if (missingMaterials.length > 0) {
+            if (!options.materialShortageOverride) {
+                const summary = missingMaterials.map((m) => `${m.skuCode} (need ${m.requiredQty}, available ${m.availableQty} ${m.uom})`).join("; ");
+                throw new AppError_js_1.ValidationError(`Cannot schedule ${sku.skuCode}: required materials are unavailable (${summary}). Provide an authorized override to schedule anyway.`);
+            }
+            const roleUpper = String(options.overrideRole || "").toUpperCase();
+            const allowedOverrideRoles = [
+                "ADMIN",
+                "SYSTEM_ADMIN",
+                "SYSTEM ADMINISTRATOR",
+                "MASTER_ADMIN",
+                "SUPER_ADMIN",
+                "PLANT_MANAGER",
+                "PLANT MANAGER",
+                "PLANNER",
+                "PRODUCTION_PLANNER",
+                "PLANNER / SCHEDULER",
+                "MANAGER",
+            ];
+            if (roleUpper && !allowedOverrideRoles.some((r) => roleUpper.includes(r))) {
+                throw new AppError_js_1.ValidationError(`Role '${options.overrideRole}' is not authorized to override material shortages.`);
+            }
+            if (!String(options.overrideAuthorizedBy || "").trim() || !String(options.overrideReason || "").trim()) {
+                throw new AppError_js_1.ValidationError("Authorized override requires both 'overrideAuthorizedBy' and 'overrideReason'.");
+            }
+            return {
+                linkedMrp,
+                materialStatus: "OVERRIDE_AUTHORIZED",
+                materialOverride: true,
+                overrideAuthorizedBy: String(options.overrideAuthorizedBy).trim(),
+                overrideReason: String(options.overrideReason).trim(),
+                missingMaterials,
+            };
+        }
+        return {
+            linkedMrp,
+            materialStatus: "READY",
+            materialOverride: false,
+            overrideAuthorizedBy: null,
+            overrideReason: null,
+            missingMaterials: [],
+        };
+    }
+    mapApsScheduleRow(row, skuMap, lineMap) {
+        const sku = skuMap.get(row.skuId);
+        const line = lineMap.get(row.lineId);
+        const startDt = row.startTime ? new Date(row.startTime) : new Date();
+        const endDt = row.endTime ? new Date(row.endTime) : new Date(startDt.getTime() + 3600000);
+        const durHrs = Number(Math.max(0, (endDt.getTime() - startDt.getTime()) / 3600000).toFixed(2));
+        return {
+            id: row.id,
+            scheduleId: row.id,
+            orderNumber: row.orderNumber || `SCH-${row.id.slice(0, 6).toUpperCase()}`,
+            mrpRequirementId: row.mrpRequirementId || null,
+            skuId: row.skuId,
+            itemId: row.skuId,
+            productCode: sku?.skuCode || "",
+            itemCode: sku?.skuCode || "",
+            productName: sku?.name || "Unresolved SKU",
+            itemName: sku?.name || "Unresolved SKU",
+            uom: (0, unitConverter_js_1.normalizeUom)(sku?.uom, "Units"),
+            lineId: row.lineId,
+            lineCode: line?.code || "",
+            lineName: line?.name || "Production Line",
+            shiftId: row.shiftId || null,
+            plantId: row.plantId,
+            targetQuantity: Number(row.quantity || 0),
+            quantity: Number(row.quantity || 0),
+            workingDays: Number(row.workingDays ?? 5),
+            shiftsPerDay: Number(row.shiftsPerDay ?? 2),
+            changeoverMinutes: Number(row.changeoverMinutes ?? 0),
+            cipRequired: Boolean(row.cipRequired),
+            totalDurationHrs: durHrs,
+            startTime: startDt.toISOString(),
+            endTime: endDt.toISOString(),
+            plannedStartDate: startDt.toISOString().slice(0, 10),
+            plannedCompletionDate: endDt.toISOString().slice(0, 10),
+            materialStatus: row.materialStatus || "READY",
+            materialOverride: Boolean(row.materialOverride),
+            overrideAuthorizedBy: row.overrideAuthorizedBy || null,
+            overrideReason: row.overrideReason || null,
+            approvedBy: row.approvedBy || null,
+            approvedAt: row.approvedAt ? new Date(row.approvedAt).toISOString() : null,
+            status: row.status || "DRAFT",
+            notes: row.notes || null,
+            createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
+            updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
+        };
+    }
+    async updateApsSchedule(tenantId, scheduleId, input) {
+        const isUuid = (0, tenantContext_js_1.isValidUuid)(scheduleId);
+        const [existing] = isUuid
+            ? await database_js_1.db.select().from(planning_js_1.apsSchedules).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.id, scheduleId))).limit(1)
+            : await database_js_1.db.select().from(planning_js_1.apsSchedules).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.orderNumber, scheduleId))).limit(1);
+        if (!existing) {
+            throw new AppError_js_1.ValidationError(`APS Schedule '${scheduleId}' was not found.`);
+        }
+        const nextSkuId = input.skuId || input.productCode ? (await this.resolveSkuId(tenantId, input.skuId || input.productCode)).id : existing.skuId;
+        const sku = await this.resolveSkuId(tenantId, nextSkuId);
+        const nextLine = input.lineId
+            ? await this.resolveLineRecord(tenantId, input.lineId)
+            : await this.resolveLineRecord(tenantId, existing.lineId);
+        const nextQty = Number(input.targetQuantity ?? input.quantity ?? existing.quantity);
+        if (!Number.isFinite(nextQty) || nextQty <= 0) {
+            throw new AppError_js_1.ValidationError("Scheduled quantity must be greater than 0.");
+        }
+        const nextWorkingDays = Number(input.workingDays ?? existing.workingDays ?? 5);
+        const shiftConfig = await this.getShiftCapacityConfig(tenantId, existing.plantId, input.shiftsPerDay ?? existing.shiftsPerDay ?? undefined);
+        const matCheck = await this.validateApprovedMrpAndMaterialsForSchedule(tenantId, sku, nextQty, {
+            mrpRequirementId: input.mrpRequirementId ?? (existing.mrpRequirementId || undefined),
+            materialShortageOverride: input.materialShortageOverride ?? Boolean(existing.materialOverride),
+            overrideAuthorizedBy: input.overrideAuthorizedBy ?? existing.overrideAuthorizedBy ?? undefined,
+            overrideRole: input.overrideRole,
+            overrideReason: input.overrideReason ?? existing.overrideReason ?? undefined,
+        });
+        const startTimeObj = input.startTime && !Number.isNaN(Date.parse(input.startTime))
+            ? new Date(input.startTime)
+            : new Date(existing.startTime);
+        let endTimeObj;
+        if (input.endTime && !Number.isNaN(Date.parse(input.endTime))) {
+            endTimeObj = new Date(input.endTime);
+        }
+        else if (input.startTime || input.quantity !== undefined || input.targetQuantity !== undefined || input.lineId) {
+            const prodHours = nextQty / Math.max(1, nextLine.unitsPerHour);
+            const changeoverHrs = (Number(input.changeoverMinutes ?? existing.changeoverMinutes ?? 30) || 0) / 60;
+            const totalActiveHours = prodHours + changeoverHrs;
+            const hoursPerDay = Math.max(1, shiftConfig.hoursPerDay);
+            const days = Math.floor(totalActiveHours / hoursPerDay);
+            const remHrs = totalActiveHours - days * hoursPerDay;
+            endTimeObj = new Date(startTimeObj.getTime() + (days * 24 + remHrs) * 3600000);
+        }
+        else {
+            endTimeObj = new Date(existing.endTime);
+        }
+        if (endTimeObj.getTime() <= startTimeObj.getTime()) {
+            throw new AppError_js_1.ValidationError("Schedule endTime must be after startTime.");
+        }
+        const updateValues = {
+            updatedAt: new Date(),
+            skuId: sku.id,
+            lineId: nextLine.id,
+            shiftId: input.shiftId ? await this.resolveTenantShiftId(tenantId, input.shiftId) : existing.shiftId,
+            mrpRequirementId: matCheck.linkedMrp?.id ?? existing.mrpRequirementId,
+            workingDays: nextWorkingDays,
+            shiftsPerDay: shiftConfig.shiftsCount,
             startTime: startTimeObj,
             endTime: endTimeObj,
-            quantity: targetQty.toString(),
-            changeoverMinutes: input.changeoverMinutes ?? 30,
-            cipRequired: Boolean(input.cipRequired),
-            workingDays: input.workingDays ?? 5,
-            shiftsPerDay: input.shiftsPerDay ?? 2,
-            materialOverride: Boolean(input.materialShortageOverride),
-            materialStatus: input.materialShortageOverride ? "OVERRIDE" : "READY",
-            overrideAuthorizedBy: input.overrideAuthorizedBy || null,
-            overrideReason: input.overrideReason || null,
-            status: input.status || "Scheduled",
-            notes: input.notes || null
-        })
-            .returning();
-        // Sync linked order in production_orders so Line Lead dashboards update live without double-counting capacity
-        try {
-            await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        INSERT INTO production_orders (tenant_id, plant_id, aps_schedule_id, line_id, order_number, sku_id, uom, target_quantity, produced_quantity, status, planned_start, planned_end, created_at, updated_at)
-        VALUES (${validTenant}, ${resolvedPlant}, ${inserted.id}, ${resolvedLineId}, ${orderNumber}, ${resolvedSku.id}, ${resolvedSku.uom || "Units"}, ${targetQty}, 0, 'SCHEDULED', ${startTimeObj}, ${endTimeObj}, NOW(), NOW())
-        ON CONFLICT (tenant_id, order_number) DO UPDATE SET
-          aps_schedule_id = ${inserted.id},
-          line_id = ${resolvedLineId},
-          target_quantity = ${targetQty},
-          planned_start = ${startTimeObj},
-          planned_end = ${endTimeObj},
-          updated_at = NOW();
-      `);
+            quantity: nextQty.toString(),
+            changeoverMinutes: input.changeoverMinutes !== undefined ? Number(input.changeoverMinutes) : existing.changeoverMinutes,
+            cipRequired: input.cipRequired !== undefined ? Boolean(input.cipRequired) : existing.cipRequired,
+            materialStatus: matCheck.materialStatus,
+            materialOverride: matCheck.materialOverride,
+            overrideAuthorizedBy: matCheck.overrideAuthorizedBy,
+            overrideReason: matCheck.overrideReason,
+            notes: input.notes !== undefined ? input.notes : existing.notes,
+        };
+        if (input.status) {
+            updateValues.status = String(input.status).toUpperCase();
+            if (["APPROVED", "PUBLISHED"].includes(updateValues.status) && !existing.approvedAt) {
+                updateValues.approvedBy = input.overrideAuthorizedBy || "Planner";
+                updateValues.approvedAt = new Date();
+            }
         }
-        catch (err) {
-            console.warn("DB sync production_orders notice:", err.message);
-        }
-        return this.enrichApsRow(validTenant, inserted);
-    }
-    async updateApsSchedule(tenantId, id, input) {
-        const existing = await this.findApsScheduleRow(tenantId, id);
-        if (!existing) {
-            throw new AppError_js_1.BusinessRuleError(`APS schedule ${id} not found`);
-        }
-        const updateSet = { updatedAt: new Date() };
-        if (input.lineId) {
-            updateSet.lineId = await this.resolveLineId(tenantId, input.lineId);
-        }
-        if (input.shiftId && (0, tenantContext_js_1.isValidUuid)(input.shiftId)) {
-            updateSet.shiftId = input.shiftId;
-        }
-        if (input.mrpRequirementId && (0, tenantContext_js_1.isValidUuid)(input.mrpRequirementId)) {
-            updateSet.mrpRequirementId = input.mrpRequirementId;
-        }
-        if (input.skuId || input.productCode) {
-            const resolvedSku = await this.resolveSkuId(tenantId, input.skuId || input.productCode);
-            updateSet.skuId = resolvedSku.id;
-        }
-        if (input.startTime && !isNaN(Date.parse(input.startTime))) {
-            updateSet.startTime = new Date(input.startTime);
-        }
-        if (input.endTime && !isNaN(Date.parse(input.endTime))) {
-            updateSet.endTime = new Date(input.endTime);
-        }
-        const nextQty = input.targetQuantity ?? input.quantity;
-        if (nextQty !== undefined) {
-            updateSet.quantity = nextQty.toString();
-        }
-        if (input.changeoverMinutes !== undefined)
-            updateSet.changeoverMinutes = input.changeoverMinutes;
-        if (input.cipRequired !== undefined)
-            updateSet.cipRequired = input.cipRequired;
-        if (input.workingDays !== undefined)
-            updateSet.workingDays = input.workingDays;
-        if (input.shiftsPerDay !== undefined)
-            updateSet.shiftsPerDay = input.shiftsPerDay;
-        if (input.materialShortageOverride !== undefined) {
-            updateSet.materialOverride = input.materialShortageOverride;
-            updateSet.materialStatus = input.materialShortageOverride ? "OVERRIDE" : "READY";
-        }
-        if (input.overrideAuthorizedBy !== undefined)
-            updateSet.overrideAuthorizedBy = input.overrideAuthorizedBy;
-        if (input.overrideReason !== undefined)
-            updateSet.overrideReason = input.overrideReason;
-        if (input.status !== undefined)
-            updateSet.status = input.status;
-        if (input.notes !== undefined)
-            updateSet.notes = input.notes;
         const [updated] = await database_js_1.db
             .update(planning_js_1.apsSchedules)
-            .set(updateSet)
+            .set(updateValues)
             .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.id, existing.id)))
             .returning();
-        try {
-            await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        UPDATE production_orders
-        SET line_id = ${updated.lineId},
-            target_quantity = ${Number(updated.quantity)},
-            planned_start = ${updated.startTime},
-            planned_end = ${updated.endTime},
-            updated_at = NOW()
-        WHERE tenant_id = ${tenantId} AND aps_schedule_id = ${updated.id}
-      `);
-        }
-        catch (err) {
-            console.warn("DB update linked production_order notice:", err.message);
-        }
-        return this.enrichApsRow(tenantId, updated);
+        const skuMap = new Map([[sku.id, sku]]);
+        const lineMap = new Map([[nextLine.id, nextLine]]);
+        return this.mapApsScheduleRow(updated, skuMap, lineMap);
     }
-    async approveApsSchedule(tenantId, id, approvedBy) {
-        const existing = await this.findApsScheduleRow(tenantId, id);
+    async approveApsSchedule(tenantId, scheduleId, approvedBy = "Planner") {
+        const isUuid = (0, tenantContext_js_1.isValidUuid)(scheduleId);
+        const [existing] = isUuid
+            ? await database_js_1.db.select().from(planning_js_1.apsSchedules).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.id, scheduleId))).limit(1)
+            : await database_js_1.db.select().from(planning_js_1.apsSchedules).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.orderNumber, scheduleId))).limit(1);
         if (!existing) {
-            throw new AppError_js_1.BusinessRuleError(`APS schedule ${id} not found`);
+            throw new AppError_js_1.ValidationError(`APS Schedule '${scheduleId}' was not found.`);
         }
         const [updated] = await database_js_1.db
             .update(planning_js_1.apsSchedules)
             .set({
             status: "APPROVED",
-            approvedBy: approvedBy || "Planner",
+            approvedBy,
             approvedAt: new Date(),
-            updatedAt: new Date()
+            updatedAt: new Date(),
         })
             .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.id, existing.id)))
             .returning();
-        return this.enrichApsRow(tenantId, updated);
+        const [skuRow] = await database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_1.eq)(masterData_js_1.skus.id, updated.skuId)).limit(1);
+        const [lineRow] = await database_js_1.db.select().from(masterData_js_1.productionLines).where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.id, updated.lineId)).limit(1);
+        return this.mapApsScheduleRow(updated, new Map(skuRow ? [[skuRow.id, skuRow]] : []), new Map(lineRow ? [[lineRow.id, lineRow]] : []));
     }
-    async rescheduleApsSchedule(tenantId, scheduleId, input) {
-        const existing = await this.findApsScheduleRow(tenantId, scheduleId);
-        if (!existing) {
-            throw new AppError_js_1.BusinessRuleError(`APS schedule ${scheduleId} not found`);
+    async listApsSchedules(tenantId, plantId) {
+        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
+            return [];
+        const [dbSchedules, allSkus, allLines] = await Promise.all([
+            database_js_1.db.select().from(planning_js_1.apsSchedules).where((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId)).orderBy((0, drizzle_orm_1.sql) `${planning_js_1.apsSchedules.startTime} ASC`),
+            database_js_1.db.select().from(masterData_js_1.skus).where((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, tenantId)),
+            database_js_1.db.select().from(masterData_js_1.productionLines).where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId)),
+        ]);
+        const skuMap = new Map(allSkus.map((s) => [s.id, s]));
+        const lineMap = new Map(allLines.map((l) => [l.id, l]));
+        return (dbSchedules || []).map((row) => this.mapApsScheduleRow(row, skuMap, lineMap));
+    }
+    async resolveLineId(tenantId, lineIdOrCode) {
+        return (await this.resolveLineRecord(tenantId, lineIdOrCode)).id;
+    }
+    async resolveTenantShiftId(tenantId, shiftId) {
+        if (!shiftId)
+            return null;
+        if (!(0, tenantContext_js_1.isValidUuid)(shiftId))
+            throw new AppError_js_1.ValidationError("Shift ID is invalid.");
+        const res = await database_js_1.pool.query(`SELECT id FROM shifts WHERE id = $1 AND tenant_id = $2 LIMIT 1`, [shiftId, tenantId]);
+        if (!res.rows[0])
+            throw new AppError_js_1.ValidationError("Selected shift was not found for this company.");
+        return res.rows[0].id;
+    }
+    /**
+     * aps_schedules.order_id references customer_orders. A schedule may also be raised for a
+     * production order; in that case the production order number is stored as the link.
+     */
+    async resolveScheduleOrderLink(tenantId, orderId, orderNumber) {
+        if (orderId) {
+            if (!(0, tenantContext_js_1.isValidUuid)(orderId))
+                throw new AppError_js_1.ValidationError("Order ID is invalid.");
+            const co = await database_js_1.pool.query(`SELECT id, order_number FROM customer_orders WHERE id = $1 AND tenant_id = $2 LIMIT 1`, [orderId, tenantId]);
+            if (co.rows[0])
+                return { customerOrderId: co.rows[0].id, orderNumber: (orderNumber || co.rows[0].order_number) };
+            const po = await database_js_1.pool.query(`SELECT id, order_number FROM production_orders WHERE id = $1 AND tenant_id = $2 LIMIT 1`, [orderId, tenantId]);
+            if (po.rows[0])
+                return { customerOrderId: null, orderNumber: po.rows[0].order_number };
+            throw new AppError_js_1.ValidationError("Selected order was not found for this company.");
         }
-        const resolvedLineId = input.lineId ? await this.resolveLineId(tenantId, input.lineId) : existing.lineId;
-        const origStart = existing.startTime ? new Date(existing.startTime) : new Date();
-        const origEnd = existing.endTime ? new Date(existing.endTime) : new Date(origStart.getTime() + 4 * 3600000);
-        const origDurationMs = Math.max(3600000, origEnd.getTime() - origStart.getTime());
-        const startTimeObj = input.startTime && !isNaN(Date.parse(input.startTime)) ? new Date(input.startTime) : origStart;
-        const endTimeObj = input.endTime && !isNaN(Date.parse(input.endTime))
-            ? new Date(input.endTime)
-            : new Date(startTimeObj.getTime() + origDurationMs);
-        const [updated] = await database_js_1.db
-            .update(planning_js_1.apsSchedules)
-            .set({
-            lineId: resolvedLineId,
-            shiftId: input.shiftId && (0, tenantContext_js_1.isValidUuid)(input.shiftId) ? input.shiftId : existing.shiftId,
+        return { customerOrderId: null, orderNumber: orderNumber ? String(orderNumber) : null };
+    }
+    async createApsSchedule(tenantId, plantId, input) {
+        const resolvedPlant = await this.resolvePlantId(tenantId, plantId);
+        const resolvedSku = await this.resolveSkuId(tenantId, input.skuId || input.productCode || input.productName);
+        const line = await this.resolveLineRecord(tenantId, input.lineId);
+        const targetQty = Number(input.targetQuantity ?? input.quantity ?? 0);
+        if (!Number.isFinite(targetQty) || targetQty <= 0) {
+            throw new AppError_js_1.ValidationError("Scheduled production quantity must be greater than 0.");
+        }
+        const workingDays = Number(input.workingDays ?? 5);
+        const shiftConfig = await this.getShiftCapacityConfig(tenantId, resolvedPlant, input.shiftsPerDay);
+        // Shift and order links must belong to this company (they were previously trusted blindly).
+        const resolvedShiftId = await this.resolveTenantShiftId(tenantId, input.shiftId);
+        const orderLink = await this.resolveScheduleOrderLink(tenantId, input.orderId, input.orderNumber);
+        // Material availability check + authorized override + approved MRP connection
+        const matCheck = await this.validateApprovedMrpAndMaterialsForSchedule(tenantId, resolvedSku, targetQty, {
+            mrpRequirementId: input.mrpRequirementId,
+            materialShortageOverride: input.materialShortageOverride,
+            overrideAuthorizedBy: input.overrideAuthorizedBy,
+            overrideRole: input.overrideRole,
+            overrideReason: input.overrideReason,
+        });
+        // Compute schedule duration & dates dynamically using DB line capacity & shifts
+        const effectiveUnitsPerHour = line.unitsPerHour > 0 ? line.unitsPerHour : Number(input.runRate || 1000);
+        const prodHours = targetQty / Math.max(1, effectiveUnitsPerHour);
+        const changeoverHrs = (Number(input.changeoverMinutes ?? 30) || 0) / 60;
+        const totalActiveHours = Number((prodHours + changeoverHrs).toFixed(2));
+        const startTimeObj = input.startTime && !Number.isNaN(Date.parse(input.startTime))
+            ? new Date(input.startTime)
+            : new Date();
+        let endTimeObj;
+        if (input.endTime && !Number.isNaN(Date.parse(input.endTime))) {
+            endTimeObj = new Date(input.endTime);
+            if (endTimeObj.getTime() <= startTimeObj.getTime()) {
+                throw new AppError_js_1.ValidationError("Schedule endTime must be after startTime.");
+            }
+        }
+        else {
+            // Account for shift hours per working day when projecting completion date
+            const hoursPerDay = Math.max(1, shiftConfig.hoursPerDay);
+            const calendarDaysNeeded = Math.floor(totalActiveHours / hoursPerDay);
+            const remainderHours = totalActiveHours - calendarDaysNeeded * hoursPerDay;
+            endTimeObj = new Date(startTimeObj.getTime() + (calendarDaysNeeded * 24 + remainderHours) * 3600000);
+        }
+        const orderNum = (orderLink.orderNumber || `SCH-${Math.floor(10000 + Math.random() * 90000)}`).trim();
+        const initialStatus = input.status && ["DRAFT", "APPROVED", "PUBLISHED", "LOCKED"].includes(String(input.status).toUpperCase())
+            ? String(input.status).toUpperCase()
+            : "DRAFT";
+        const [inserted] = await database_js_1.db
+            .insert(planning_js_1.apsSchedules)
+            .values({
+            tenantId,
+            plantId: resolvedPlant,
+            lineId: line.id,
+            shiftId: resolvedShiftId,
+            orderId: orderLink.customerOrderId,
+            skuId: resolvedSku.id,
+            orderNumber: orderNum,
+            mrpRequirementId: matCheck.linkedMrp?.id || null,
+            workingDays,
+            shiftsPerDay: shiftConfig.shiftsCount,
             startTime: startTimeObj,
             endTime: endTimeObj,
-            status: "Scheduled",
-            overrideAuthorizedBy: input.overrideAuthorizedBy ?? existing.overrideAuthorizedBy,
-            overrideReason: input.overrideReason ?? existing.overrideReason,
-            updatedAt: new Date()
+            quantity: targetQty.toString(),
+            changeoverMinutes: Number(input.changeoverMinutes ?? 30),
+            cipRequired: Boolean(input.cipRequired),
+            materialStatus: matCheck.materialStatus,
+            materialOverride: matCheck.materialOverride,
+            overrideAuthorizedBy: matCheck.overrideAuthorizedBy,
+            overrideReason: matCheck.overrideReason,
+            approvedBy: initialStatus === "APPROVED" || initialStatus === "PUBLISHED" ? (input.overrideAuthorizedBy || "Planner") : null,
+            approvedAt: initialStatus === "APPROVED" || initialStatus === "PUBLISHED" ? new Date() : null,
+            status: initialStatus,
+            notes: input.notes || null,
         })
-            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.apsSchedules.id, existing.id)))
             .returning();
-        try {
-            await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        UPDATE production_orders
-        SET line_id = ${resolvedLineId},
-            planned_start = ${startTimeObj},
-            planned_end = ${endTimeObj},
-            updated_at = NOW()
-        WHERE tenant_id = ${tenantId} AND aps_schedule_id = ${updated.id}
-      `);
-        }
-        catch (err) {
-            console.warn("DB reschedule linked production_order notice:", err.message);
-        }
-        return this.enrichApsRow(tenantId, updated);
+        const capSummary = await this.getCapacityCalculations(tenantId, resolvedPlant, { workingDays, shiftsPerDay: shiftConfig.shiftsCount });
+        const lineCap = capSummary.lines.find((l) => l.lineId === line.id);
+        const skuMap = new Map([[resolvedSku.id, resolvedSku]]);
+        const lineMap = new Map([[line.id, line]]);
+        return {
+            ...this.mapApsScheduleRow(inserted, skuMap, lineMap),
+            missingMaterials: matCheck.missingMaterials,
+            capacityStatus: lineCap?.hasConflict ? "Overloaded" : "Within Limit",
+            isOverloaded: Boolean(lineCap?.hasConflict),
+            lineUtilizationPercent: lineCap?.utilizationPercent ?? 0,
+        };
+    }
+    async rescheduleApsSchedule(tenantId, scheduleId, input) {
+        return this.updateApsSchedule(tenantId, scheduleId, {
+            lineId: input.lineId,
+            shiftId: input.shiftId,
+            startTime: input.startTime,
+            endTime: input.endTime,
+            quantity: input.quantity,
+            targetQuantity: input.targetQuantity,
+            workingDays: input.workingDays,
+            shiftsPerDay: input.shiftsPerDay,
+            materialShortageOverride: input.materialShortageOverride,
+            overrideAuthorizedBy: input.overrideAuthorizedBy,
+            overrideRole: input.overrideRole,
+            overrideReason: input.overrideReason,
+            notes: input.reason,
+        });
     }
     async splitApsSchedule(tenantId, scheduleId, input) {
         const original = await this.findApsScheduleRow(tenantId, scheduleId);
@@ -1457,8 +1768,10 @@ class PlanningService {
     // ============================================================
     // WORK CENTERS CAPACITY & INFRASTRUCTURE
     // ============================================================
-    async getCapacityCalculations(tenantId, plantId) {
+    async getCapacityCalculations(tenantId, plantId, options = {}) {
         const resolvedPlant = await this.resolvePlantId(tenantId, plantId);
+        const capShiftConfig = await this.getShiftCapacityConfig(tenantId, resolvedPlant, options.shiftsPerDay);
+        const capWorkingDays = Number(options.workingDays) > 0 ? Number(options.workingDays) : 5;
         const lineConditions = resolvedPlant
             ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId), (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.plantId, resolvedPlant))
             : (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId);
@@ -1490,7 +1803,10 @@ class PlanningService {
             .from(production_js_1.productionOrders)
             .where(poCondition);
         const scheduleIdsInAps = new Set(schedules.map((s) => s.id));
-        const availableHoursPerLine = 120;
+        // 5 days x 24h was hard-coded; use configured shifts when they exist (or an explicit shifts-per-day).
+        const availableHoursPerLine = capShiftConfig.capacitySource === "SHIFT_COUNT_CONFIG" && !options.shiftsPerDay
+            ? 120
+            : Math.max(1, capWorkingDays * capShiftConfig.hoursPerDay);
         const linesData = dbLines.map((line) => {
             const lineSchedules = schedules.filter((s) => s.lineId === line.id || (s.lineCode && s.lineCode === line.code));
             const apsHours = lineSchedules.reduce((sum, s) => {
@@ -1746,6 +2062,31 @@ class PlanningService {
                 calculatedAt: r.calculatedAt,
             };
         });
+    }
+    async approveMrpPlan(tenantId, id, approvedBy = "Planner") {
+        const now = new Date();
+        if (id && (0, tenantContext_js_1.isValidUuid)(id)) {
+            const [updated] = await database_js_1.db
+                .update(planning_js_1.mrpRequirements)
+                .set({ status: "APPROVED", approvedBy, approvedAt: now })
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(planning_js_1.mrpRequirements.tenantId, tenantId), (0, drizzle_orm_1.eq)(planning_js_1.mrpRequirements.id, id)))
+                .returning();
+            if (!updated) {
+                throw new AppError_js_1.ValidationError(`MRP requirement plan '${id}' was not found.`);
+            }
+            return updated;
+        }
+        const updatedAll = await database_js_1.db
+            .update(planning_js_1.mrpRequirements)
+            .set({ status: "APPROVED", approvedBy, approvedAt: now })
+            .where((0, drizzle_orm_1.eq)(planning_js_1.mrpRequirements.tenantId, tenantId))
+            .returning();
+        return {
+            approvedCount: updatedAll.length,
+            approvedBy,
+            approvedAt: now.toISOString(),
+            plans: updatedAll,
+        };
     }
     async getMrpRequirementById(tenantId, id) {
         const isUuid = (0, tenantContext_js_1.isValidUuid)(id);
@@ -2555,7 +2896,7 @@ class PlanningService {
         }
     }
     async createScheduleVersion(tenantId, input) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "5bce8458-909a-4dd2-b221-614c32ac7c89";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const resolvedPlant = await this.resolvePlantId(validTenant);
         await this.ensureScheduleVersionsTable();
         // Query active orders count & planned hours from database
@@ -3468,124 +3809,75 @@ class PlanningService {
         }
     }
     async createProcessingBatch(tenantId, plantId, payload) {
+        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
+            throw new AppError_js_1.ValidationError("Organization context is required to create a processing batch.");
+        const orderRef = String(payload.productionOrderId || payload.orderNumber || "").trim();
+        if (!orderRef)
+            throw new AppError_js_1.ValidationError("A processing (production) order is required to create a batch.");
         const client = await database_js_1.pool.connect();
         try {
-            let validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : null;
-            if (validTenant) {
-                const tCheck = await client.query(`SELECT id FROM public.tenants WHERE id = $1 LIMIT 1;`, [validTenant]);
-                if (tCheck.rows.length === 0)
-                    validTenant = null;
+            // The batch is always created under an existing order of this company: no other-company or invented fallbacks.
+            const poRes = await client.query(`SELECT id, plant_id, sku_id, order_number, order_type, status, uom, target_quantity
+           FROM public.production_orders
+          WHERE tenant_id = $1 AND (id::text = $2 OR LOWER(order_number) = LOWER($2))
+          LIMIT 1`, [tenantId, orderRef]);
+            const po = poRes.rows[0];
+            if (!po)
+                throw new AppError_js_1.ValidationError(`Production order "${orderRef}" was not found for this company.`);
+            const poStatus = String(po.status || "").toUpperCase();
+            if (["CANCELLED", "COMPLETED", "QA_PENDING", "RELEASED_TO_WAREHOUSE"].includes(poStatus)) {
+                throw new AppError_js_1.BusinessRuleError(`Cannot create a batch for order ${po.order_number} in status ${poStatus}.`);
             }
-            if (!validTenant) {
-                const tRes = await client.query(`SELECT id FROM public.tenants LIMIT 1;`);
-                if (tRes.rows.length > 0)
-                    validTenant = tRes.rows[0].id;
-                else
-                    validTenant = "5bce8458-909a-4dd2-b221-614c32ac7c89";
+            if (payload.skuId && payload.skuId !== po.sku_id) {
+                throw new AppError_js_1.ValidationError("Batch SKU must match the production order SKU.");
             }
-            let resolvedPlant = (0, tenantContext_js_1.isValidUuid)(plantId) ? plantId : null;
-            if (resolvedPlant) {
-                const pCheck = await client.query(`SELECT id FROM public.plants WHERE id = $1 LIMIT 1;`, [resolvedPlant]);
-                if (pCheck.rows.length === 0)
-                    resolvedPlant = null;
+            if (plantId && (0, tenantContext_js_1.isValidUuid)(plantId) && po.plant_id && plantId !== po.plant_id) {
+                throw new AppError_js_1.ValidationError("Production order belongs to a different plant.");
             }
-            if (!resolvedPlant) {
-                const pRes = await client.query(`SELECT id FROM public.plants WHERE tenant_id = $1 LIMIT 1;`, [validTenant]);
-                if (pRes.rows.length > 0) {
-                    resolvedPlant = pRes.rows[0].id;
-                }
-                else {
-                    const fallbackP = await client.query(`SELECT id FROM public.plants LIMIT 1;`);
-                    if (fallbackP.rows.length > 0) {
-                        resolvedPlant = fallbackP.rows[0].id;
-                    }
-                }
-            }
-            const batchNum = payload.batchNumber || `BAT-2026-B${Math.floor(100 + Math.random() * 900)}`;
-            let poId = payload.productionOrderId;
-            let targetSkuId = payload.skuId;
-            if (!poId || !(0, tenantContext_js_1.isValidUuid)(poId)) {
-                const poRes = await client.query(`SELECT id, sku_id FROM public.production_orders WHERE tenant_id = $1 LIMIT 1;`, [validTenant]);
-                if (poRes.rows.length > 0) {
-                    poId = poRes.rows[0].id;
-                    if (!targetSkuId && poRes.rows[0].sku_id) {
-                        targetSkuId = poRes.rows[0].sku_id;
-                    }
-                }
-                else {
-                    const fallbackPoRes = await client.query(`SELECT id, sku_id FROM public.production_orders LIMIT 1;`);
-                    if (fallbackPoRes.rows.length > 0) {
-                        poId = fallbackPoRes.rows[0].id;
-                        if (!targetSkuId && fallbackPoRes.rows[0].sku_id) {
-                            targetSkuId = fallbackPoRes.rows[0].sku_id;
-                        }
-                    }
-                }
-            }
-            if (!targetSkuId || !(0, tenantContext_js_1.isValidUuid)(targetSkuId)) {
-                const skuRes = await client.query(`SELECT id FROM public.skus WHERE tenant_id = $1 LIMIT 1;`, [validTenant]);
-                if (skuRes.rows.length > 0) {
-                    targetSkuId = skuRes.rows[0].id;
-                }
-                else {
-                    const anySkuRes = await client.query(`SELECT id FROM public.skus LIMIT 1;`);
-                    if (anySkuRes.rows.length > 0) {
-                        targetSkuId = anySkuRes.rows[0].id;
-                    }
-                }
-            }
-            if (!poId || !(0, tenantContext_js_1.isValidUuid)(poId)) {
-                if (!targetSkuId) {
-                    throw new Error("No master SKU found to create parent processing order for this batch.");
-                }
-                const autoOrderNum = `PO-${batchNum}`;
-                const createdPo = await client.query(`INSERT INTO public.production_orders
-           (tenant_id, plant_id, order_number, sku_id, order_type, uom, target_quantity, status, planned_start, planned_end, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, 'PROCESSING', $5, $6, 'PLANNED', NOW(), NOW() + INTERVAL '8 hours', NOW(), NOW())
-           ON CONFLICT (tenant_id, order_number) DO UPDATE SET updated_at = NOW()
-           RETURNING id;`, [validTenant, resolvedPlant, autoOrderNum, targetSkuId, payload.uom || 'Liters', Number(payload.targetVolume) || 5000]);
-                poId = createdPo.rows[0]?.id;
-            }
+            const targetVolume = payload.targetVolume !== undefined ? Number(payload.targetVolume) : Number(po.target_quantity || 0);
+            if (!Number.isFinite(targetVolume) || targetVolume <= 0)
+                throw new AppError_js_1.ValidationError("Batch target quantity must be greater than 0.");
+            const bomVer = await client.query(`SELECT b.version FROM public.boms b JOIN public.production_orders po ON po.bom_id = b.id WHERE po.id = $1 LIMIT 1`, [po.id]).catch(() => ({ rows: [] }));
+            const recipeVersion = String(payload.recipeVersion || bomVer.rows[0]?.version || "v1.0");
+            const batchNum = String(payload.batchNumber || `BAT-${po.order_number}-${(0, node_crypto_1.randomUUID)().slice(0, 6).toUpperCase()}`).trim();
+            const dup = await client.query(`SELECT 1 FROM public.batches WHERE tenant_id = $1 AND batch_number = $2 LIMIT 1`, [tenantId, batchNum]);
+            if (dup.rows.length)
+                throw new AppError_js_1.ValidationError(`Batch number ${batchNum} already exists.`);
             const res = await client.query(`
         INSERT INTO public.batches 
         (tenant_id, plant_id, production_order_id, batch_number, sku_id, tank_number, target_volume, actual_volume, uom, recipe_version, current_step, progress_percent, status, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, 0, 'PLANNED', NOW(), NOW())
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 1, 0, 'PLANNED', NOW(), NOW())
         RETURNING *;
       `, [
-                validTenant,
-                resolvedPlant,
-                poId,
-                batchNum,
-                targetSkuId,
-                payload.tankNumber || 'Tank-01',
-                payload.targetVolume || 5000,
-                0,
-                payload.uom || 'Liters',
-                payload.recipeVersion || 'R1 (Standard)'
+                tenantId, po.plant_id, po.id, batchNum, po.sku_id, payload.tankNumber || null,
+                targetVolume, payload.uom || po.uom || "KG", recipeVersion,
             ]);
-            return {
-                ...res.rows[0],
-                message: `Processing Batch ${batchNum} created successfully.`
-            };
+            return { ...res.rows[0], message: `Processing Batch ${batchNum} created for order ${po.order_number}.` };
         }
         finally {
             client.release();
         }
     }
-    async linkBatchToPackagingOrder(batchId, productionOrderId) {
+    async linkBatchToPackagingOrder(tenantId, batchId, productionOrderId) {
+        if (!(0, tenantContext_js_1.isValidUuid)(tenantId))
+            throw new AppError_js_1.ValidationError("Organization context is required.");
+        if (!batchId || !productionOrderId)
+            throw new AppError_js_1.ValidationError("batchId and productionOrderId are required.");
         const client = await database_js_1.pool.connect();
         try {
-            await client.query(`
-        UPDATE public.batches 
-        SET production_order_id = $2, updated_at = NOW()
-        WHERE id = $1;
-      `, [batchId, productionOrderId]);
-            await client.query(`
-        UPDATE public.production_orders
-        SET notes = COALESCE(notes, '') || ' [Linked Batch: ' || $1 || ']', updated_at = NOW()
-        WHERE id = $2;
-      `, [batchId, productionOrderId]);
-            return { success: true, message: `Batch ${batchId} successfully linked to Packaging Order ${productionOrderId}.` };
+            const b = await client.query(`SELECT id, batch_number FROM public.batches WHERE tenant_id = $1 AND (id::text = $2 OR batch_number = $2) LIMIT 1`, [tenantId, batchId]);
+            if (!b.rows[0])
+                throw new AppError_js_1.ValidationError("Batch was not found for this company.");
+            const o = await client.query(`SELECT id, order_number, order_type FROM public.production_orders WHERE tenant_id = $1 AND (id::text = $2 OR order_number = $2) LIMIT 1`, [tenantId, productionOrderId]);
+            if (!o.rows[0])
+                throw new AppError_js_1.ValidationError("Packaging order was not found for this company.");
+            if (String(o.rows[0].order_type || "").toUpperCase() !== "PACKAGING") {
+                throw new AppError_js_1.ValidationError(`Order ${o.rows[0].order_number} is not a PACKAGING order.`);
+            }
+            await client.query(`UPDATE public.production_orders
+            SET notes = COALESCE(notes, '') || ' [Linked Batch: ' || $1 || ']', updated_at = NOW()
+          WHERE id = $2 AND tenant_id = $3`, [b.rows[0].batch_number, o.rows[0].id, tenantId]);
+            return { success: true, message: `Batch ${b.rows[0].batch_number} linked to Packaging Order ${o.rows[0].order_number}.` };
         }
         finally {
             client.release();

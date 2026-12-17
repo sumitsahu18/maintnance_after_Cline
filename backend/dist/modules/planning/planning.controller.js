@@ -9,7 +9,7 @@ class PlanningController {
     // Demand Orders
     async getCustomerOrders(request, reply) {
         const user = request.user || {};
-        const tenantId = (user.tenantId && (0, tenantContext_js_1.isValidUuid)(user.tenantId)) ? user.tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(user.tenantId);
         const plantId = await (0, tenantContext_js_1.resolvePlantId)(tenantId, user.plantId);
         const data = await planning_service_js_1.planningService.listCustomerOrders(tenantId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
@@ -32,7 +32,7 @@ class PlanningController {
     // Forecasts & Overrides
     async getForecasts(request, reply) {
         const user = request.user || {};
-        const tenantId = (user.tenantId && (0, tenantContext_js_1.isValidUuid)(user.tenantId)) ? user.tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(user.tenantId);
         const data = await planning_service_js_1.planningService.listForecasts(tenantId, user.plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
@@ -448,12 +448,12 @@ class PlanningController {
     }
     async createProcessingBatch(request, reply) {
         const body = request.body || {};
-        const data = await planning_service_js_1.planningService.createProcessingBatch(request.user.tenantId, request.user.plantId || "83c90534-4761-495c-b2bf-6a61de2260c4", body);
+        const data = await planning_service_js_1.planningService.createProcessingBatch(request.user.tenantId, request.user.plantId || null, body);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async linkBatchToPackagingOrder(request, reply) {
         const body = request.body || {};
-        const data = await planning_service_js_1.planningService.linkBatchToPackagingOrder(body.batchId, body.productionOrderId);
+        const data = await planning_service_js_1.planningService.linkBatchToPackagingOrder(request.user.tenantId, body.batchId, body.productionOrderId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
 }

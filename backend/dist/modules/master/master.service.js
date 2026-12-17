@@ -1424,16 +1424,11 @@ class MasterAdminService {
         }
         return results;
     }
-    async deleteAuditLog(id, actor) {
-        const [log] = await database_js_1.db.select().from(index_js_1.auditLogs).where((0, drizzle_orm_1.eq)(index_js_1.auditLogs.id, id)).limit(1);
-        if (!log)
-            throw new AppError_js_1.NotFoundError("Audit log record not found");
-        await database_js_1.db.delete(index_js_1.auditLogs).where((0, drizzle_orm_1.eq)(index_js_1.auditLogs.id, id));
-        return { success: true, message: `Audit log ${id} deleted successfully` };
+    async deleteAuditLog(_id, _actor) {
+        throw new AppError_js_1.ForbiddenError("Audit logs are immutable 21 CFR Part 11 records and cannot be deleted.");
     }
     async clearAllAuditLogs() {
-        await database_js_1.db.delete(index_js_1.auditLogs);
-        return { success: true, message: "All audit logs cleared successfully" };
+        throw new AppError_js_1.ForbiddenError("Audit logs are immutable 21 CFR Part 11 records and cannot be cleared.");
     }
     // =========================================================================
     // 11. SUPPORT TICKETS

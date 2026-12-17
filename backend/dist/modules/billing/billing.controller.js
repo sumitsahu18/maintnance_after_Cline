@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.billingController = exports.BillingController = void 0;
+const tenantContext_js_1 = require("../../shared/utils/tenantContext.js");
 const billing_service_js_1 = require("./billing.service.js");
 const responseFormatter_js_1 = require("../../shared/utils/responseFormatter.js");
 const AppError_js_1 = require("../../shared/errors/AppError.js");
@@ -14,13 +15,13 @@ class BillingController {
         const input = billing_schema_js_1.createOrderSchema.parse(request.body);
         const planId = input.planId;
         const currency = input.currency || "INR";
-        const tenantId = request.user?.tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const order = await billing_service_js_1.billingService.createOrder({ planId, tenantId, currency });
         return reply.send((0, responseFormatter_js_1.formatSuccess)(order, "Razorpay payment order created successfully"));
     }
     async verifyPayment(request, reply) {
         const input = billing_schema_js_1.verifyPaymentSchema.parse(request.body);
-        const tenantId = request.user?.tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const result = await billing_service_js_1.billingService.verifyPayment({
             tenantId,
             orderId: input.orderId,
@@ -47,7 +48,7 @@ class BillingController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(result, "Subscription plan upgraded successfully"));
     }
     async getSubscription(request, reply) {
-        const tenantId = request.user?.tenantId || "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const subscription = await billing_service_js_1.billingService.getSubscription(tenantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(subscription));
     }

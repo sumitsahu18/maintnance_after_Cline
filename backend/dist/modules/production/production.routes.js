@@ -4,6 +4,7 @@ exports.productionRoutes = productionRoutes;
 const production_controller_js_1 = require("./production.controller.js");
 const authenticate_js_1 = require("../../middleware/authenticate.js");
 const authorize_js_1 = require("../../middleware/authorize.js");
+const AppError_js_1 = require("../../shared/errors/AppError.js");
 async function productionRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
     // Dynamic PostgreSQL RBAC Permission Enforcement Hook
@@ -14,6 +15,14 @@ async function productionRoutes(fastify) {
         }
         const url = request.url.split("?")[0];
         const method = request.method.toUpperCase();
+        // Creating production orders is a planning decision. Floor roles (operator, line lead, QA, warehouse,
+        // maintenance) hold production.create for execution endpoints, so guard order creation by role.
+        if (method === "POST" && /\/production\/orders(\/processing|\/from-schedule)?\/?$/.test(url)) {
+            const orderCreators = ["planner", "supervisor", "plant_manager"];
+            if (!orderCreators.includes(String(user.role || "").toLowerCase())) {
+                throw new AppError_js_1.ForbiddenError(`Access denied for role [${user.role}]: production orders are created by Planning.`);
+            }
+        }
         let requiredPerm = null;
         if (url.includes("/orders")) {
             if (method === "POST")

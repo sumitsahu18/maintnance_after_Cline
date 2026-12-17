@@ -40,9 +40,19 @@ exports.env = void 0;
 const zod_1 = require("zod");
 const dotenv = __importStar(require("dotenv"));
 const node_path_1 = __importDefault(require("node:path"));
-const node_url_1 = require("node:url");
-const __dirname = node_path_1.default.dirname((0, node_url_1.fileURLToPath)(import.meta.url));
-dotenv.config({ path: node_path_1.default.resolve(__dirname, "../../.env"), override: true });
+const node_fs_1 = __importDefault(require("node:fs"));
+// Locate backend/.env without import.meta (the build output is CommonJS, where
+// import.meta and a redeclared __dirname crash the server at startup).
+// Real environment variables (e.g. Railway dashboard values) always take
+// precedence over the local .env file: dotenv does not override by default.
+const envCandidates = [
+    node_path_1.default.resolve(process.cwd(), ".env"),
+    node_path_1.default.resolve(process.cwd(), "backend", ".env"),
+];
+const envFilePath = envCandidates.find((candidate) => node_fs_1.default.existsSync(candidate));
+if (envFilePath) {
+    dotenv.config({ path: envFilePath });
+}
 const envSchema = zod_1.z.object({
     NODE_ENV: zod_1.z.enum(["development", "production", "test"]).default("development"),
     PORT: zod_1.z.coerce.number().default(4000),

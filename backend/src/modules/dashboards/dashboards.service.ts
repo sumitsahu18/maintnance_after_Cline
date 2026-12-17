@@ -1223,18 +1223,51 @@ export class DashboardsService {
   // ─── PLANT MANAGER COMMAND CENTER ───────────────────────────────────────────
 
   async getPlantManagerCommandCenter(tenantId: string, plantId?: string) {
+    const hasTenant = typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId.trim());
+    if (!hasTenant) {
+      return {
+        plantCode: plantId || "PLT-01",
+        plantStatus: "LIVE",
+        hbSummary: {
+          processing: { target: 0, actual: 0, variance: 0, recoveryPace: "0 units/hr", eodProjection: 0, status: "Idle" },
+          packaging: { target: 0, actual: 0, variance: 0, recoveryPace: "0 units/hr", eodProjection: 0, status: "Idle" },
+          total: { target: 0, actual: 0, netVariance: 0, shiftPacing: "0.0% Shift Pace", eodProjection: 0, status: "Idle" },
+        },
+        pillars: {
+          hbPacing: { value: "0", unit: "/ 0 units", trend: "0 units logged in DB", status: "neutral" },
+          oeeScore: { value: "0.0%", unit: "Overall", trend: "A: 0% • P: 0% • Q: 0%", status: "neutral" },
+          productionOutput: { value: "0", unit: "Units Produced", trend: "0 units produced in DB", status: "neutral" },
+          qualityYield: { value: "0.0%", unit: "Pass Rate", trend: "0 active lot holds in DB", status: "neutral" },
+          labourStaffing: { value: "0%", unit: "0 / 0 Present", trend: "0 Active Staff in DB", status: "neutral" },
+          maintenanceMtbf: { value: "0.0", unit: "hrs MTBF", trend: "0 Active Work Orders in DB", status: "neutral" },
+          materialStockHealth: { value: "0 Lots", unit: "Active Lots", trend: "0 Stockout Alerts", status: "neutral" },
+          scheduleRecovery: { value: "On Schedule", unit: "Shift Status", trend: "No active schedule", status: "neutral" },
+          riskRadar: { value: "Low / Guarded", unit: "Risk Level", trend: "0 P1 Exceptions in DB", status: "positive" },
+        },
+        hourlyLedger: [],
+        processingMachines: [],
+        packagingMachines: [],
+        holdingTanks: [],
+        processingExceptions: [],
+        packagingExceptions: [],
+        recentExceptions: [],
+        lineStatuses: [],
+        todayLossSummary: { scrapUnits: 0, downtimeMins: 0 },
+      };
+    }
+
     const client = await pool.connect();
     try {
-      // 1. Fetch live Hour-by-Hour pitch logs with stage
+      // 1. Fetch live Hour-by-Hour pitch logs with stage (tenant-scoped)
       const hbRes = await client.query(
         `SELECT pitch_id as "pitchId", hour_window as "hour", target_units as "target", actual_units as "actual",
                 delta, cumulative_delta as "cumulativeDelta", stage, variance_reason as "reason",
                 corrective_action as "action",
                 CASE WHEN delta >= 0 THEN 'Ahead' ELSE 'Behind' END as status
          FROM pm_hb_logs
-         WHERE plant_id = $1 OR $1 IS NULL
+         WHERE tenant_id = $1 AND (plant_id = $2 OR $2 IS NULL)
          ORDER BY id ASC;`,
-        [plantId || 'PLT-01']
+        [tenantId, plantId || null]
       );
 
       const hourlyLedger = hbRes.rows.map((r: any) => ({
@@ -1291,7 +1324,7 @@ export class DashboardsService {
         },
       };
 
-      // 2. Machine Telemetry partitioned by Processing Hall and Packaging Lines
+      // 2. Machine Telemetry partitioned by Processing Hall and Packaging Lines (tenant-scoped)
       const teleRowsRes = await client.query(
         `SELECT id, machine_code as "machineCode", name, line_id as "lineId", stage, status,
                 speed_bph as "speedBph", rated_speed_bph as "ratedSpeedBph",
@@ -1300,24 +1333,26 @@ export class DashboardsService {
                 efficiency_percent as "efficiencyPercent", current_order as "currentOrder",
                 operator, process_parameters as "processParameters", updated_at as "updatedAt"
          FROM pm_machine_telemetry
-         WHERE plant_id = $1 OR $1 IS NULL
+         WHERE tenant_id = $1 AND (plant_id = $2 OR $2 IS NULL)
          ORDER BY id ASC;`,
-        [plantId || 'PLT-01']
+        [tenantId, plantId || null]
       );
       const processingMachines = teleRowsRes.rows.filter((m: any) => (m.stage || '').toUpperCase() === 'PROCESSING');
       const packagingMachines = teleRowsRes.rows.filter((m: any) => (m.stage || '').toUpperCase() !== 'PROCESSING');
 
-      // 3. Holding Tanks & WIP Buffers
+      // 3. Holding Tanks & WIP Buffers (tenant-scoped)
       const tankRes = await client.query(
         `SELECT id, resource_id as "resourceId", resource_code as "resourceCode", name,
                 resource_type as "resourceType", zone, total_capacity as "totalCapacity",
                 capacity_unit as "capacityUnit", capacity, current_occupancy as "currentOccupancy",
                 temperature_zone as "temperatureZone", status, updated_at as "updatedAt"
          FROM storage_resources
-         WHERE resource_type ILIKE '%tank%' OR resource_type ILIKE '%silo%' OR resource_type ILIKE '%buffer%'
-            OR zone ILIKE '%tank%' OR zone ILIKE '%processing%' OR zone ILIKE '%wip%'
-            OR name ILIKE '%tank%' OR name ILIKE '%silo%' OR name ILIKE '%buffer%'
-         ORDER BY resource_code ASC;`
+         WHERE tenant_id = $1
+           AND (resource_type ILIKE '%tank%' OR resource_type ILIKE '%silo%' OR resource_type ILIKE '%buffer%'
+             OR zone ILIKE '%tank%' OR zone ILIKE '%processing%' OR zone ILIKE '%wip%'
+             OR name ILIKE '%tank%' OR name ILIKE '%silo%' OR name ILIKE '%buffer%')
+         ORDER BY resource_code ASC;`,
+        [tenantId]
       );
       const holdingTanks = tankRes.rows.map((t: any) => ({
         ...t,
@@ -1326,26 +1361,26 @@ export class DashboardsService {
         activeLot: null,
       }));
 
-      // 4. Telemetry and OEE summary from DB
+      // 4. Telemetry and OEE summary from DB (tenant-scoped)
       const teleRes = await client.query(
         `SELECT count(*) as total,
                 COALESCE(avg(efficiency_percent), 0) as avg_eff,
                 COALESCE(sum(produced_count), 0) as total_produced,
                 COALESCE(sum(scrap_count), 0) as total_scrap
-         FROM pm_machine_telemetry WHERE plant_id = $1 OR $1 IS NULL;`,
-        [plantId || 'PLT-01']
+         FROM pm_machine_telemetry WHERE tenant_id = $1 AND (plant_id = $2 OR $2 IS NULL);`,
+        [tenantId, plantId || null]
       );
       const tele = teleRes.rows[0];
 
-      // Exceptions categorized by stage
+      // Exceptions categorized by stage (tenant-scoped)
       const exDetailRes = await client.query(
         `SELECT id, title, stage, severity, category, asset_or_order as "assetOrOrder",
                 impact_description as "impactDescription", owner, escalation_level as "escalationLevel",
                 status, created_at as "createdAt"
          FROM pm_exceptions
-         WHERE (plant_id = $1 OR $1 IS NULL) AND status != 'Resolved'
+         WHERE tenant_id = $1 AND (plant_id = $2 OR $2 IS NULL) AND status != 'Resolved'
          ORDER BY created_at DESC;`,
-        [plantId || 'PLT-01']
+        [tenantId, plantId || null]
       );
       const processingExceptions = exDetailRes.rows.filter((e: any) => (e.stage || '').toUpperCase() === 'PROCESSING');
       const packagingExceptions = exDetailRes.rows.filter((e: any) => (e.stage || '').toUpperCase() !== 'PROCESSING');
@@ -1363,40 +1398,40 @@ export class DashboardsService {
       let realPassRate: number | null = null;
 
       try {
-        const holds = await client.query(`SELECT count(*) FROM quality_holds WHERE status = 'ACTIVE_HOLD';`);
+        const holds = await client.query(`SELECT count(*) FROM quality_holds WHERE tenant_id = $1 AND status = 'ACTIVE_HOLD';`, [tenantId]);
         activeHoldsCount = Number(holds.rows[0]?.count || 0);
       } catch {}
 
       try {
-        const ccpRate = await client.query(`SELECT count(*)::int as total, count(*) FILTER (WHERE status = 'PASS')::int as passed FROM public.ccp_checks;`);
+        const ccpRate = await client.query(`SELECT count(*)::int as total, count(*) FILTER (WHERE status = 'PASS')::int as passed FROM public.ccp_checks WHERE tenant_id = $1;`, [tenantId]);
         const tot = Number(ccpRate.rows[0]?.total || 0);
         const pas = Number(ccpRate.rows[0]?.passed || 0);
         if (tot > 0) realPassRate = (pas / tot) * 100;
       } catch {}
 
       try {
-        const wos = await client.query(`SELECT count(*) FROM work_orders WHERE status = 'IN_PROGRESS' OR status = 'OPEN';`);
+        const wos = await client.query(`SELECT count(*) FROM work_orders WHERE tenant_id = $1 AND (status = 'IN_PROGRESS' OR status = 'OPEN');`, [tenantId]);
         pendingWOCount = Number(wos.rows[0]?.count || 0);
       } catch {}
 
       try {
-        const mtbfRes = await client.query(`SELECT ROUND(AVG(mtbf_hours)::numeric, 1) as avg_mtbf FROM public.assets WHERE mtbf_hours IS NOT NULL;`);
+        const mtbfRes = await client.query(`SELECT ROUND(AVG(mtbf_hours)::numeric, 1) as avg_mtbf FROM public.assets WHERE tenant_id = $1 AND mtbf_hours IS NOT NULL;`, [tenantId]);
         avgMtbfHours = Number(mtbfRes.rows[0]?.avg_mtbf || 0);
       } catch {}
 
       try {
-        const lots = await client.query(`SELECT count(*) FROM inventory_lots;`);
+        const lots = await client.query(`SELECT count(*) FROM inventory_lots WHERE tenant_id = $1;`, [tenantId]);
         totalLotsCount = Number(lots.rows[0]?.count || 0);
       } catch {}
 
       try {
-        const staffRes = await client.query(`SELECT count(*) as total, count(*) FILTER (WHERE status = 'Active' OR is_available = true) as active_count FROM public.staff;`);
+        const staffRes = await client.query(`SELECT count(*) as total, count(*) FILTER (WHERE status = 'Active' OR is_available = true) as active_count FROM public.staff WHERE tenant_id = $1;`, [tenantId]);
         totalStaffCount = Number(staffRes.rows[0]?.total || 0);
         activeStaffCount = Number(staffRes.rows[0]?.active_count || 0);
       } catch {}
 
       try {
-        const poRes = await client.query(`SELECT COALESCE(sum(produced_quantity), 0) as produced FROM public.production_orders;`);
+        const poRes = await client.query(`SELECT COALESCE(sum(produced_quantity), 0) as produced FROM public.production_orders WHERE tenant_id = $1;`, [tenantId]);
         totalProducedOrders = Number(poRes.rows[0]?.produced || 0);
       } catch {}
 
@@ -1435,10 +1470,10 @@ export class DashboardsService {
           status: totalProduced > 0 ? "positive" : "neutral"
         },
         qualityYield: {
-          value: realPassRate !== null ? `${realPassRate.toFixed(1)}%` : (activeHoldsCount === 0 ? "100.0%" : `${Math.max(0, 100 - activeHoldsCount * 5).toFixed(1)}%`),
+          value: realPassRate !== null ? `${realPassRate.toFixed(1)}%` : (activeHoldsCount === 0 ? "0.0%" : `${Math.max(0, 100 - activeHoldsCount * 5).toFixed(1)}%`),
           unit: "Pass Rate",
           trend: `${activeHoldsCount} active lot holds in DB`,
-          status: activeHoldsCount > 0 ? "warning" : "positive"
+          status: activeHoldsCount > 0 ? "warning" : "neutral"
         },
         labourStaffing: {
           value: totalStaffCount > 0 ? `${Math.round((activeStaffCount / totalStaffCount) * 100)}%` : "0%",
@@ -1485,12 +1520,13 @@ export class DashboardsService {
           LEFT JOIN LATERAL (
             SELECT order_number, status, produced_quantity, target_quantity
             FROM public.production_orders
-            WHERE line_id = pl.id AND UPPER(status) NOT IN ('COMPLETED', 'CANCELLED')
+            WHERE tenant_id = $1 AND line_id = pl.id AND UPPER(status) NOT IN ('COMPLETED', 'CANCELLED')
             ORDER BY CASE WHEN UPPER(status) = 'RUNNING' THEN 1 ELSE 2 END, updated_at DESC
             LIMIT 1
           ) po ON true
+          WHERE pl.tenant_id = $1
           ORDER BY pl.name ASC
-        `);
+        `, [tenantId]);
         lineStatuses = lsRes.rows.map((r: any) => {
           const produced = Number(r.producedQty || 0);
           const target = Number(r.targetQty || 0);
@@ -1508,12 +1544,12 @@ export class DashboardsService {
       } catch {}
 
       try {
-        const scRes = await client.query(`SELECT COALESCE(SUM(scrap_quantity), 0)::int as scrap FROM public.production_orders`);
+        const scRes = await client.query(`SELECT COALESCE(SUM(scrap_quantity), 0)::int as scrap FROM public.production_orders WHERE tenant_id = $1`, [tenantId]);
         todayScrapUnits = Number(scRes.rows[0]?.scrap || 0);
       } catch {}
 
       try {
-        const dtRes = await client.query(`SELECT COALESCE(SUM(duration_minutes), 0)::int as mins FROM public.downtime_logs WHERE start_time >= CURRENT_DATE`);
+        const dtRes = await client.query(`SELECT COALESCE(SUM(duration_minutes), 0)::int as mins FROM public.downtime_logs WHERE tenant_id = $1 AND start_time >= CURRENT_DATE`, [tenantId]);
         todayDowntimeMins = Number(dtRes.rows[0]?.mins || 0);
       } catch {}
 

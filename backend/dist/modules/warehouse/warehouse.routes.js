@@ -6,10 +6,23 @@ const authenticate_js_1 = require("../../middleware/authenticate.js");
 const authorize_js_1 = require("../../middleware/authorize.js");
 async function warehouseRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
-    fastify.addHook("preHandler", (0, authorize_js_1.authorizeRoles)([
+    const warehouseRoles = [
         "warehouse", "plant_manager", "supervisor", "line_lead", "operator", "planner",
         "admin", "company_admin", "system_admin", "super_admin", "master_admin",
-    ]));
+    ];
+    const warehouseGuard = (0, authorize_js_1.authorizeRoles)(warehouseRoles);
+    // Inbound material inspection is a QA decision: Quality may call only this route.
+    const inspectionGuard = (0, authorize_js_1.authorizeRoles)([...warehouseRoles, "quality"]);
+    // Outbound stock movements (allocate, pick, pack, dispatch) are warehouse decisions, not floor roles.
+    const outboundGuard = (0, authorize_js_1.authorizeRoles)(["warehouse", "plant_manager", "admin", "company_admin", "system_admin", "super_admin", "master_admin"]);
+    fastify.addHook("preHandler", async (request, reply) => {
+        const url = request.routeOptions?.url || "";
+        if (url.endsWith("/wms/inspect-accept"))
+            return inspectionGuard(request, reply);
+        if (request.method !== "GET" && /\/(shipping|picking)(\/|$)/.test(url))
+            return outboundGuard(request, reply);
+        return warehouseGuard(request, reply);
+    });
     fastify.get("/lots", { schema: { tags: ["Warehouse & WMS"], summary: "List Inventory Lots (Raw, Packaging, Finished Goods)" } }, warehouse_controller_js_1.warehouseController.getLots.bind(warehouse_controller_js_1.warehouseController));
     fastify.post("/lots", { schema: { tags: ["Warehouse & WMS"], summary: "Create / Receive New Lot" } }, warehouse_controller_js_1.warehouseController.createLot.bind(warehouse_controller_js_1.warehouseController));
     fastify.delete("/lots/:id", { schema: { tags: ["Warehouse & WMS"], summary: "Delete Inventory Lot" } }, warehouse_controller_js_1.warehouseController.deleteLot.bind(warehouse_controller_js_1.warehouseController));

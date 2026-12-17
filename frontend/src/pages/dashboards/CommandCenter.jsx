@@ -80,7 +80,6 @@ export function CommandCenter() {
 
   const [apiData, setApiData] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [loadError, setLoadError] = useState("");
   const [floorStageView, setFloorStageView] = useState("ALL"); // "ALL" | "PROCESSING" | "PACKAGING"
   const [exceptionFilter, setExceptionFilter] = useState("ALL"); // "ALL" | "PROCESSING" | "PACKAGING"
   const [liveCapaList, setLiveCapaList] = useState([]);
@@ -106,9 +105,6 @@ export function CommandCenter() {
       if (res.status === "fulfilled" && res.value?.data) {
         const payload = res.value.data.data !== undefined ? res.value.data.data : res.value.data;
         setApiData(payload);
-        setLoadError("");
-      } else if (res.status === "rejected") {
-        setLoadError("Live plant data could not be loaded. Showing available local context data.");
       }
       if (capaRes.status === "fulfilled" && capaRes.value) {
         const cVal = capaRes.value?.data !== undefined ? (Array.isArray(capaRes.value.data) ? capaRes.value.data : (capaRes.value.data?.data || [])) : (Array.isArray(capaRes.value) ? capaRes.value : []);
@@ -325,13 +321,6 @@ export function CommandCenter() {
           </Button>
         </div>
       </div>
-
-      {loadError && (
-        <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
-          <AlertTriangle size={15} />
-          <span>{loadError}</span>
-        </div>
-      )}
 
       {/* Plant-at-a-glance KPIs: all values come from the existing command-center payload. */}
       <section aria-label="Plant at a glance">

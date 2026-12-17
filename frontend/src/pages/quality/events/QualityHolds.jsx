@@ -165,9 +165,6 @@ export function QualityHolds() {
               Quarantine Holds
             </h1>
           </div>
-          <p style={{ margin: "4px 0 0 46px", fontSize: "13px", color: "#6B5B4E" }}>
-            Track held batches, quarantine reasons, and release approvals
-          </p>
         </div>
 
         <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>

@@ -44,7 +44,7 @@ exports.createBomSchema = zod_1.z.object({
     })),
 });
 exports.routingStepSchema = zod_1.z.object({
-    sequence: zod_1.z.coerce.number().default(10),
+    sequence: zod_1.z.coerce.number().int().positive().optional(), // service assigns 10, 20, 30… when omitted
     operationCode: zod_1.z.string().min(1),
     operationName: zod_1.z.string().min(1),
     workCenterId: zod_1.z.string().uuid().optional().nullable(),

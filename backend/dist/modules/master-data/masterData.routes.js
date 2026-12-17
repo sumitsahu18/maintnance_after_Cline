@@ -29,7 +29,7 @@ async function masterDataRoutes(fastify) {
             category = "bom___recipe";
         else if (["/skus", "/product-families", "/uoms", "/pack-configs"].some((path) => url.includes(path)))
             category = "sku_master";
-        else if (url.includes("/work-centers") || url.includes("/lines"))
+        else if (url.includes("/work-centers") || url.includes("/lines") || url.includes("/shifts"))
             category = "work_centers___lines";
         else if (url.includes("/assets"))
             category = "machine_assets";
@@ -59,6 +59,11 @@ async function masterDataRoutes(fastify) {
     fastify.post("/departments", { schema: { tags: ["Master Data"], summary: "Register New Department" } }, masterData_controller_js_1.masterDataController.createDepartment.bind(masterData_controller_js_1.masterDataController));
     fastify.put("/departments/:id", { schema: { tags: ["Master Data"], summary: "Update Department Hierarchy Info" } }, masterData_controller_js_1.masterDataController.updateDepartment.bind(masterData_controller_js_1.masterDataController));
     fastify.delete("/departments/:id", { schema: { tags: ["Master Data"], summary: "Remove Department" } }, masterData_controller_js_1.masterDataController.deleteDepartment.bind(masterData_controller_js_1.masterDataController));
+    // Shifts (Company Admin: Production Lines & Shifts)
+    fastify.get("/shifts", { schema: { tags: ["Master Data"], summary: "List Plant Shifts" } }, masterData_controller_js_1.masterDataController.getShifts.bind(masterData_controller_js_1.masterDataController));
+    fastify.post("/shifts", { schema: { tags: ["Master Data"], summary: "Create Shift" } }, masterData_controller_js_1.masterDataController.createShift.bind(masterData_controller_js_1.masterDataController));
+    fastify.put("/shifts/:id", { schema: { tags: ["Master Data"], summary: "Update Shift" } }, masterData_controller_js_1.masterDataController.updateShift.bind(masterData_controller_js_1.masterDataController));
+    fastify.delete("/shifts/:id", { schema: { tags: ["Master Data"], summary: "Delete Shift" } }, masterData_controller_js_1.masterDataController.deleteShift.bind(masterData_controller_js_1.masterDataController));
     // 4. Production Lines
     fastify.get("/lines", { schema: { tags: ["Master Data"], summary: "List Manufacturing Production Lines" } }, masterData_controller_js_1.masterDataController.getLines.bind(masterData_controller_js_1.masterDataController));
     fastify.post("/lines", { schema: { tags: ["Master Data"], summary: "Register New Production Line Cell" } }, masterData_controller_js_1.masterDataController.createLine.bind(masterData_controller_js_1.masterDataController));

@@ -46,7 +46,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getDashboardStats(request, reply) {
-        const tenantId = (0, tenantContext_js_1.isValidUuid)(request.user?.tenantId) ? request.user?.tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await warehouse_service_js_1.warehouseService.getDashboardStats(tenantId, request.user?.plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
@@ -63,7 +63,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async quickReceive(request, reply) {
-        const tenantId = (0, tenantContext_js_1.isValidUuid)(request.user?.tenantId) ? request.user?.tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await warehouse_service_js_1.warehouseService.quickReceive(tenantId, request.user?.plantId || "default-plant", request.body || {});
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
@@ -169,8 +169,8 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async inspectAndAccept(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.inspectAndAccept(request.user.tenantId, request.body || {});
-        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Shipment inspected & accepted into put-away backlog`));
+        const data = await warehouse_service_js_1.warehouseService.inspectAndAccept(request.user.tenantId, request.body || {}, { role: request.user.role, userId: request.user.userId, name: request.user.email });
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async completePutAway(request, reply) {
         const data = await warehouse_service_js_1.warehouseService.completePutAway(request.user.tenantId, request.body || {});
@@ -264,7 +264,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async recordOpsCycleCount(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.recordOpsCycleCount(request.user.tenantId, request.body || {}, request.user?.id);
+        const data = await warehouse_service_js_1.warehouseService.recordOpsCycleCount(request.user.tenantId, request.body || {}, request.user.userId);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getOpsAdjustments(request, reply) {
@@ -272,7 +272,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async recordOpsAdjustment(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.recordOpsAdjustment(request.user.tenantId, request.body || {}, request.user?.id);
+        const data = await warehouse_service_js_1.warehouseService.recordOpsAdjustment(request.user.tenantId, request.body || {}, request.user.userId);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     // ==========================================
@@ -299,8 +299,8 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Batch deleted from database`));
     }
     async simulateRecall(request, reply) {
-        const userId = request.user?.userId || request.user?.id;
-        const data = await warehouse_service_js_1.warehouseService.simulateRecall(request.user.tenantId, request.body || {}, userId);
+        const userId = request.user.userId;
+        const data = await warehouse_service_js_1.warehouseService.simulateRecall(request.user.tenantId, request.body || {}, userId, request.user.role);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     // ==========================================
@@ -384,12 +384,12 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async executeShipmentPick(request, reply) {
-        const userId = request.user?.id;
+        const userId = request.user.userId;
         const data = await warehouse_service_js_1.warehouseService.executeShipmentPick(request.user.tenantId, request.body || {}, userId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Pick execution confirmed successfully"));
     }
     async executeShipmentPack(request, reply) {
-        const userId = request.user?.id;
+        const userId = request.user.userId;
         const data = await warehouse_service_js_1.warehouseService.executeShipmentPack(request.user.tenantId, request.body || {}, userId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Pack execution confirmed successfully"));
     }
@@ -406,7 +406,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Deterministic FEFO picking plan generated"));
     }
     async allocateLots(request, reply) {
-        const userId = request.user?.id;
+        const userId = request.user.userId;
         const data = await warehouse_service_js_1.warehouseService.allocateLotsForOutbound(request.user.tenantId, request.body || {}, userId);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Finished Goods lots allocated successfully"));
     }
@@ -428,7 +428,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async confirmPickingExecution(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.confirmPickingExecution(request.user.tenantId, request.body || {}, request.user?.id);
+        const data = await warehouse_service_js_1.warehouseService.confirmPickingExecution(request.user.tenantId, request.body || {}, request.user.userId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getPalletsContainers(request, reply) {
@@ -442,7 +442,7 @@ class WarehouseController {
     async loadPalletContainer(request, reply) {
         const id = request.params?.id || request.body?.id || "";
         const body = { ...(request.body || {}), id: id || request.body?.id };
-        const data = await warehouse_service_js_1.warehouseService.loadPalletContainer(request.user.tenantId, body, request.user?.id);
+        const data = await warehouse_service_js_1.warehouseService.loadPalletContainer(request.user.tenantId, body, request.user.userId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     // ==========================================
@@ -466,7 +466,7 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async generateWarehouseReport(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.generateWarehouseReport(request.user.tenantId, request.body || {}, request.user?.id);
+        const data = await warehouse_service_js_1.warehouseService.generateWarehouseReport(request.user.tenantId, request.body || {}, request.user.userId);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     // ==========================================
@@ -498,7 +498,7 @@ class WarehouseController {
     // WAREHOUSE OPERATOR PROFILE CONTROLLERS
     // ==========================================
     async getWarehouseProfile(request, reply) {
-        const userId = request.user?.userId || request.user?.id;
+        const userId = request.user.userId;
         const data = await warehouse_service_js_1.warehouseService.getWarehouseProfile(request.user.tenantId, userId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
@@ -512,7 +512,7 @@ class WarehouseController {
     // MATERIAL PROCESSING & PACKAGING EXECUTION FLOW CONTROLLERS
     // =========================================================================
     async issueRawMaterialForProcessing(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.issueRawMaterialToProcessing(request.user.tenantId, request.user.plantId, request.user?.id, request.body || {});
+        const data = await warehouse_service_js_1.warehouseService.issueRawMaterialToProcessing(request.user.tenantId, request.user.plantId, request.user.userId, request.body || {});
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getWipLots(request, reply) {
@@ -520,11 +520,11 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async createWipLot(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.createWipLot(request.user.tenantId, request.user.plantId, request.user?.id, request.body || {});
+        const data = await warehouse_service_js_1.warehouseService.createWipLot(request.user.tenantId, request.user.plantId, request.user.userId, request.body || {});
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async stagePackagingMaterial(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.stagePackagingMaterial(request.user.tenantId, request.user.plantId, request.user?.id, request.body || {});
+        const data = await warehouse_service_js_1.warehouseService.stagePackagingMaterial(request.user.tenantId, request.user.plantId, request.user.userId, request.body || {});
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getSeparatedMovements(request, reply) {
@@ -532,11 +532,11 @@ class WarehouseController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async createPackagingFinishedGoods(request, reply) {
-        const data = await warehouse_service_js_1.warehouseService.createPackagingFinishedGoods(request.user.tenantId, request.user.plantId, request.user?.id, request.body || {});
+        const data = await warehouse_service_js_1.warehouseService.createPackagingFinishedGoods(request.user.tenantId, request.user.plantId, request.user.userId, request.body || {});
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getFlowSummary(request, reply) {
-        const tenantId = (0, tenantContext_js_1.isValidUuid)(request.user?.tenantId) ? request.user?.tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await warehouse_service_js_1.warehouseService.getFlowSummary(tenantId, request.user?.plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }

@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.dashboardsService = exports.DashboardsService = void 0;
+const node_crypto_1 = require("node:crypto");
 const database_js_1 = require("../../config/database.js");
 const quality_js_1 = require("../../db/schema/quality.js");
 const maintenance_js_1 = require("../../db/schema/maintenance.js");
@@ -36,36 +37,30 @@ function formatRelativeTime(dateInput) {
     return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
 }
 async function resolveValidTenantAndPlant(tenantId, plantId) {
-    let validTenant = "5bce8458-909a-4dd2-b221-614c32ac7c89";
-    let validPlant = "83c90534-4761-495c-b2bf-6a61de2260c4";
-    try {
-        if (tenantId && (0, tenantContext_js_1.isValidUuid)(tenantId)) {
-            const checkT = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.tenants WHERE id = ${tenantId} LIMIT 1`);
-            const tRows = checkT?.rows || (Array.isArray(checkT) ? checkT : []);
-            if (tRows?.[0]?.id) {
-                validTenant = tRows[0].id;
-            }
-        }
+    // Strict: the caller's own organization only. The previous version silently fell back to a fixed demo
+    // tenant / plant (and accepted any company's plant), which leaked and wrote data across companies.
+    if (!tenantId || !(0, tenantContext_js_1.isValidUuid)(tenantId)) {
+        throw new AppError_js_1.ValidationError("Organization context is required.");
     }
-    catch (e) { }
-    try {
-        if (plantId && (0, tenantContext_js_1.isValidUuid)(plantId)) {
-            const checkP = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.plants WHERE id = ${plantId} LIMIT 1`);
-            const pRows = checkP?.rows || (Array.isArray(checkP) ? checkP : []);
-            if (pRows?.[0]?.id) {
-                validPlant = pRows[0].id;
-            }
-        }
-        else {
-            const checkP2 = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.plants WHERE tenant_id = ${validTenant} LIMIT 1`);
-            const pRows2 = checkP2?.rows || (Array.isArray(checkP2) ? checkP2 : []);
-            if (pRows2?.[0]?.id) {
-                validPlant = pRows2[0].id;
-            }
-        }
+    const checkT = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.tenants WHERE id = ${tenantId} LIMIT 1`);
+    const tRows = checkT?.rows || (Array.isArray(checkT) ? checkT : []);
+    if (!tRows?.[0]?.id)
+        throw new AppError_js_1.ValidationError("Organization not found.");
+    const validTenant = tRows[0].id;
+    let validPlant = null;
+    if (plantId && (0, tenantContext_js_1.isValidUuid)(plantId)) {
+        const checkP = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.plants WHERE id = ${plantId} AND tenant_id = ${validTenant} LIMIT 1`);
+        const pRows = checkP?.rows || (Array.isArray(checkP) ? checkP : []);
+        if (!pRows?.[0]?.id)
+            throw new AppError_js_1.ValidationError("Selected plant does not belong to your organization.");
+        validPlant = pRows[0].id;
     }
-    catch (e) { }
-    return { validTenant, validPlant };
+    else {
+        const checkP2 = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.plants WHERE tenant_id = ${validTenant} ORDER BY created_at ASC LIMIT 1`);
+        const pRows2 = checkP2?.rows || (Array.isArray(checkP2) ? checkP2 : []);
+        validPlant = pRows2?.[0]?.id || null;
+    }
+    return { validTenant, validPlant: validPlant };
 }
 async function createLiveNotification(payload) {
     try {
@@ -493,7 +488,7 @@ class DashboardsService {
     // ─── H/B (HOUR-BY-HOUR) MANAGEMENT (POSTGRESQL CONNECTED) ───────────────────
     async getHbLogs(tenantId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const rows = await database_js_1.db
                 .select()
                 .from(plantManager_js_1.pmHbLogs)
@@ -542,7 +537,7 @@ class DashboardsService {
     }
     async saveHbRecord(tenantId, payload) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const target = Number(payload.target) || 3000;
             const actual = Number(payload.actual) || 0;
             const variance = actual - target;
@@ -639,7 +634,7 @@ class DashboardsService {
         }
     }
     async recalculateCatchUp(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const rows = await database_js_1.db.select().from(plantManager_js_1.pmHbLogs).where((0, drizzle_orm_1.eq)(plantManager_js_1.pmHbLogs.tenantId, validTenant));
         const totalTarget = rows.reduce((s, l) => s + (l.targetUnits || 0), 0);
         const totalActual = rows.reduce((s, l) => s + (l.actualUnits || 0), 0);
@@ -656,7 +651,7 @@ class DashboardsService {
         };
     }
     async bulkReconcileShift(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const rows = await database_js_1.db.select().from(plantManager_js_1.pmHbLogs).where((0, drizzle_orm_1.eq)(plantManager_js_1.pmHbLogs.tenantId, validTenant));
         const totalTarget = rows.reduce((s, l) => s + (l.targetUnits || 0), 0);
         const totalActual = rows.reduce((s, l) => s + (l.actualUnits || 0), 0);
@@ -692,7 +687,7 @@ class DashboardsService {
     }
     // ─── DOWNTIME & LOSS (RCA 2.0) ───────────────────────────────────────────────
     async getDowntimeLogs(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const rows = await database_js_1.db
                 .select()
@@ -752,19 +747,25 @@ class DashboardsService {
         }
     }
     async logBreakdown(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             // Find default plant & line
             const [plantRow] = await database_js_1.db.select().from(tenants_js_1.plants).where((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, validTenant)).limit(1);
             const [lineRow] = await database_js_1.db.select().from(masterData_js_1.productionLines).where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, validTenant)).limit(1);
-            const defaultPlantId = plantRow?.id || "bead41e2-b735-41b8-bd00-bdba1682fb6a";
-            const defaultLineId = lineRow?.id || "f6700749-b839-4730-9bcb-4ff22decfd6c";
+            const defaultPlantId = (0, tenantContext_js_1.requirePlantRef)(plantRow?.id);
+            if (!lineRow?.id)
+                throw new AppError_js_1.ValidationError("No production line is configured for this company.");
+            const defaultLineId = lineRow.id;
             // Find asset
             const allAssets = await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, validTenant));
             const matchedAsset = allAssets.find(a => (payload.assetId && a.id === payload.assetId) ||
                 (payload.assetId && a.assetCode === payload.assetId) ||
                 (payload.assetName && a.name.toLowerCase().includes(payload.assetName.toLowerCase())) ||
-                (payload.assetName && payload.assetName.toLowerCase().includes(a.name.toLowerCase()))) || allAssets[0];
+                (payload.assetName && payload.assetName.toLowerCase().includes(a.name.toLowerCase())));
+            // Never attribute a breakdown to an arbitrary asset.
+            if ((payload.assetId || payload.assetName) && !matchedAsset) {
+                throw new AppError_js_1.ValidationError(`Asset "${payload.assetId || payload.assetName}" was not found for this company.`);
+            }
             const [created] = await database_js_1.db
                 .insert(production_js_1.downtimeLogs)
                 .values({
@@ -812,11 +813,11 @@ class DashboardsService {
         }
         catch (err) {
             console.error("[logBreakdown] Error inserting into PostgreSQL:", err.message);
-            throw new Error(`Failed to log breakdown in database: ${err.message}`);
+            throw err;
         }
     }
     async acknowledgeDowntime(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             if ((0, tenantContext_js_1.isValidUuid)(id)) {
                 await database_js_1.db
@@ -844,10 +845,10 @@ class DashboardsService {
         }
     }
     async dispatchTech(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const [plantRow] = await database_js_1.db.select().from(tenants_js_1.plants).where((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, validTenant)).limit(1);
-            const defaultPlantId = plantRow?.id || "bead41e2-b735-41b8-bd00-bdba1682fb6a";
+            const defaultPlantId = (0, tenantContext_js_1.requirePlantRef)(plantRow?.id);
             const allAssets = await database_js_1.db.select().from(masterData_js_1.assets).where((0, drizzle_orm_1.eq)(masterData_js_1.assets.tenantId, validTenant));
             const matchedAsset = allAssets.find(a => (payload.assetName && a.name.toLowerCase().includes(payload.assetName.toLowerCase())) ||
                 (payload.assetName && payload.assetName.toLowerCase().includes(a.name.toLowerCase()))) || allAssets[0];
@@ -912,7 +913,7 @@ class DashboardsService {
         }
     }
     async resolveDowntime(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             if ((0, tenantContext_js_1.isValidUuid)(id)) {
                 await database_js_1.db
@@ -935,7 +936,7 @@ class DashboardsService {
         }
     }
     async deleteDowntimeLog(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             if ((0, tenantContext_js_1.isValidUuid)(id)) {
                 await database_js_1.db
@@ -1006,7 +1007,7 @@ class DashboardsService {
         ];
     }
     async getChangeoverStatus(tenantId, targetSkuId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const skusRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, sku_code, name, category FROM skus WHERE tenant_id = ${validTenant}`);
             const ordersRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, order_number, sku_id, status FROM production_orders WHERE tenant_id = ${validTenant}`);
@@ -1043,7 +1044,7 @@ class DashboardsService {
         return { ...this.changeoverSession };
     }
     async startChangeover(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         this.changeoverSession.active = true;
         this.changeoverSession.activeStep = 0;
         this.changeoverSession.startedAt = new Date().toISOString();
@@ -1085,7 +1086,7 @@ class DashboardsService {
         };
     }
     async finishChangeover(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const finishedAt = new Date().toISOString();
         try {
             await database_js_1.db
@@ -1114,7 +1115,7 @@ class DashboardsService {
         return result;
     }
     async logChangeoverDelay(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db.insert(common_js_1.notifications).values({
                 tenantId: validTenant,
@@ -1441,7 +1442,7 @@ class DashboardsService {
     }
     // ─── Staffing & Roster Allocation ──────────────────────────────────────────
     async getStaffingRoster(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, name, designation, shift_code, is_available, certifications FROM staff WHERE tenant_id = ${validTenant} ORDER BY created_at DESC`);
             const rows = res.rows || [];
@@ -1465,7 +1466,7 @@ class DashboardsService {
         }
     }
     async addStaffOperator(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const empCode = `EMP-${Math.floor(1000 + Math.random() * 9000)}`;
             const certsJson = JSON.stringify({
@@ -1474,7 +1475,7 @@ class DashboardsService {
                 qualificationStatus: "Certified"
             });
             const [plantRow] = (await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM plants WHERE tenant_id = ${validTenant} LIMIT 1`)).rows;
-            const defaultPlantId = plantRow?.id || "bead41e2-b735-41b8-bd00-bdba1682fb6a";
+            const defaultPlantId = (0, tenantContext_js_1.requirePlantRef)(plantRow?.id);
             const res = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         INSERT INTO staff (tenant_id, plant_id, employee_code, name, designation, shift_code, is_available, certifications)
         VALUES (${validTenant}, ${defaultPlantId}, ${empCode}, ${payload.name}, ${payload.role || "Operator"}, 'Shift A', true, ${certsJson}::jsonb)
@@ -1497,7 +1498,7 @@ class DashboardsService {
         }
     }
     async deleteStaffOperator(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `DELETE FROM staff WHERE id = ${id} AND tenant_id = ${validTenant}`);
             return { message: `Operator record deleted from PostgreSQL database.` };
@@ -1537,7 +1538,7 @@ class DashboardsService {
     }
     // ─── Production Performance & Pace Analytics ──────────────────────────────
     async getProductionPerformance(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const ordersRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         SELECT po.id, po.order_number, po.target_quantity, po.produced_quantity, po.notes, s.name as product_name, s.uom
@@ -1593,7 +1594,7 @@ class DashboardsService {
         };
     }
     async applyTargetOverride(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             if (payload.orderNumber) {
                 await database_js_1.db.execute((0, drizzle_orm_1.sql) `
@@ -1629,7 +1630,7 @@ class DashboardsService {
     }
     // ─── Schedule Recovery Management ──────────────────────────────────────────
     async getRecoveryStatus(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         let deficitUnits = 0;
         let reason = "No active line breakdown. Production running on schedule.";
         // 1. Get Production Deficit
@@ -1696,7 +1697,7 @@ class DashboardsService {
         };
     }
     async activateCountermeasure(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const newId = `ACT-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
         try {
             await database_js_1.db.insert(plantManager_js_1.pmRecoveryPlans).values({
@@ -1725,7 +1726,7 @@ class DashboardsService {
         };
     }
     async submitRecoveryProposal(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const newId = `REC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
         try {
             await database_js_1.db.insert(plantManager_js_1.pmRecoveryPlans).values({
@@ -1894,7 +1895,7 @@ class DashboardsService {
     }
     // ─── Line Lead Notifications ──────────────────────────────────────────────
     async getNotifications(tenantId, role = "LINELEAD") {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const rows = await database_js_1.db
                 .select()
@@ -1919,7 +1920,7 @@ class DashboardsService {
         return [];
     }
     async createNotification(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const inserted = await database_js_1.db.insert(common_js_1.notifications).values({
                 tenantId: validTenant,
@@ -1940,7 +1941,7 @@ class DashboardsService {
         }
     }
     async markNotificationRead(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             if ((0, tenantContext_js_1.isValidUuid)(String(id))) {
                 await database_js_1.db.update(common_js_1.notifications)
@@ -1954,7 +1955,7 @@ class DashboardsService {
         return { message: `Notification marked as read.`, id, read: true };
     }
     async deleteNotification(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             if ((0, tenantContext_js_1.isValidUuid)(String(id))) {
                 await database_js_1.db.delete(common_js_1.notifications)
@@ -1967,7 +1968,7 @@ class DashboardsService {
         return { message: `Notification deleted.`, id };
     }
     async markAllNotificationsRead(tenantId, role = "LINELEAD") {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db.update(common_js_1.notifications)
                 .set({ isRead: true })
@@ -1979,7 +1980,7 @@ class DashboardsService {
         return { message: "All notifications marked as read.", success: true };
     }
     async clearAllNotifications(tenantId, role = "LINELEAD") {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db.delete(common_js_1.notifications)
                 .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(common_js_1.notifications.tenantId, validTenant), (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(common_js_1.notifications.targetRole, role), (0, drizzle_orm_1.eq)(common_js_1.notifications.targetRole, "ALL"))));
@@ -2057,7 +2058,7 @@ class DashboardsService {
         return list;
     }
     async getUserProfile(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         let certsList = [];
         let userObj = {
             id: "EMP-1048",
@@ -2106,7 +2107,7 @@ class DashboardsService {
                 };
                 const [inserted] = await database_js_1.db.insert(masterData_js_1.staff).values({
                     tenantId: validTenant,
-                    plantId: "bead41e2-b735-41b8-bd00-bdba1682fb6a",
+                    plantId: await (0, tenantContext_js_1.resolvePlantId)(validTenant),
                     employeeCode: "EMP-1048",
                     name: userObj.name || "Ayush Patel",
                     designation: "Aseptic Line Lead",
@@ -2154,7 +2155,7 @@ class DashboardsService {
     }
     // ─── Operator Dashboard & HMI Console ──────────────────────────────────────
     async getOperatorDashboard(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             // 1. Query active/running production order from public.production_orders joined with public.skus and public.production_lines
             const poRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
@@ -2411,7 +2412,7 @@ class DashboardsService {
         }
     }
     async logOperatorMicroStop(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const [plant] = await database_js_1.db.select().from(tenants_js_1.plants).where((0, drizzle_orm_1.eq)(tenants_js_1.plants.tenantId, validTenant)).limit(1);
         const [line] = plant
             ? await database_js_1.db.select().from(masterData_js_1.productionLines).where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.plantId, plant.id)).limit(1)
@@ -2442,7 +2443,7 @@ class DashboardsService {
         };
     }
     async updateJobStatus(tenantId, jobId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             let dbStatus = payload.status.toUpperCase();
             if (dbStatus === 'PAUSED')
@@ -3228,7 +3229,7 @@ class DashboardsService {
         }
     }
     async submitProductionLog(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const goodUnits = Number(payload.goodUnits || 0);
         const scrapUnits = Number(payload.scrapUnits || 0);
         const reworkUnits = Number(payload.reworkUnits || 0);
@@ -3314,7 +3315,7 @@ class DashboardsService {
         };
     }
     async logScrapDefect(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const scrapAdd = Number(payload.scrapAdd || 0);
         try {
             let userId = null;
@@ -3713,7 +3714,7 @@ class DashboardsService {
         };
     }
     async confirmMaterialReceipt(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const existing = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         SELECT comments FROM public.digital_signatures
@@ -3745,7 +3746,7 @@ class DashboardsService {
         };
     }
     async deleteMaterialRequisition(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db.execute((0, drizzle_orm_1.sql) `
         DELETE FROM public.digital_signatures
@@ -3772,7 +3773,7 @@ class DashboardsService {
         };
     }
     async parseBarcode(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const code = (payload.code || "LOT-ORG-442").trim();
         try {
             // 1. Search in public.inventory_lots
@@ -3869,23 +3870,33 @@ class DashboardsService {
             };
         }
     }
-    async attachLotToBatch(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
-        const plantId = "bead41e2-b735-41b8-bd00-bdba1682fb6a";
-        const userId = "cf3c7dac-b8a0-4751-927c-1793206d2001";
-        try {
-            await database_js_1.db.execute((0, drizzle_orm_1.sql) `
-        INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
-        VALUES (${validTenant}, ${plantId}, ${userId}, 'LOT_BATCH_BINDING', ${payload.lotId || 'LOT-ORG-442'}, 'LOT_VERIFIED_AND_BOUND', ${'Lot Tag ' + (payload.lotId || 'LOT-ORG-442') + ' verified and attached to Active Batch ' + (payload.batchId || 'BAT-2026-904')}, NOW())
-      `);
+    async attachLotToBatch(tenantId, payload, userId) {
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
+        const lotRef = String(payload?.lotId || "").trim();
+        const batchRef = String(payload?.batchId || "").trim();
+        if (!lotRef || !batchRef)
+            throw new AppError_js_1.ValidationError("Lot and batch are both required to bind a lot to a batch.");
+        if (!userId || !(0, tenantContext_js_1.isValidUuid)(userId))
+            throw new AppError_js_1.ValidationError("Authenticated user is required to sign the lot binding.");
+        const lotRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, lot_number, plant_id, status FROM public.inventory_lots WHERE tenant_id = ${validTenant} AND (id::text = ${lotRef} OR lot_number = ${lotRef}) LIMIT 1`);
+        const lot = (lotRes.rows || lotRes)[0];
+        if (!lot)
+            throw new AppError_js_1.NotFoundError("Lot", `Lot "${lotRef}" was not found for this company.`);
+        if (!["RELEASED", "AVAILABLE", "ACTIVE", "APPROVED"].includes(String(lot.status || "").toUpperCase())) {
+            throw new AppError_js_1.BusinessRuleError(`Lot ${lot.lot_number} is ${lot.status}; only QA-released lots can be bound to a batch.`);
         }
-        catch (err) {
-            console.warn("[attachLotToBatch] DB error:", err.message);
-        }
+        const batchRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, batch_number, plant_id FROM public.batches WHERE tenant_id = ${validTenant} AND (id::text = ${batchRef} OR batch_number = ${batchRef}) LIMIT 1`);
+        const batch = (batchRes.rows || batchRes)[0];
+        if (!batch)
+            throw new AppError_js_1.NotFoundError("Batch", `Batch "${batchRef}" was not found for this company.`);
+        await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+      INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
+      VALUES (${validTenant}, ${batch.plant_id || lot.plant_id}, ${userId}, 'LOT_BATCH_BINDING', ${lot.lot_number}, 'LOT_VERIFIED_AND_BOUND', ${'Lot ' + lot.lot_number + ' verified and attached to batch ' + batch.batch_number}, NOW())
+    `);
         return {
-            lotId: payload.lotId,
-            batchId: payload.batchId,
-            message: `Lot Tag ${payload.lotId || "LOT-ORG-442"} verified and attached to Active Batch ${payload.batchId || "BAT-2026-904"}. Traceability record updated.`
+            lotId: lot.lot_number,
+            batchId: batch.batch_number,
+            message: `Lot ${lot.lot_number} verified and attached to batch ${batch.batch_number}.`
         };
     }
     // ─── Operator Report Issue & Safety Exception ──────────────────────────────
@@ -4427,26 +4438,26 @@ class DashboardsService {
             const lines = await database_js_1.db
                 .select()
                 .from(masterData_js_1.productionLines)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+                .where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
             const totalLines = lines.length;
             const activeLines = lines.filter(l => l.status === "RUNNING" || l.status === "ACTIVE").length;
             // Critical alarms: P1 work orders + open breakdowns + active exceptions
             const [p1Wos] = await database_js_1.db
                 .select({ count: (0, drizzle_orm_1.sql) `count(*)` })
                 .from(maintenance_js_1.workOrders)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(maintenance_js_1.workOrders.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.sql) `${maintenance_js_1.workOrders.priority} IN ('P1_CRITICAL', 'CRITICAL', 'P1')`, (0, drizzle_orm_1.sql) `${maintenance_js_1.workOrders.status} IN ('OPEN', 'IN_PROGRESS', 'DRAFT')`));
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(maintenance_js_1.workOrders.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.sql) `${maintenance_js_1.workOrders.priority} IN ('P1_CRITICAL', 'CRITICAL', 'P1')`, (0, drizzle_orm_1.sql) `${maintenance_js_1.workOrders.status} IN ('OPEN', 'IN_PROGRESS', 'DRAFT')`));
             const [openBreakdowns] = await database_js_1.db
                 .select({ count: (0, drizzle_orm_1.sql) `count(*)` })
                 .from(production_js_1.downtimeLogs)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(production_js_1.downtimeLogs.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.sql) `${production_js_1.downtimeLogs.endTime} IS NULL`));
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(production_js_1.downtimeLogs.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.sql) `${production_js_1.downtimeLogs.endTime} IS NULL`));
             const [activeP1Exceptions] = await database_js_1.db
                 .select({ count: (0, drizzle_orm_1.sql) `count(*)` })
                 .from(common_js_1.exceptions)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(common_js_1.exceptions.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.eq)(common_js_1.exceptions.severity, "P1"), (0, drizzle_orm_1.sql) `${common_js_1.exceptions.status} NOT IN ('RESOLVED', 'Resolved')`));
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(common_js_1.exceptions.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.eq)(common_js_1.exceptions.severity, "P1"), (0, drizzle_orm_1.sql) `${common_js_1.exceptions.status} NOT IN ('RESOLVED', 'Resolved')`));
             const [activePmP1Exceptions] = await database_js_1.db
                 .select({ count: (0, drizzle_orm_1.sql) `count(*)` })
                 .from(plantManager_js_1.pmExceptions)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(plantManager_js_1.pmExceptions.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.eq)(plantManager_js_1.pmExceptions.severity, "P1"), (0, drizzle_orm_1.sql) `${plantManager_js_1.pmExceptions.status} NOT IN ('Resolved', 'RESOLVED')`));
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(plantManager_js_1.pmExceptions.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.eq)(plantManager_js_1.pmExceptions.severity, "P1"), (0, drizzle_orm_1.sql) `${plantManager_js_1.pmExceptions.status} NOT IN ('Resolved', 'RESOLVED')`));
             const criticalAlarmsP1 = Number(p1Wos?.count || 0) +
                 Number(openBreakdowns?.count || 0) +
                 Number(activeP1Exceptions?.count || 0) +
@@ -4455,19 +4466,19 @@ class DashboardsService {
             const [activeHoldsRes] = await database_js_1.db
                 .select({ count: (0, drizzle_orm_1.sql) `count(*)` })
                 .from(quality_js_1.qualityHolds)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(quality_js_1.qualityHolds.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.sql) `${quality_js_1.qualityHolds.status} = 'ACTIVE_HOLD'`));
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(quality_js_1.qualityHolds.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.sql) `${quality_js_1.qualityHolds.status} = 'ACTIVE_HOLD'`));
             const activeHolds = Number(activeHoldsRes?.count || 0);
             // Pending approvals from Supervisor's shift_approvals queue
             const [pendingApprovalsRes] = await database_js_1.db
                 .select({ count: (0, drizzle_orm_1.sql) `count(*)` })
                 .from(common_js_1.shiftApprovals)
-                .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(common_js_1.shiftApprovals.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.sql) `${common_js_1.shiftApprovals.status} IN ('PENDING', 'CLARIFICATION')`));
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(common_js_1.shiftApprovals.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.sql) `${common_js_1.shiftApprovals.status} IN ('PENDING', 'CLARIFICATION')`));
             const pendingApprovals = Number(pendingApprovalsRes?.count || 0);
             // Shift Lead & Handoff status from pm_shift_handoffs
             const [latestHandoff] = await database_js_1.db
                 .select()
                 .from(plantManager_js_1.pmShiftHandoffs)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(plantManager_js_1.pmShiftHandoffs.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`)
+                .where((0, drizzle_orm_1.eq)(plantManager_js_1.pmShiftHandoffs.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))
                 .orderBy((0, drizzle_orm_1.desc)(plantManager_js_1.pmShiftHandoffs.createdAt))
                 .limit(1);
             let shiftLead = latestHandoff?.handedOverBy || latestHandoff?.receivedBy;
@@ -4476,7 +4487,7 @@ class DashboardsService {
                 const [firstUser] = await database_js_1.db
                     .select()
                     .from(users_js_1.users)
-                    .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(users_js_1.users.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`)
+                    .where((0, drizzle_orm_1.eq)(users_js_1.users.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))
                     .limit(1);
                 shiftLead = firstUser ? `${firstUser.firstName} ${firstUser.lastName}` : "Supervisor On Duty";
             }
@@ -4484,7 +4495,7 @@ class DashboardsService {
             const dbOrders = await database_js_1.db
                 .select()
                 .from(production_js_1.productionOrders)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`)
+                .where((0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))
                 .orderBy((0, drizzle_orm_1.desc)(production_js_1.productionOrders.createdAt))
                 .limit(10);
             const lineMap = new Map(lines.map(l => [l.id, l]));
@@ -4582,7 +4593,7 @@ class DashboardsService {
                 const staffRows = await database_js_1.db
                     .select()
                     .from(masterData_js_1.staff)
-                    .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+                    .where((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
                 if (staffRows.length > 0) {
                     const procStaff = staffRows.filter(s => {
                         const des = (s.designation || "").toLowerCase();
@@ -4613,7 +4624,7 @@ class DashboardsService {
                 const handoffRows = await database_js_1.db
                     .select()
                     .from(plantManager_js_1.pmShiftHandoffs)
-                    .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(plantManager_js_1.pmShiftHandoffs.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`)
+                    .where((0, drizzle_orm_1.eq)(plantManager_js_1.pmShiftHandoffs.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))
                     .orderBy((0, drizzle_orm_1.desc)(plantManager_js_1.pmShiftHandoffs.createdAt))
                     .limit(5);
                 stageHandoffs = handoffRows.map(h => ({
@@ -4639,13 +4650,13 @@ class DashboardsService {
                 const pmExcRows = await database_js_1.db
                     .select()
                     .from(plantManager_js_1.pmExceptions)
-                    .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(plantManager_js_1.pmExceptions.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.sql) `${plantManager_js_1.pmExceptions.status} NOT IN ('Resolved', 'RESOLVED')`))
+                    .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(plantManager_js_1.pmExceptions.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.sql) `${plantManager_js_1.pmExceptions.status} NOT IN ('Resolved', 'RESOLVED')`))
                     .orderBy((0, drizzle_orm_1.desc)(plantManager_js_1.pmExceptions.createdAt))
                     .limit(6);
                 const excRows = await database_js_1.db
                     .select()
                     .from(common_js_1.exceptions)
-                    .where((0, drizzle_orm_1.and)((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(common_js_1.exceptions.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`, (0, drizzle_orm_1.sql) `${common_js_1.exceptions.status} NOT IN ('RESOLVED', 'Resolved')`))
+                    .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(common_js_1.exceptions.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)), (0, drizzle_orm_1.sql) `${common_js_1.exceptions.status} NOT IN ('RESOLVED', 'Resolved')`))
                     .orderBy((0, drizzle_orm_1.desc)(common_js_1.exceptions.reportedAt))
                     .limit(6);
                 const combined = [
@@ -4762,12 +4773,12 @@ class DashboardsService {
             const lines = await database_js_1.db
                 .select()
                 .from(masterData_js_1.productionLines)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+                .where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
             // 1. Fetch real production orders from database
             const dbOrders = await database_js_1.db
                 .select()
                 .from(production_js_1.productionOrders)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`)
+                .where((0, drizzle_orm_1.eq)(production_js_1.productionOrders.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))
                 .orderBy((0, drizzle_orm_1.desc)(production_js_1.productionOrders.createdAt));
             const lineMap = new Map(lines.map(l => [l.id, l]));
             const results = [];
@@ -4795,12 +4806,12 @@ class DashboardsService {
         }
     }
     async createSupervisorDeptSchedule(tenantId, input) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         // 1. Resolve line
         const lines = await database_js_1.db
             .select()
             .from(masterData_js_1.productionLines)
-            .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+            .where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
         let targetLine = lines.find(l => l.id === input.lineId || l.code === input.lineId || l.name === input.lineId);
         if (!targetLine) {
             targetLine = lines[0];
@@ -4813,15 +4824,20 @@ class DashboardsService {
         const [firstSku] = await database_js_1.db
             .select({ id: masterData_js_1.skus.id })
             .from(masterData_js_1.skus)
-            .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`)
+            .where((0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))
             .limit(1);
-        const skuId = input.skuId && (0, tenantContext_js_1.isValidUuid)(input.skuId) ? input.skuId : (firstSku?.id || "ad766a63-81be-4f2a-8b9c-b86435003a00");
+        if (!input.skuId || !(0, tenantContext_js_1.isValidUuid)(input.skuId))
+            throw new AppError_js_1.ValidationError("A valid SKU is required for the production order.");
+        const [ownedSku] = await database_js_1.db.select({ id: masterData_js_1.skus.id }).from(masterData_js_1.skus).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.skus.id, input.skuId), (0, drizzle_orm_1.eq)(masterData_js_1.skus.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)))).limit(1);
+        if (!ownedSku)
+            throw new AppError_js_1.ValidationError("SKU was not found for this company.");
+        const skuId = ownedSku.id;
         // 2. Insert directly into PostgreSQL production_orders table
         const [insertedOrder] = await database_js_1.db
             .insert(production_js_1.productionOrders)
             .values({
             tenantId: validTenant,
-            plantId: targetLine?.plantId || "bead41e2-b735-41b8-bd00-bdba1682fb6a",
+            plantId: (0, tenantContext_js_1.requirePlantRef)(targetLine?.plantId),
             lineId: targetLine.id,
             skuId,
             orderNumber,
@@ -5064,7 +5080,7 @@ class DashboardsService {
         };
     }
     async updateSupervisorWorkforceEmployee(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         // Find staff by id or employee_code
         let target = await database_js_1.db.query.staff.findFirst({
             where: (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant), (0, drizzle_orm_1.sql) `(${masterData_js_1.staff.id}::text = ${id} OR ${masterData_js_1.staff.employeeCode} = ${id})`)
@@ -5106,7 +5122,7 @@ class DashboardsService {
         };
     }
     async assignSupervisorWorkforceSkill(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const target = await database_js_1.db.query.staff.findFirst({
             where: (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant), (0, drizzle_orm_1.sql) `(${masterData_js_1.staff.id}::text = ${id} OR ${masterData_js_1.staff.employeeCode} = ${id})`)
         });
@@ -5128,7 +5144,7 @@ class DashboardsService {
         };
     }
     async assignSupervisorWorkforceTraining(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const target = await database_js_1.db.query.staff.findFirst({
             where: (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant), (0, drizzle_orm_1.sql) `(${masterData_js_1.staff.id}::text = ${id} OR ${masterData_js_1.staff.employeeCode} = ${id})`)
         });
@@ -5159,7 +5175,7 @@ class DashboardsService {
     // ─── Operations Supervisor Labour Time & Allocations ───────────────────────
     async getSupervisorLabourTime(tenantId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             // 1. Fetch live staff from PostgreSQL database
             const staffList = await database_js_1.db
                 .select()
@@ -5169,7 +5185,7 @@ class DashboardsService {
             const linesList = await database_js_1.db
                 .select()
                 .from(masterData_js_1.productionLines)
-                .where((0, tenantContext_js_1.isValidUuid)(tenantId) ? (0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, tenantId) : (0, drizzle_orm_1.sql) `1=1`);
+                .where((0, drizzle_orm_1.eq)(masterData_js_1.productionLines.tenantId, (0, tenantContext_js_1.requireTenantId)(tenantId)));
             // 3. Fetch real shift production logs from database
             const logs = await database_js_1.db
                 .select()
@@ -5441,7 +5457,7 @@ class DashboardsService {
     // ─── Operations Supervisor Live H/B Management ─────────────────────────────
     async getSupervisorLiveHB(tenantId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const staffList = await database_js_1.db.select().from(masterData_js_1.staff).where((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant));
             const today = new Date().toISOString().substring(0, 10);
             // Check manually logged hourly intervals from pm_hb_logs
@@ -5494,7 +5510,7 @@ class DashboardsService {
         }
     }
     async logSupervisorHB(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const id = `HB-${Date.now().toString().slice(-6)}`;
         const planned = Number(payload.plannedHB) || 1;
         const actual = Number(payload.actualHB) || 1;
@@ -5595,7 +5611,7 @@ class DashboardsService {
     // ─── Operations Supervisor Skills & Competency Matrix ──────────────────────
     async getSupervisorSkills(tenantId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const staffList = await database_js_1.db.select().from(masterData_js_1.staff).where((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant));
             const skillsList = [];
             staffList.forEach((s, idx) => {
@@ -5641,7 +5657,7 @@ class DashboardsService {
         }
     }
     async addSupervisorSkill(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const id = `SKL-0${Math.floor(10 + Math.random() * 90)}`;
         try {
             const searchEmp = payload.employee || payload.employeeId || "";
@@ -5679,7 +5695,7 @@ class DashboardsService {
                 };
                 await database_js_1.db.insert(masterData_js_1.staff).values({
                     tenantId: validTenant,
-                    plantId: "bead41e2-b735-41b8-bd00-bdba1682fb6a",
+                    plantId: await (0, tenantContext_js_1.resolvePlantId)(validTenant),
                     name: payload.employee || "Staff Operator",
                     employeeCode: payload.employeeId || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
                     designation: "Operator / Line Staff",
@@ -5699,7 +5715,7 @@ class DashboardsService {
         };
     }
     async updateSupervisorSkillLevel(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const searchEmp = payload.employee || payload.employeeId || "";
             const target = await database_js_1.db.query.staff.findFirst({
@@ -5734,7 +5750,7 @@ class DashboardsService {
     // ─── Operations Supervisor Training & Certifications ───────────────────────
     async getSupervisorTraining(tenantId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const staffList = await database_js_1.db.select().from(masterData_js_1.staff).where((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant));
             const trainingList = [];
             staffList.forEach((s, idx) => {
@@ -5779,7 +5795,7 @@ class DashboardsService {
         }
     }
     async addSupervisorTraining(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const id = `TRN-0${Math.floor(10 + Math.random() * 90)}`;
         try {
             const searchEmp = payload.employee || payload.employeeId || "";
@@ -5813,7 +5829,7 @@ class DashboardsService {
                 };
                 await database_js_1.db.insert(masterData_js_1.staff).values({
                     tenantId: validTenant,
-                    plantId: "bead41e2-b735-41b8-bd00-bdba1682fb6a",
+                    plantId: await (0, tenantContext_js_1.resolvePlantId)(validTenant),
                     name: payload.employee || "Staff Operator",
                     employeeCode: payload.employeeId || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
                     designation: "Operator / Line Staff",
@@ -5833,7 +5849,7 @@ class DashboardsService {
         };
     }
     async completeSupervisorTraining(tenantId, id, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const searchEmp = payload.employee || payload.employeeId || "";
             const target = await database_js_1.db.query.staff.findFirst({
@@ -5885,7 +5901,7 @@ class DashboardsService {
     // ─── Operations Supervisor Labour Productivity ──────────────────────────────
     async getSupervisorProductivity(tenantId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const staffList = await database_js_1.db.select().from(masterData_js_1.staff).where((0, drizzle_orm_1.eq)(masterData_js_1.staff.tenantId, validTenant));
             const employees = staffList.map(s => {
                 const certs = s.certifications || {};
@@ -6862,7 +6878,7 @@ class DashboardsService {
     }
     // ─── Operations Supervisor Departmental Recovery Steering ─────────────────
     async getSupervisorRecoveryCountermeasures(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const rows = await database_js_1.db
                 .select()
@@ -6989,7 +7005,7 @@ class DashboardsService {
         }
     }
     async createSupervisorRecoveryCountermeasure(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const id = `REC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
         const inserted = await database_js_1.db.insert(plantManager_js_1.pmRecoveryPlans).values({
             id,
@@ -7012,7 +7028,7 @@ class DashboardsService {
         };
     }
     async deleteSupervisorRecoveryCountermeasure(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db
                 .delete(plantManager_js_1.pmRecoveryPlans)
@@ -7028,7 +7044,7 @@ class DashboardsService {
     }
     // ─── Operations Supervisor Pending Shift Approvals ─────────────────────────
     async getSupervisorApprovals(tenantId) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             const rows = await database_js_1.db
                 .select()
@@ -7054,7 +7070,7 @@ class DashboardsService {
         }
     }
     async createSupervisorApproval(tenantId, payload) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const id = `APP-${Math.floor(905 + Math.random() * 90)}`;
         const inserted = await database_js_1.db.insert(common_js_1.shiftApprovals).values({
             id,
@@ -7144,7 +7160,7 @@ class DashboardsService {
         }
     }
     async rejectSupervisorApproval(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db
                 .update(common_js_1.shiftApprovals)
@@ -7164,7 +7180,7 @@ class DashboardsService {
         }
     }
     async clarifySupervisorApproval(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db
                 .update(common_js_1.shiftApprovals)
@@ -7224,7 +7240,7 @@ class DashboardsService {
         }
     }
     async deleteSupervisorApproval(tenantId, id) {
-        const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
         try {
             await database_js_1.db
                 .delete(common_js_1.shiftApprovals)
@@ -7617,7 +7633,7 @@ class DashboardsService {
     // ─── Supervisor Profile ───────────────────────────────────────────────────
     async getSupervisorProfile(tenantId, userId) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             // 1. Fetch Operations Supervisor from public.users table
             let userRecord = null;
             if (userId && (0, tenantContext_js_1.isValidUuid)(userId)) {
@@ -7816,9 +7832,9 @@ class DashboardsService {
     }
     async completeBatchAndCreateWip(tenantId, payload) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const pRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.plants WHERE tenant_id = ${validTenant}::uuid LIMIT 1`);
-            const plantId = pRes?.rows?.[0]?.id || "6869789b-32d4-4911-bf29-74a9e338f14a";
+            const plantId = (0, tenantContext_js_1.requirePlantRef)(pRes?.rows?.[0]?.id);
             const bNumber = payload.batchNumber || "BAT-MEAT-2026-01";
             const lotNumber = `WIP-MEAT-${Math.floor(1000 + Math.random() * 9000)}`;
             const volume = Number(payload.volumeLbs || payload.volumeLiters || 8450);
@@ -7934,9 +7950,9 @@ class DashboardsService {
     }
     async finishRunAndCreateFgPallet(tenantId, payload) {
         try {
-            const validTenant = (0, tenantContext_js_1.isValidUuid)(tenantId) ? tenantId : "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+            const validTenant = (0, tenantContext_js_1.requireTenantId)(tenantId);
             const pRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id FROM public.plants WHERE tenant_id = ${validTenant}::uuid LIMIT 1`);
-            const plantId = pRes?.rows?.[0]?.id || "6869789b-32d4-4911-bf29-74a9e338f14a";
+            const plantId = (0, tenantContext_js_1.requirePlantRef)(pRes?.rows?.[0]?.id);
             const ordNum = payload.orderNumber || "PO-MEAT-2026-01";
             const palletNumber = `FG-PALLET-${Math.floor(1000 + Math.random() * 9000)}`;
             const cases = Number(payload.totalCases) || 80;
@@ -7975,25 +7991,25 @@ class DashboardsService {
     // ─── Shift Labour Staffing & Line Allocations ─────────────────────────────
     async getLabourAllocations(tenantId, shift = "Shift A") {
         try {
-            let query = `SELECT * FROM public.labour_allocations`;
-            const params = [];
+            // Company-scoped: rows without a tenant (legacy demo rows) are never shown to a company.
+            let query = `SELECT * FROM public.labour_allocations WHERE tenant_id = $1`;
+            const params = [(0, tenantContext_js_1.requireTenantId)(tenantId)];
             if (shift && shift !== "ALL") {
                 params.push(shift);
-                query += ` WHERE shift = $1`;
+                query += ` AND shift = $2`;
             }
             query += ` ORDER BY created_at ASC`;
             const { rows } = await database_js_1.pool.query(query, params);
             // Compute dynamic KPIs based on active allocations
             const totalRequired = rows.reduce((acc, r) => acc + (Number(r.required) || 0), 0);
             const totalAssigned = rows.reduce((acc, r) => acc + (Number(r.assigned) || 0), 0);
-            const attendancePct = totalRequired > 0 ? Math.min(100, Math.round((totalAssigned / totalRequired) * 100)) : 100;
+            const attendancePct = totalRequired > 0 ? Math.min(100, Math.round((totalAssigned / totalRequired) * 100)) : 0;
             const mannedCount = rows.filter((r) => Number(r.assigned) >= Number(r.required)).length;
-            const healthPct = rows.length > 0 ? Math.round((mannedCount / rows.length) * 100) : 100;
+            const healthPct = rows.length > 0 ? Math.round((mannedCount / rows.length) * 100) : 0;
             const understaffedCount = rows.filter((r) => Number(r.assigned) < Number(r.required)).length;
             const uniqueSupervisors = new Set(rows.map((r) => r.supervisor).filter(Boolean)).size;
-            const taktUtilization = totalRequired > 0
-                ? Math.min(99.5, Math.max(70.0, Number((94.2 * (totalAssigned / totalRequired)).toFixed(1))))
-                : 94.2;
+            // Staffing coverage only; there is no takt/throughput data behind this figure, so no invented baseline.
+            const taktUtilization = totalRequired > 0 ? Number(((totalAssigned / totalRequired) * 100).toFixed(1)) : 0;
             return {
                 allocations: rows.map((r) => ({
                     id: r.id,
@@ -8034,86 +8050,78 @@ class DashboardsService {
                     taktUtilization: {
                         value: `${taktUtilization}%`,
                         unit: "Productivity",
-                        trend: taktUtilization >= 90 ? "+2.0% above target" : "-3.5% below target",
+                        trend: totalRequired > 0 ? `${totalAssigned} of ${totalRequired} positions filled` : "No allocations yet",
                         isPositive: taktUtilization >= 90
                     }
                 }
             };
         }
         catch (err) {
-            console.warn("getLabourAllocations error:", err.message);
-            return {
-                allocations: [],
-                kpis: {
-                    totalPlantStaffing: { assigned: 0, required: 0, display: "0 / 0", unit: "Operators Present", trend: "No data", isPositive: true, attendancePct: 100 },
-                    lineStaffingHealth: { value: "100%", unit: "Manned", trend: "Nominal", isPositive: true },
-                    supervisorCoverage: { value: "0 / 0", unit: "Leads On-Site", trend: "Inactive", isPositive: true },
-                    taktUtilization: { value: "94.2%", unit: "Productivity", trend: "On target", isPositive: true }
-                }
-            };
+            console.error("getLabourAllocations error:", err.message);
+            throw err;
         }
     }
     async createLabourAllocation(tenantId, payload) {
-        const id = `ALC-${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 90)}`;
-        const line = String(payload.line || "Production Line").trim();
-        const shift = payload.shift || "Shift A";
-        const required = Number(payload.required) || 1;
-        const assigned = Number(payload.assigned) || 0;
-        const supervisor = String(payload.supervisor || "Area Supervisor").trim();
+        const tid = (0, tenantContext_js_1.requireTenantId)(tenantId);
+        const required = Number(payload.required);
+        const assigned = Number(payload.assigned ?? 0);
+        if (!Number.isFinite(required) || required < 1)
+            throw new AppError_js_1.ValidationError("Required headcount must be at least 1.");
+        if (!Number.isFinite(assigned) || assigned < 0)
+            throw new AppError_js_1.ValidationError("Assigned headcount cannot be negative.");
+        const shift = String(payload.shift || "").trim();
+        if (!shift)
+            throw new AppError_js_1.ValidationError("Shift is required.");
+        // Line must be a production line of this company.
+        const lineRef = String(payload.lineId || payload.line || "").trim();
+        if (!lineRef)
+            throw new AppError_js_1.ValidationError("Production line is required.");
+        const lineRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `
+      SELECT id, name, plant_id FROM public.production_lines
+       WHERE tenant_id = ${tid} AND (id::text = ${lineRef} OR name = ${lineRef} OR code = ${lineRef}) LIMIT 1`);
+        const line = (lineRes.rows || lineRes)[0];
+        if (!line)
+            throw new AppError_js_1.ValidationError(`Production line "${lineRef}" was not found for this company.`);
+        let supervisorId = null;
+        let supervisorName = String(payload.supervisor || "").trim();
+        if (payload.supervisorId) {
+            const supRes = await database_js_1.db.execute((0, drizzle_orm_1.sql) `SELECT id, TRIM(CONCAT(first_name, ' ', last_name)) AS name FROM public.users WHERE tenant_id = ${tid} AND id::text = ${String(payload.supervisorId)} LIMIT 1`);
+            const sup = (supRes.rows || supRes)[0];
+            if (!sup)
+                throw new AppError_js_1.ValidationError("Supervisor was not found for this company.");
+            supervisorId = sup.id;
+            supervisorName = supervisorName || sup.name;
+        }
+        const id = `ALC-${(0, node_crypto_1.randomUUID)().slice(0, 8).toUpperCase()}`;
         const status = assigned >= required ? "Full Coverage" : "Understaffed";
-        const notes = payload.notes || "";
-        const query = `
-      INSERT INTO public.labour_allocations (
-        id, shift, line, required, assigned, supervisor, status, notes
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      RETURNING *;
-    `;
-        const { rows } = await database_js_1.pool.query(query, [id, shift, line, required, assigned, supervisor, status, notes]);
+        const { rows } = await database_js_1.pool.query(`INSERT INTO public.labour_allocations (id, tenant_id, plant_id, shift, line, line_id, required, assigned, supervisor, supervisor_id, status, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`, [id, tid, line.plant_id, shift, line.name, line.id, required, assigned, supervisorName || null, supervisorId, status, payload.notes || ""]);
         return rows[0];
     }
     async updateLabourAllocation(tenantId, id, payload) {
-        const required = payload.required !== undefined ? Number(payload.required) : undefined;
-        const assigned = payload.assigned !== undefined ? Number(payload.assigned) : undefined;
-        const status = payload.status || (assigned !== undefined && required !== undefined ? (assigned >= required ? "Full Coverage" : "Understaffed") : undefined);
-        const updates = [];
-        const values = [];
-        let idx = 1;
-        if (payload.line) {
-            updates.push(`line = $${idx++}`);
-            values.push(payload.line);
-        }
-        if (payload.shift) {
-            updates.push(`shift = $${idx++}`);
-            values.push(payload.shift);
-        }
-        if (required !== undefined) {
-            updates.push(`required = $${idx++}`);
-            values.push(required);
-        }
-        if (assigned !== undefined) {
-            updates.push(`assigned = $${idx++}`);
-            values.push(assigned);
-        }
-        if (payload.supervisor) {
-            updates.push(`supervisor = $${idx++}`);
-            values.push(payload.supervisor);
-        }
-        if (status) {
-            updates.push(`status = $${idx++}`);
-            values.push(status);
-        }
-        if (payload.notes !== undefined) {
-            updates.push(`notes = $${idx++}`);
-            values.push(payload.notes);
-        }
-        updates.push(`updated_at = NOW()`);
-        values.push(id);
-        const query = `UPDATE public.labour_allocations SET ${updates.join(", ")} WHERE id = $${idx} RETURNING *;`;
-        const { rows } = await database_js_1.pool.query(query, values);
-        return rows[0] || { id, ...payload };
+        const tid = (0, tenantContext_js_1.requireTenantId)(tenantId);
+        const existing = await database_js_1.pool.query(`SELECT * FROM public.labour_allocations WHERE id = $1 AND tenant_id = $2`, [id, tid]);
+        const row = existing.rows[0];
+        if (!row)
+            throw new AppError_js_1.NotFoundError("Labour allocation", `Allocation "${id}" was not found for this company.`);
+        const required = payload.required !== undefined ? Number(payload.required) : Number(row.required);
+        const assigned = payload.assigned !== undefined ? Number(payload.assigned) : Number(row.assigned);
+        if (!Number.isFinite(required) || required < 1)
+            throw new AppError_js_1.ValidationError("Required headcount must be at least 1.");
+        if (!Number.isFinite(assigned) || assigned < 0)
+            throw new AppError_js_1.ValidationError("Assigned headcount cannot be negative.");
+        const status = payload.status || (assigned >= required ? "Full Coverage" : "Understaffed");
+        const { rows } = await database_js_1.pool.query(`UPDATE public.labour_allocations
+          SET shift = COALESCE($1, shift), required = $2, assigned = $3, supervisor = COALESCE($4, supervisor),
+              status = $5, notes = COALESCE($6, notes), updated_at = NOW()
+        WHERE id = $7 AND tenant_id = $8 RETURNING *`, [payload.shift || null, required, assigned, payload.supervisor || null, status, payload.notes ?? null, id, tid]);
+        return rows[0];
     }
     async deleteLabourAllocation(tenantId, id) {
-        await database_js_1.pool.query(`DELETE FROM public.labour_allocations WHERE id = $1`, [id]);
+        const tid = (0, tenantContext_js_1.requireTenantId)(tenantId);
+        const res = await database_js_1.pool.query(`DELETE FROM public.labour_allocations WHERE id = $1 AND tenant_id = $2`, [id, tid]);
+        if (!res.rowCount)
+            throw new AppError_js_1.NotFoundError("Labour allocation", `Allocation "${id}" was not found for this company.`);
         return { success: true, id, message: "Staff allocation record deleted." };
     }
 }

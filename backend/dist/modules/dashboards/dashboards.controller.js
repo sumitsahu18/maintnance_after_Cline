@@ -419,7 +419,7 @@ class DashboardsController {
     }
     async attachLotToBatch(request, reply) {
         const body = request.body || {};
-        const data = await dashboards_service_js_1.dashboardsService.attachLotToBatch(request.user.tenantId, body);
+        const data = await dashboards_service_js_1.dashboardsService.attachLotToBatch(request.user.tenantId, body, request.user.userId);
         return reply.code(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     // ─── Operator Report Issue & Safety Exception ──────────────────────────────

@@ -4,12 +4,34 @@ exports.qualityRoutes = qualityRoutes;
 const quality_controller_js_1 = require("./quality.controller.js");
 const authenticate_js_1 = require("../../middleware/authenticate.js");
 const authorize_js_1 = require("../../middleware/authorize.js");
+const AppError_js_1 = require("../../shared/errors/AppError.js");
 async function qualityRoutes(fastify) {
     fastify.addHook("preHandler", authenticate_js_1.authenticate);
     fastify.addHook("preHandler", (0, authorize_js_1.authorizeRoles)([
         "quality", "supervisor", "line_lead", "operator", "plant_manager",
         "admin", "company_admin", "system_admin", "super_admin", "master_admin",
     ]));
+    // QA decisions (release / reject / disposition / hold release / specification changes) belong to Quality.
+    // Floor roles keep read access and can still record CCP checks and raise holds.
+    const qaDecisionRoles = ["quality", "admin", "company_admin", "system_admin", "super_admin", "master_admin"];
+    const qaDecisionRoutes = [
+        /\/release\/authorize$/,
+        /\/release\/(approved|blocked)\/toggle$/,
+        /\/holds\/(release|review)$/,
+        /\/disposition\/(release|authorize)$/,
+        /\/specs(\/toggle-ccp)?$/,
+    ];
+    fastify.addHook("preHandler", async (request) => {
+        if (request.method === "GET")
+            return;
+        const url = request.url.split("?")[0];
+        if (!qaDecisionRoutes.some((rx) => rx.test(url)))
+            return;
+        const role = String(request.user?.role || "").toLowerCase();
+        if (!qaDecisionRoles.includes(role)) {
+            throw new AppError_js_1.ForbiddenError(`Access denied for role [${role}]: this is a Quality decision.`);
+        }
+    });
     fastify.get("/summary", { schema: { tags: ["Quality & QMS"], summary: "Quality Control Dashboard KPI Summary" } }, quality_controller_js_1.qualityController.getQualitySummary.bind(quality_controller_js_1.qualityController));
     fastify.get("/dashboard", { schema: { tags: ["Quality & QMS"], summary: "Quality Control Dashboard KPI Summary (Alias)" } }, quality_controller_js_1.qualityController.getQualitySummary.bind(quality_controller_js_1.qualityController));
     fastify.get("/ccp", { schema: { tags: ["Quality & QMS"], summary: "List Critical Control Point Checks" } }, quality_controller_js_1.qualityController.getCcpChecks.bind(quality_controller_js_1.qualityController));

@@ -353,6 +353,7 @@ export const NAVIGATION_CONFIG = {
   plant_manager: [
     { label: "Dashboard", path: "/command-center", icon: "LayoutDashboard" },
     { label: "Production Overview", path: "/production", icon: "Factory" },
+    { label: "Production Orders", path: "/production/orders", icon: "FileCheck" },
     { label: "Quality & Holds", path: "/quality/events/holds", icon: "AlertOctagon" },
     { label: "Maintenance & Downtime", path: "/maintenance/breakdowns", icon: "Wrench" },
     { label: "Shift Handoffs", path: "/supervisor/shift-handoff", icon: "Users" },

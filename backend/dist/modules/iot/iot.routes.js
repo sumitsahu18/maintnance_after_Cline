@@ -26,27 +26,28 @@ async function iotRoutes(fastify) {
         reply.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept");
         return reply.status(204).send();
     });
-    // 3. Latest Telemetry Snapshot
-    fastify.get("/telemetry/latest", {
-        schema: {
-            tags: ["Industrial IoT & Telemetry"],
-            summary: "Get Latest Normalized Telemetry Snapshot for Shopfloor Machines",
-        },
-    }, iot_controller_js_1.iotController.getLatest.bind(iot_controller_js_1.iotController));
-    // 4. Telemetry Historical Log
-    fastify.get("/telemetry/history/:assetCode", {
-        schema: {
-            tags: ["Industrial IoT & Telemetry"],
-            summary: "Query Historical Telemetry Logs for Specific Asset",
-        },
-    }, iot_controller_js_1.iotController.getHistory.bind(iot_controller_js_1.iotController));
-    // 5. Configured Edge Gateways List
-    fastify.get("/gateways", {
-        schema: {
-            tags: ["Industrial IoT & Telemetry"],
-            summary: "List Configured Industrial Edge Gateways and Brokers",
-        },
-    }, iot_controller_js_1.iotController.getGateways.bind(iot_controller_js_1.iotController));
+    // 3–5. Authenticated Telemetry Queries & Gateways
+    fastify.register(async (authReadScope) => {
+        authReadScope.addHook("preHandler", authenticate_js_1.authenticate);
+        authReadScope.get("/telemetry/latest", {
+            schema: {
+                tags: ["Industrial IoT & Telemetry"],
+                summary: "Get Latest Normalized Telemetry Snapshot for Shopfloor Machines",
+            },
+        }, iot_controller_js_1.iotController.getLatest.bind(iot_controller_js_1.iotController));
+        authReadScope.get("/telemetry/history/:assetCode", {
+            schema: {
+                tags: ["Industrial IoT & Telemetry"],
+                summary: "Query Historical Telemetry Logs for Specific Asset",
+            },
+        }, iot_controller_js_1.iotController.getHistory.bind(iot_controller_js_1.iotController));
+        authReadScope.get("/gateways", {
+            schema: {
+                tags: ["Industrial IoT & Telemetry"],
+                summary: "List Configured Industrial Edge Gateways and Brokers",
+            },
+        }, iot_controller_js_1.iotController.getGateways.bind(iot_controller_js_1.iotController));
+    });
     // 6. Simulator Control Endpoints (Authenticated)
     fastify.register(async (authScope) => {
         authScope.addHook("preHandler", authenticate_js_1.authenticate);

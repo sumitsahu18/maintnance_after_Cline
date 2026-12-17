@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.productionService = exports.ProductionService = void 0;
 exports.identifyOrderWorkflow = identifyOrderWorkflow;
+const tenantContext_js_1 = require("../../shared/utils/tenantContext.js");
 const database_js_1 = require("../../config/database.js");
 const notifyHandoff_js_1 = require("../../shared/utils/notifyHandoff.js");
 const production_js_1 = require("../../db/schema/production.js");
@@ -1237,8 +1238,9 @@ class ProductionService {
                b.status, b.created_at as "createdAt"
         FROM batches b
         LEFT JOIN skus s ON b.sku_id = s.id
+        WHERE b.tenant_id = $1
         ORDER BY b.created_at DESC;
-      `);
+      `, [(0, tenantContext_js_1.requireTenantId)(tenantId)]);
             return res.rows;
         }
         finally {
@@ -1246,47 +1248,75 @@ class ProductionService {
         }
     }
     async advanceBatchStep(tenantId, batchId, input, userId) {
+        const tid = (0, tenantContext_js_1.requireTenantId)(tenantId);
         const client = await database_js_1.pool.connect();
         try {
             const step = Number(input.stepNumber || 1) + 1;
+            // Progress tracking only: completing a batch must go through completeProcessingBatch (weighing,
+            // steps, timers and CCP evidence are verified there). This endpoint used to mark batches "Completed".
+            if (step >= 6) {
+                throw new AppError_js_1.BusinessRuleError("Use batch completion to complete the batch; it verifies weighings, steps and CCP records.");
+            }
             const progress = Math.min(100, Math.round((step / 6) * 100));
-            const status = step >= 6 ? "Completed" : "In Process";
-            await client.query(`
-        UPDATE batches 
-        SET current_step = $2, progress_percent = $3, status = $4, updated_at = NOW()
-        WHERE id::text = $1 OR batch_number = $1;
-      `, [batchId, Math.min(6, step), progress, status]);
-            return { id: batchId, currentStep: step, progressPercent: progress, status };
+            const res = await client.query(`
+        UPDATE batches
+        SET current_step = $2, progress_percent = $3, updated_at = NOW()
+        WHERE (id::text = $1 OR batch_number = $1) AND tenant_id = $4
+          AND UPPER(status) IN ('PROCESSING', 'IN_PROGRESS', 'IN_PROCESS')
+        RETURNING status;
+      `, [batchId, step, progress, tid]);
+            if (!res.rows[0])
+                throw new AppError_js_1.NotFoundError(`Processing batch "${batchId}" (in progress)`);
+            return { id: batchId, currentStep: step, progressPercent: progress, status: res.rows[0].status };
         }
         finally {
             client.release();
         }
     }
-    async verifyLot(batchId, lotNo) {
+    async verifyLot(tenantId, batchId, lotNo) {
+        const tid = (0, tenantContext_js_1.requireTenantId)(tenantId);
+        if (!lotNo)
+            throw new AppError_js_1.ValidationError("Lot number is required for verification.");
+        const res = await database_js_1.pool.query(`SELECT lot_number, status, expiry_date, current_quantity, reserved_quantity FROM public.inventory_lots
+        WHERE tenant_id = $1 AND (lot_number = $2 OR id::text = $2) LIMIT 1`, [tid, lotNo]);
+        const lot = res.rows[0];
+        if (!lot)
+            throw new AppError_js_1.NotFoundError(`Lot "${lotNo}"`);
+        const status = String(lot.status || "").toUpperCase();
+        const expired = lot.expiry_date && new Date(lot.expiry_date).getTime() < new Date(new Date().toDateString()).getTime();
+        const released = ["RELEASED", "AVAILABLE", "ACTIVE", "APPROVED"].includes(status);
+        const verified = released && !expired && Number(lot.current_quantity) > 0;
         return {
             batchId,
-            lotNo,
-            verified: true,
-            coaStatus: "PASSED",
+            lotNo: lot.lot_number,
+            verified,
+            lotStatus: lot.status,
+            expired: Boolean(expired),
             verifiedAt: new Date().toISOString(),
-            message: `Lot ${lotNo} barcode successfully scanned & QA CoA passed`,
+            message: verified
+                ? `Lot ${lot.lot_number} is QA-released and in date.`
+                : `Lot ${lot.lot_number} cannot be used: ${!released ? "status " + lot.status : expired ? "expired" : "no stock"}.`,
         };
     }
-    async completeBatch(batchId, payload, userContext) {
-        return this.completeProcessingBatch(null, batchId, payload, userContext);
+    async completeBatch(tenantId, batchId, payload, userContext) {
+        return this.completeProcessingBatch((0, tenantContext_js_1.requireTenantId)(tenantId), batchId, payload, userContext);
     }
-    async qaRelease(batchId) {
-        const client = await database_js_1.pool.connect();
-        try {
-            await client.query(`
-        UPDATE batches SET status = 'Released', updated_at = NOW()
-        WHERE id::text = $1 OR batch_number = $1;
-      `, [batchId]);
-            return { id: batchId, status: "Released", releasedAt: new Date().toISOString() };
+    /**
+     * Batch QA release is a Quality decision signed with the QA user's e-signature PIN. This production
+     * endpoint used to flip any batch (of any company) to "Released"; it now delegates to the QA workflow.
+     */
+    async qaRelease(tenantId, batchId, body, user, ip) {
+        const qaRoles = ["quality", "admin", "company_admin", "system_admin", "super_admin"];
+        if (!qaRoles.includes(String(user?.role || "").toLowerCase())) {
+            throw new AppError_js_1.ForbiddenError("Only Quality can release a batch.");
         }
-        finally {
-            client.release();
-        }
+        const { qualityService } = await import("../quality/quality.service.js");
+        return qualityService.authorizeBatchRelease((0, tenantContext_js_1.requireTenantId)(tenantId), user?.plantId, {
+            batchId,
+            disposition: body?.disposition || "RELEASED",
+            signaturePin: body?.signaturePin,
+            comments: body?.comments,
+        }, user?.userId, ip);
     }
     async recordOperatorEntry(tenantId, plantId, input, userId) {
         const [log] = await database_js_1.db
@@ -2146,6 +2176,8 @@ class ProductionService {
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
       );
     `);
+        // Additive: quantity of the reservation already issued to production (warehouse material issue).
+        await client.query(`ALTER TABLE public.raw_material_reservations ADD COLUMN IF NOT EXISTS issued_quantity NUMERIC(14, 4) NOT NULL DEFAULT 0;`);
     }
     /**
      * Task 12: Raw-Material Reservation for Processing Orders.
@@ -4393,6 +4425,7 @@ class ProductionService {
            b.actual_volume as "actualVolume",
            b.status as "batchStatus",
            po.id as "orderId",
+           po.status as "orderStatus",
            po.order_number as "orderNumber",
            po.order_type as "orderType",
            po.company_id as "companyId",
@@ -4488,6 +4521,23 @@ class ProductionService {
                 throw new AppError_js_1.ValidationError(`Linked Recipe/BOM "${bomRow.bom_number || bomRow.name}" contains no components`);
             }
             // 6. Check if execution records already exist (Duplicate prevention / Idempotency)
+            // Floor execution may only start once Planning has released the order, and only on a batch that is
+            // not finished / on hold. Starting execution moves the batch to PROCESSING and the order to IN_PROGRESS
+            // (previously nothing ever moved a batch to PROCESSING, so weighing / yield / completion were unreachable).
+            const orderStatusUpper = String(batch.orderStatus || "").toUpperCase().replace(/\s+/g, "_");
+            if (!["RELEASED", "IN_PROGRESS", "RUNNING", "PARTIAL"].includes(orderStatusUpper)) {
+                throw new AppError_js_1.BusinessRuleError(`Order ${batch.orderNumber} is ${orderStatusUpper || "not released"}; Planning must release it before execution can start.`);
+            }
+            const batchStatusNow = String(batch.batchStatus || "").toUpperCase().replace(/\s+/g, "_");
+            if (!["PLANNED", "DRAFT", "RELEASED", "READY", "PROCESSING", "IN_PROGRESS"].includes(batchStatusNow)) {
+                throw new AppError_js_1.BusinessRuleError(`Batch ${batch.batchNumber} is ${batch.batchStatus}; execution cannot be started.`);
+            }
+            const markBatchProcessing = async () => {
+                await client.query(`UPDATE public.batches SET status = 'PROCESSING', started_at = COALESCE(started_at, NOW()), updated_at = NOW()
+            WHERE id = $1 AND tenant_id = $2 AND UPPER(REPLACE(status, ' ', '_')) IN ('PLANNED', 'DRAFT', 'RELEASED', 'READY')`, [batch.batchId, tenantId]);
+                await client.query(`UPDATE public.production_orders SET status = 'IN_PROGRESS', actual_start = COALESCE(actual_start, NOW()), updated_at = NOW()
+            WHERE id = $1 AND tenant_id = $2 AND UPPER(status) = 'RELEASED'`, [batch.orderId, tenantId]);
+            };
             const existingRes = await client.query(`SELECT 
            re.id,
            re.tenant_id as "tenantId",
@@ -4513,6 +4563,7 @@ class ProductionService {
          WHERE re.processing_batch_id = $1
          ORDER BY re.sequence ASC, re.created_at ASC;`, [batch.batchId]);
             if (existingRes.rows.length > 0) {
+                await markBatchProcessing();
                 return {
                     success: true,
                     message: "Recipe execution already started (idempotent)",
@@ -4595,6 +4646,7 @@ class ProductionService {
                 ]);
                 generatedExecutions.push(insertRes.rows[0]);
             }
+            await markBatchProcessing();
             await client.query("COMMIT;");
             return {
                 success: true,
@@ -8512,7 +8564,12 @@ class ProductionService {
                 });
             }
             // 3. Verify no active processing timers are running
+            // Make sure every lazily-created execution table this completion reads exists (a batch with no
+            // equipment / labour records must still be completable rather than fail with a missing relation).
             await this.ensureBatchProcessingTimesTable(client);
+            await this.ensureBatchEquipmentUsageRecordsTable(client);
+            await this.ensureBatchLabourRecordsTable(client);
+            await this.ensureProcessingBatchStepsTable(client);
             const timersRes = await client.query(`SELECT id
          FROM public.batch_processing_times
          WHERE processing_batch_id = $1 AND (UPPER(status) = 'IN_PROGRESS' OR ended_at IS NULL);`, [batch.batchId]);
@@ -8713,7 +8770,7 @@ class ProductionService {
         FROM public.batches b
         LEFT JOIN public.production_orders po ON po.id = b.production_order_id
         LEFT JOIN public.skus s ON s.id = b.sku_id
-        WHERE (b.id::text = $1 OR b.batch_number = $1) AND (b.tenant_id = $2 OR b.tenant_id IS NULL)
+        WHERE (b.id::text = $1 OR b.batch_number = $1) AND b.tenant_id = $2
         LIMIT 1;
       `, [batchId, tenantId]);
             if (batchRes.rows.length === 0) {
@@ -9220,27 +9277,27 @@ class ProductionService {
             if (userContext?.plantId && batch.plantId && String(batch.plantId) !== String(userContext.plantId)) {
                 throw new AppError_js_1.ForbiddenError("User plant does not match Processing Batch plant");
             }
-            // 3. Resolve spec if specId provided
-            let targetValue = input.targetValue ?? null;
-            let criticalLimitMin = input.criticalLimitMin ?? null;
-            let criticalLimitMax = input.criticalLimitMax ?? null;
-            let uom = input.uom || "°C";
-            if (input.specId) {
-                const specRes = await client.query(`
-          SELECT * FROM public.quality_specs WHERE id = $1 LIMIT 1;
-        `, [input.specId]);
-                if (specRes.rows.length > 0) {
-                    const spec = specRes.rows[0];
-                    if (targetValue === null && spec.target_value !== null)
-                        targetValue = Number(spec.target_value);
-                    if (criticalLimitMin === null && spec.min_tolerance !== null)
-                        criticalLimitMin = Number(spec.min_tolerance);
-                    if (criticalLimitMax === null && spec.max_tolerance !== null)
-                        criticalLimitMax = Number(spec.max_tolerance);
-                    if (!input.uom && spec.uom)
-                        uom = spec.uom;
-                }
+            // 3. Critical limits come ONLY from the QA specification of this company. Limits sent by the
+            //    recording user are ignored: an operator must not be able to define the limits they are judged by.
+            const specRes = input.specId
+                ? await client.query(`SELECT * FROM public.quality_specs WHERE id::text = $1 AND (tenant_id = $2 OR tenant_id IS NULL) LIMIT 1;`, [input.specId, tenantId])
+                : await client.query(`SELECT * FROM public.quality_specs
+              WHERE sku_id = $1 AND (tenant_id = $2 OR tenant_id IS NULL)
+                AND (LOWER(COALESCE(spec_id, '')) = LOWER($3) OR parameter_name ILIKE $4 OR parameter ILIKE $4)
+              ORDER BY is_ccp DESC, updated_at DESC NULLS LAST LIMIT 1;`, [batch.skuId, tenantId, input.ccpCode, `%${input.ccpName || input.ccpCode}%`]);
+            const spec = specRes.rows[0];
+            if (!spec) {
+                throw new AppError_js_1.ValidationError(`No QA specification found for CCP "${input.ccpCode}" on this product. Quality must define the CCP limits before checks can be recorded.`);
             }
+            const numOrNull = (v) => (v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+            const targetValue = numOrNull(spec.target_value ?? spec.target);
+            const criticalLimitMin = numOrNull(spec.min_tolerance ?? spec.min);
+            const criticalLimitMax = numOrNull(spec.max_tolerance ?? spec.max);
+            if (targetValue === null && criticalLimitMin === null && criticalLimitMax === null && String(input.checkType || "NUMERIC").toUpperCase() === "NUMERIC") {
+                throw new AppError_js_1.ValidationError(`QA specification for CCP "${input.ccpCode}" has no limits defined.`);
+            }
+            const uom = spec.uom || input.uom || "°C";
+            input.specId = spec.id;
             // 4. Insert initial check
             const insertRes = await client.query(`
         INSERT INTO public.ccp_checks (
@@ -9286,6 +9343,7 @@ class ProductionService {
             // If measuredValue or manualResult was provided at record creation, evaluate immediately
             if ((input.measuredValue !== null && input.measuredValue !== undefined) || input.manualResult) {
                 return await this.evaluateCcpCheck(tenantId, batchId, createdCheck.id, {
+                    isCorrection: false,
                     measuredValue: input.measuredValue,
                     manualResult: input.manualResult,
                     uom,

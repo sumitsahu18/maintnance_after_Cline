@@ -110,7 +110,7 @@ async function syncCrossModuleNotifications(tenantId) {
 // -------------------------------------------------------------------
 class NotificationsController {
     async list(request, reply) {
-        const tenantId = (0, tenantContext_js_1.isValidUuid)(request.user.tenantId) ? request.user.tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user.tenantId);
         await syncCrossModuleNotifications(tenantId);
         const data = await database_js_1.db.select().from(common_js_1.notifications).where((0, drizzle_orm_1.eq)(common_js_1.notifications.tenantId, tenantId)).orderBy((0, drizzle_orm_1.desc)(common_js_1.notifications.createdAt)).limit(50);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
@@ -123,7 +123,7 @@ class NotificationsController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)({ markedRead: true, id: request.params.id }));
     }
     async markAllAsRead(request, reply) {
-        const tenantId = (0, tenantContext_js_1.isValidUuid)(request.user.tenantId) ? request.user.tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user.tenantId);
         try {
             await database_js_1.db.update(common_js_1.notifications).set({ isRead: true }).where((0, drizzle_orm_1.eq)(common_js_1.notifications.tenantId, tenantId));
         }
@@ -138,7 +138,7 @@ class NotificationsController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)({ deleted: true, id: request.params.id }));
     }
     async clearAll(request, reply) {
-        const tenantId = (0, tenantContext_js_1.isValidUuid)(request.user.tenantId) ? request.user.tenantId : "aa3183d2-709b-42a8-add1-b2e4b2d873b0";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user.tenantId);
         try {
             await database_js_1.db.delete(common_js_1.notifications).where((0, drizzle_orm_1.eq)(common_js_1.notifications.tenantId, tenantId));
         }

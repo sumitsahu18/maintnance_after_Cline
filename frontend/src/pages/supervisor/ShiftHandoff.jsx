@@ -5,7 +5,7 @@ import { Card } from "../../components/common/Card";
 import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
-import { Users, Send, ShieldCheck, Lock } from "lucide-react";
+import { Users, Send, ShieldCheck, Lock, Zap, Box } from "lucide-react";
 import { dashboardService } from "../../services/dashboardService";
 
 export function ShiftHandoff() {

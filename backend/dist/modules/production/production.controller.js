@@ -7,19 +7,19 @@ const tenantContext_js_1 = require("../../shared/utils/tenantContext.js");
 const production_schema_js_1 = require("./production.schema.js");
 class ProductionController {
     async getOrders(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const plantId = request.query?.plantId || await (0, tenantContext_js_1.resolvePlantId)(tenantId, request.user?.plantId);
         const data = await production_service_js_1.productionService.listOrders(tenantId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getOrderById(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getOrderById(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async createOrder(request, reply) {
         const body = request.body;
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const plantId = body.plantId || await (0, tenantContext_js_1.resolvePlantId)(tenantId, request.user?.plantId);
         const userId = request.user?.userId || request.user?.id;
         const data = await production_service_js_1.productionService.createOrder(tenantId, plantId, body, userId);
@@ -27,84 +27,84 @@ class ProductionController {
     }
     async createProcessingOrder(request, reply) {
         const body = request.body;
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const userId = request.user?.userId || request.user?.id;
         const data = await production_service_js_1.productionService.createProcessingOrder(tenantId, body, userId);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Processing Order created successfully"));
     }
     async updateOrder(request, reply) {
         const body = request.body;
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.updateOrder(tenantId, request.params.id, body);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Production Order updated successfully"));
     }
     async updateOrderStatus(request, reply) {
         const { status } = request.body;
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.updateOrderStatus(tenantId, request.params.id, status);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, `Order status advanced to ${status}`));
     }
     async generateOrderFromSchedule(request, reply) {
         const body = request.body || {};
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const userId = request.user?.userId || request.user?.id;
         const data = await production_service_js_1.productionService.generateOrderFromSchedule(tenantId, body.apsScheduleId || body.scheduleId, body, userId);
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Production Order generated from approved schedule"));
     }
     async recordOrderProductionOutput(request, reply) {
         const body = request.body || {};
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.recordOrderProductionOutput(tenantId, request.params.id, body);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Production output recorded"));
     }
     async deleteOrder(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.deleteOrder(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Order deleted successfully"));
     }
     async getOrderWorkflow(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getOrderWorkflow(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getRawMaterialAvailability(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const data = await production_service_js_1.productionService.checkRawMaterialAvailability(tenantId, request.params.id, companyId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async allocateRawMaterials(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const data = await production_service_js_1.productionService.allocateRawMaterials(tenantId, request.params.id, companyId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Raw material allocation processed successfully"));
     }
     async getRawMaterialAllocations(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getRawMaterialAllocations(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async reserveRawMaterials(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const data = await production_service_js_1.productionService.reserveRawMaterials(tenantId, request.params.id, companyId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Raw material reservation processed successfully"));
     }
     async getRawMaterialReservations(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getRawMaterialReservations(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getBOMIngredients(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getBOMIngredients(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async selectBOMIngredients(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const selectedItems = request.body?.ingredients;
@@ -112,7 +112,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "BOM/Recipe ingredients selected successfully"));
     }
     async recordRawMaterialConsumption(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const userId = request.user?.userId || request.user?.id || null;
@@ -135,27 +135,27 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Raw material consumption recorded successfully"));
     }
     async getRawMaterialConsumption(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const data = await production_service_js_1.productionService.getRawMaterialConsumption(tenantId, request.params.id, companyId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getRawMaterialConsumptionSummary(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const companyId = request.user?.companyId || request.headers["x-company-id"];
         const plantId = request.query?.plantId || request.headers["x-plant-id"];
         const data = await production_service_js_1.productionService.getRawMaterialConsumption(tenantId, request.params.id, companyId, plantId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data.summary));
     }
     async getRawMaterialLots(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const rawMaterialId = request.query?.rawMaterialId || request.query?.skuId;
         const data = await production_service_js_1.productionService.getAvailableLotsForRawMaterial(tenantId, request.params.id, rawMaterialId);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async deductInventoryForConsumption(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const user = request.user;
         const body = production_schema_js_1.deductInventorySchema.parse(request.body || {});
         const companyId = body.companyId || user?.companyId || request.headers["x-company-id"];
@@ -164,7 +164,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Inventory quantity deducted successfully"));
     }
     async deductAllInventory(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const user = request.user;
         const body = production_schema_js_1.deductInventorySchema.parse(request.body || {});
         const companyId = body.companyId || user?.companyId || request.headers["x-company-id"];
@@ -173,12 +173,12 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Inventory quantities deducted successfully for all pending consumptions"));
     }
     async getInventoryTransactionsForOrder(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getInventoryTransactionsForOrder(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async getRawMaterialLotSelectionPriority(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const user = request.user;
         const materialId = request.query?.materialId || request.query?.rawMaterialId || null;
         const companyId = request.query?.companyId || request.headers["x-company-id"] || user?.companyId || null;
@@ -190,17 +190,17 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async executeProcessingWorkflow(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.executeProcessingWorkflow(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async executePackagingWorkflow(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.executePackagingWorkflow(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async getChildOrders(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const data = await production_service_js_1.productionService.getChildOrders(tenantId, request.params.id);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
@@ -215,14 +215,14 @@ class ProductionController {
     }
     async verifyLot(request, reply) {
         const { lotNo } = request.body;
-        const data = await production_service_js_1.productionService.verifyLot(request.params.id, lotNo || "LOT-2026-9901");
+        const data = await production_service_js_1.productionService.verifyLot(request.user.tenantId, request.params.id, lotNo);
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async completeBatch(request, reply) {
-        const batchId = request.params.id || request.params.batchId;
+        const batchId = String(request.params.id || request.params.batchId || "");
         const body = request.body;
         const user = request.user;
-        const tenantId = user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(user?.tenantId);
         const data = await production_service_js_1.productionService.completeProcessingBatch(tenantId, batchId, body, {
             userId: user?.userId || user?.id,
             userName: user?.name,
@@ -233,8 +233,8 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Batch marked as completed"));
     }
     async qaReleaseBatch(request, reply) {
-        const data = await production_service_js_1.productionService.qaRelease(request.params.id);
-        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "Batch released for QA"));
+        const data = await production_service_js_1.productionService.qaRelease(request.user.tenantId, request.params.id, request.body || {}, request.user, request.ip);
+        return reply.send((0, responseFormatter_js_1.formatSuccess)(data, "QA disposition recorded"));
     }
     async recordOperatorEntry(request, reply) {
         const body = request.body;
@@ -300,7 +300,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async generateProcessingBatchSteps(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const companyId = body.companyId || request.query?.companyId || request.user?.companyId;
@@ -309,7 +309,7 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, "Processing Batch Steps generated successfully"));
     }
     async getProcessingBatchSteps(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const companyId = request.query?.companyId || request.user?.companyId;
         const plantId = request.query?.plantId || request.user?.plantId;
@@ -317,7 +317,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async startRecipeExecution(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const companyId = body.companyId || request.query?.companyId || request.user?.companyId;
@@ -326,7 +326,7 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Recipe execution started successfully"));
     }
     async getRecipeExecution(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const companyId = request.query?.companyId || request.user?.companyId;
         const plantId = request.query?.plantId || request.user?.plantId;
@@ -334,7 +334,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async recordBatchWeighing(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const user = request.user;
@@ -349,7 +349,7 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Weighing recorded successfully"));
     }
     async getBatchWeighings(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -358,7 +358,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async recordBatchProcessParameters(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const stepId = request.params.stepId;
         const body = request.body || {};
@@ -375,7 +375,7 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Process parameter recorded successfully"));
     }
     async getBatchProcessParameters(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const stepId = request.params.stepId || request.query?.stepId;
         const user = request.user;
@@ -389,7 +389,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async startBatchStepProcessingTime(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const stepId = request.params.stepId;
         const body = request.body || {};
@@ -407,7 +407,7 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Processing time started successfully"));
     }
     async stopBatchStepProcessingTime(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const stepId = request.params.stepId;
         const body = request.body || {};
@@ -425,7 +425,7 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Processing time stopped successfully"));
     }
     async getBatchProcessingTimes(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const stepId = request.params.stepId || request.query?.stepId;
         const user = request.user;
@@ -440,7 +440,7 @@ class ProductionController {
     }
     // Task 28 — Yield Recording
     async recordBatchYield(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const user = request.user;
@@ -457,7 +457,7 @@ class ProductionController {
         return reply.status(201).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Yield recorded successfully"));
     }
     async getBatchYield(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -470,7 +470,7 @@ class ProductionController {
     }
     // Task 29 — Scrap / Loss Recording
     async recordBatchScrapLoss(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const user = request.user;
@@ -488,7 +488,7 @@ class ProductionController {
         return reply.status(statusCode).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Scrap / loss recorded successfully"));
     }
     async getBatchScrapLoss(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -501,7 +501,7 @@ class ProductionController {
     }
     // Task 30 — Equipment Usage Recording
     async recordBatchEquipmentUsage(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const user = request.user;
@@ -519,7 +519,7 @@ class ProductionController {
         return reply.status(statusCode).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Equipment usage recorded successfully"));
     }
     async getBatchEquipmentUsage(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -532,7 +532,7 @@ class ProductionController {
     }
     // Task 31 — Labour Recording
     async recordBatchLabour(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const body = request.body || {};
         const user = request.user;
@@ -550,7 +550,7 @@ class ProductionController {
         return reply.status(statusCode).send((0, responseFormatter_js_1.formatSuccess)(data, data.message || "Labour recorded successfully"));
     }
     async getBatchLabour(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
         const batchId = request.params.batchId || request.params.id;
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -563,8 +563,8 @@ class ProductionController {
     }
     // TASK 32: Batch Completion
     async getBatchCompletionReadiness(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
-        const batchId = request.params.batchId || request.params.id;
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
+        const batchId = String(request.params.batchId || request.params.id || "");
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
         const plantId = request.query?.plantId || user?.plantId;
@@ -575,8 +575,8 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async completeProcessingBatch(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
-        const batchId = request.params.batchId || request.params.id;
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
+        const batchId = String(request.params.batchId || request.params.id || "");
         const body = request.body || {};
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -594,8 +594,8 @@ class ProductionController {
     // TASK 34 — CCP CHECKS & EVALUATION
     // ==========================================
     async getBatchCcpChecks(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
-        const batchId = request.params.batchId || request.params.id;
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
+        const batchId = String(request.params.batchId || request.params.id || "");
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
         const plantId = request.query?.plantId || user?.plantId;
@@ -609,8 +609,8 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data));
     }
     async evaluateCcpCheck(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
-        const batchId = request.params.batchId || request.params.id;
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
+        const batchId = String(request.params.batchId || request.params.id || "");
         const { checkId } = request.params;
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
@@ -627,8 +627,8 @@ class ProductionController {
         return reply.send((0, responseFormatter_js_1.formatSuccess)(data, data.message));
     }
     async recordBatchCcpCheck(request, reply) {
-        const tenantId = request.user?.tenantId || request.headers["x-tenant-id"] || "0f63be8b-52aa-4e6b-ab83-1d5477328262";
-        const batchId = request.params.batchId || request.params.id;
+        const tenantId = (0, tenantContext_js_1.requireTenantId)(request.user?.tenantId);
+        const batchId = String(request.params.batchId || request.params.id || "");
         const user = request.user;
         const companyId = request.query?.companyId || user?.companyId;
         const plantId = request.query?.plantId || user?.plantId;

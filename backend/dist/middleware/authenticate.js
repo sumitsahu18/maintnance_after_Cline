@@ -85,6 +85,6 @@ async function authenticate(request, _reply) {
     claims.tenantId = identity.tenantId;
     claims.plantId = plantId;
     claims.roleId = primaryRole?.id;
-    claims.role = primaryRole?.code || (identity.isMasterAdmin ? "master_admin" : "");
+    claims.role = identity.isMasterAdmin ? "master_admin" : (primaryRole?.code || "");
     claims.isMasterAdmin = identity.isMasterAdmin;
 }

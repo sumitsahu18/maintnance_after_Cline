@@ -157,6 +157,22 @@ class AuthController {
             tenant: tenantData,
         }));
     }
+    async setSignaturePin(request, reply) {
+        const body = request.body || {};
+        const user = request.user;
+        await auth_service_js_1.authService.setDigitalSignaturePin(user.userId, user.tenantId, body.currentPassword, body.pin);
+        await (0, auditContext_js_1.logAuditTrail)({
+            tenantId: user.tenantId,
+            plantId: user.plantId,
+            userId: user.userId,
+            action: "SIGNATURE_PIN_SET",
+            entityType: "User",
+            entityId: user.userId,
+            newValues: { changedAt: new Date().toISOString() },
+            ipAddress: request.ip,
+        });
+        return reply.send((0, responseFormatter_js_1.formatSuccess)({ updated: true }, "Electronic signature PIN updated"));
+    }
     async digitalSignOff(request, reply) {
         const input = auth_schema_js_1.digitalSignOffSchema.parse(request.body);
         const user = request.user;

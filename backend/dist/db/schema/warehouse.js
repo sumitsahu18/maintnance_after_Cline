@@ -106,7 +106,6 @@ exports.shipmentOrders = (0, pg_core_1.pgTable)("shipment_orders", {
     finishedGoods: (0, pg_core_1.varchar)("finished_goods", { length: 255 }),
     batchLot: (0, pg_core_1.varchar)("batch_lot", { length: 100 }),
     quantity: (0, pg_core_1.varchar)("quantity", { length: 100 }),
-    uom: (0, pg_core_1.varchar)("uom", { length: 50 }).default("Cases"),
     palletCount: (0, pg_core_1.integer)("pallet_count").default(1),
     destination: (0, pg_core_1.varchar)("destination", { length: 255 }),
     trailerNo: (0, pg_core_1.varchar)("trailer_no", { length: 100 }),

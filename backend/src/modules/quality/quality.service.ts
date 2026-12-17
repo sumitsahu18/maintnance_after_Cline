@@ -4469,11 +4469,14 @@ export class QualityService {
   }
 
   async deleteQualityHold(tenantId: string, id: string) {
-    if (isValidUuid(id)) {
-      await db.delete(qualityHolds).where(eq(qualityHolds.id, id));
-    } else {
-      await db.delete(qualityHolds).where(or(eq(qualityHolds.holdId, id), eq(qualityHolds.id, id as any)));
-    }
+    const cleanId = String(id || "").trim();
+    const idCondition = isValidUuid(cleanId)
+      ? eq(qualityHolds.id, cleanId)
+      : eq(qualityHolds.holdId, cleanId);
+    const whereClause = isValidUuid(tenantId)
+      ? and(eq(qualityHolds.tenantId, tenantId), idCondition)
+      : idCondition;
+    await db.delete(qualityHolds).where(whereClause);
     return { success: true, message: `Quality hold ${id} deleted successfully` };
   }
 

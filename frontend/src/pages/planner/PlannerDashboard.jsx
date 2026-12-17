@@ -103,14 +103,6 @@ export function PlannerDashboard() {
   const forecastsCount = Number(metrics.forecastsCount) || 0;
   const forecastUom = metrics.forecastUom || "Units";
 
-  const mrpCalculations = Array.isArray(planningContext?.mrpCalculations) ? planningContext.mrpCalculations : [];
-  const capacityCalculations = Array.isArray(planningContext?.capacityCalculations) ? planningContext.capacityCalculations : [];
-  const productionOrders = Array.isArray(planningContext?.productionOrders) ? planningContext.productionOrders : [];
-  const schedules = Array.isArray(planningContext?.schedules) ? planningContext.schedules : [];
-  const materialReservations = Array.isArray(planningContext?.materialReservations) ? planningContext.materialReservations : [];
-  const scheduleVersions = Array.isArray(planningContext?.scheduleVersions) ? planningContext.scheduleVersions : [];
-  const validateActiveSchedule = planningContext?.validateActiveSchedule || null;
-
   const avgLineUtil = metrics.avgLineUtil ?? (
     capacityCalculations.length > 0
       ? Math.round(capacityCalculations.reduce((sum, c) => sum + (c.utilizationPercent || 0), 0) / capacityCalculations.length)

@@ -4614,14 +4614,15 @@ export class QualityService {
     return { success: true, message: `Deviation ${id} deleted successfully` };
   }
 
-  async updateDeviationStatus(tenantId: string, id: string, status: string) {
+  async updateDeviationStatus(tenantId: string, id: string, status: string, notes?: string) {
+    const cleanStatus = String(status || "").trim().toUpperCase();
     const updated = isValidUuid(id)
-      ? await db.update(deviations).set({ status }).where(and(eq(deviations.tenantId, tenantId), eq(deviations.id, id))).returning()
-      : await db.update(deviations).set({ status }).where(and(eq(deviations.tenantId, tenantId), eq(deviations.deviationNumber, id))).returning();
+      ? await db.update(deviations).set({ status: cleanStatus, ...(notes ? { rootCause: notes } : {}), updatedAt: new Date() }).where(and(eq(deviations.tenantId, tenantId), eq(deviations.id, id))).returning()
+      : await db.update(deviations).set({ status: cleanStatus, ...(notes ? { rootCause: notes } : {}), updatedAt: new Date() }).where(and(eq(deviations.tenantId, tenantId), eq(deviations.deviationNumber, id))).returning();
     if (updated.length === 0) {
       throw new NotFoundError(`Deviation ${id} not found.`);
     }
-    return { success: true, message: `Deviation ${id} updated to ${status}` };
+    return { success: true, data: updated[0], message: `Deviation ${id} updated to ${cleanStatus}` };
   }
 
   async getDeviationCategories(tenantId: string) {

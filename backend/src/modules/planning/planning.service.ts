@@ -2864,7 +2864,7 @@ export class PlanningService {
       tenantId: validTenant,
       plantId: resolvedPlant,
       versionId: verId,
-      title: input.title,
+      title: String(input.title || (input as any).versionName || verId).trim(),
       status: input.status || "Draft",
       createdBy: input.createdBy || null,
       ordersCount: activeOrdersCount,
@@ -2980,14 +2980,18 @@ export class PlanningService {
   // ============================================================
   async publishSchedule(tenantId: string, input: PublishScheduleInput) {
     const validTenant = requireTenantId(tenantId);
+    const versionRef = String(input?.versionId || "").trim();
+    if (!versionRef) {
+      throw new ValidationError("versionId is required to publish a schedule version.");
+    }
     const updRes = await db.execute(sql`
       UPDATE public.pm_schedule_versions
       SET status = 'Published', updated_at = NOW()
-      WHERE (version_id = ${input.versionId} OR id::text = ${input.versionId}) AND tenant_id = ${validTenant}::uuid
+      WHERE (version_id = ${versionRef} OR id::text = ${versionRef}) AND tenant_id = ${validTenant}::uuid
       RETURNING id, version_id
     `);
     if (!updRes?.rows?.length) {
-      throw new NotFoundError(`Schedule version ${input.versionId} not found.`);
+      throw new NotFoundError(`Schedule version ${versionRef} not found.`);
     }
 
     const activeLines = await db.select({ id: productionLines.id }).from(productionLines).where(eq(productionLines.tenantId, validTenant));

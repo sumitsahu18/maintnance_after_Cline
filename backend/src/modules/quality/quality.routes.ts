@@ -55,6 +55,8 @@ export async function qualityRoutes(fastify: FastifyInstance) {
 
   fastify.get("/deviations", { schema: { tags: ["Quality & QMS"], summary: "List Quality Deviations" } }, qualityController.getDeviations.bind(qualityController));
   fastify.post("/deviations", { schema: { tags: ["Quality & QMS"], summary: "Report Quality Deviation" } }, qualityController.reportDeviation.bind(qualityController));
+  fastify.patch("/deviations/:id/status", { schema: { tags: ["Quality & QMS"], summary: "Update Quality Deviation Status" } }, qualityController.updateDeviationStatus.bind(qualityController));
+  fastify.post("/deviations/status", { schema: { tags: ["Quality & QMS"], summary: "Update Quality Deviation Status (Alias)" } }, qualityController.updateDeviationStatus.bind(qualityController));
   fastify.delete("/deviations/:id", { schema: { tags: ["Quality & QMS"], summary: "Delete Quality Deviation" } }, qualityController.deleteDeviation.bind(qualityController));
   fastify.post("/deviations/investigate", { schema: { tags: ["Quality & QMS"], summary: "Start Investigation from Deviation" } }, qualityController.startInvestigation.bind(qualityController));
   fastify.post("/deviations/export", { schema: { tags: ["Quality & QMS"], summary: "Export Quality Deviations Report" } }, qualityController.exportDeviations.bind(qualityController));

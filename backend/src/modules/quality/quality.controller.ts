@@ -81,6 +81,14 @@ export class QualityController {
     return reply.status(201).send(formatSuccess(data, "Lot placed on quarantine hold"));
   }
 
+  async updateDeviationStatus(request: FastifyRequest, reply: FastifyReply) {
+    const params = (request.params as any) || {};
+    const body = (request.body as any) || {};
+    const id = params.id || body.id || body.deviationId;
+    const data = await qualityService.updateDeviationStatus(request.user.tenantId, id, body.status, body.notes || body.rootCause);
+    return reply.send(formatSuccess(data, "Deviation status updated"));
+  }
+
   async getDeviations(request: FastifyRequest, reply: FastifyReply) {
     const data = await qualityService.listDeviations(request.user.tenantId);
     return reply.send(formatSuccess(data));

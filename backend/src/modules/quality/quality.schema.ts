@@ -2,10 +2,12 @@ import { z } from "zod";
 
 export const recordCcpCheckSchema = z.object({
   batchId: z.string().optional(),
+  batchNumber: z.string().optional(),
+  specId: z.string().optional(),
   lineId: z.string().optional(),
   ccpCode: z.string().min(2), // "CCP-1"
-  ccpName: z.string().min(2), // "Pasteurizer Thermal Kill Step (≥83.1°C)"
-  targetValue: z.coerce.number(),
+  ccpName: z.string().min(2), // "Thermal Cook Core Temp"
+  targetValue: z.coerce.number().optional(),
   actualValue: z.coerce.number(),
   criticalLimitMin: z.coerce.number().optional(),
   criticalLimitMax: z.coerce.number().optional(),

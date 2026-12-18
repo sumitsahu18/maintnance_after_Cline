@@ -9,11 +9,21 @@ const planningRoles = authorizeRoles([
   "planner", "plant_manager", "supervisor", "line_lead",
   "admin", "company_admin", "system_admin", "super_admin", "master_admin",
 ]);
+const reservationRoles = authorizeRoles([
+  "planner", "warehouse", "plant_manager", "supervisor", "line_lead",
+  "admin", "company_admin", "system_admin", "super_admin", "master_admin",
+]);
 
 export async function planningRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
   fastify.addHook("preHandler", requireModule("plan"));
-  fastify.addHook("preHandler", planningRoles);
+  fastify.addHook("preHandler", async (request, reply) => {
+    const url = (request.routeOptions?.url || request.url || "").split("?")[0];
+    if (url.includes("/material-reservations")) {
+      return reservationRoles(request, reply);
+    }
+    return planningRoles(request, reply);
+  });
 
   // Planning Command Center Dashboard KPI Summary
   fastify.get("/dashboard", { schema: { tags: ["Planning & Demand"], summary: "Planning Command Center Dashboard KPI Summary" } }, planningController.getPlanningDashboardSummary.bind(planningController));

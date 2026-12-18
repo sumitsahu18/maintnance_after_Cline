@@ -659,7 +659,7 @@ export class CIService {
         why_tree = $8,
         eight_d = $9,
         updated_at = NOW()
-      WHERE id = $10
+      WHERE id = $10 AND ($11::uuid IS NULL OR tenant_id = $11::uuid)
       RETURNING *`,
       [
         updated.title,
@@ -672,6 +672,7 @@ export class CIService {
         JSON.stringify(updated.whyTree || []),
         JSON.stringify(updated.eightD || {}),
         id,
+        userContext?.tenantId || null,
       ]
     );
 
@@ -698,18 +699,17 @@ export class CIService {
       newStatus = "Closed";
     }
 
-    let query = "UPDATE ci_rca_investigations SET current_phase = $1, updated_at = NOW()";
-    const params: any[] = [nextPhase];
-    if (newStatus) {
-      query += ", status = $2 WHERE id = $3 RETURNING *";
-      params.push(newStatus, id);
-    } else {
-      query += " WHERE id = $2 RETURNING *";
-      params.push(id);
-    }
-
-    const res = await pool.query(query, params);
-    if (res.rows.length === 0) throw new Error(`RCA Investigation ${id} not found`);
+    const tenantId = userContext?.tenantId ? requireTenantId(userContext.tenantId) : null;
+    const res = newStatus
+      ? await pool.query(
+          `UPDATE ci_rca_investigations SET current_phase = $1, status = $2, updated_at = NOW() WHERE id = $3 AND ($4::uuid IS NULL OR tenant_id = $4::uuid) RETURNING *`,
+          [nextPhase, newStatus, id, tenantId]
+        )
+      : await pool.query(
+          `UPDATE ci_rca_investigations SET current_phase = $1, updated_at = NOW() WHERE id = $2 AND ($3::uuid IS NULL OR tenant_id = $3::uuid) RETURNING *`,
+          [nextPhase, id, tenantId]
+        );
+    if (res.rows.length === 0) throw new NotFoundError(`RCA Investigation ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -737,9 +737,9 @@ export class CIService {
           return { id, message: "Investigation not found in organization" };
         }
       }
-      await client.query("DELETE FROM ci_rca_evidence WHERE rca_id = $1", [id]);
-      await client.query("DELETE FROM ci_rca_hypotheses WHERE rca_id = $1", [id]);
-      await client.query("UPDATE ci_capa_actions SET rca_id = NULL WHERE rca_id = $1", [id]);
+      await client.query("DELETE FROM ci_rca_evidence WHERE rca_id = $1 AND ($2::uuid IS NULL OR rca_id IN (SELECT id FROM ci_rca_investigations WHERE tenant_id = $2::uuid))", [id, tenantId || null]);
+      await client.query("DELETE FROM ci_rca_hypotheses WHERE rca_id = $1 AND ($2::uuid IS NULL OR rca_id IN (SELECT id FROM ci_rca_investigations WHERE tenant_id = $2::uuid))", [id, tenantId || null]);
+      await client.query("UPDATE ci_capa_actions SET rca_id = NULL WHERE rca_id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid)", [id, tenantId || null]);
       await client.query(
         "DELETE FROM ci_rca_investigations WHERE id = $1 AND tenant_id = $2",
         [id, tenantId]
@@ -992,9 +992,9 @@ export class CIService {
     fields.push(`updated_at = NOW()`);
     fields.push(`activity_history = $${idx++}::jsonb`); values.push(JSON.stringify(nextHistory));
 
-    values.push(id);
+    values.push(id, userContext?.tenantId || null);
     const res = await pool.query(
-      `UPDATE ci_rca_evidence SET ${fields.join(", ")} WHERE id = $${idx} RETURNING *`,
+      `UPDATE ci_rca_evidence SET ${fields.join(", ")} WHERE id = $${idx} AND ($${idx + 1}::uuid IS NULL OR rca_id IN (SELECT id FROM ci_rca_investigations WHERE tenant_id = $${idx + 1}::uuid)) RETURNING *`,
       values
     );
 
@@ -1112,9 +1112,9 @@ export class CIService {
         evidence_result = COALESCE($2, evidence_result),
         validated_by = $3,
         validated_at = $4
-       WHERE id = $5
+       WHERE id = $5 AND ($6::uuid IS NULL OR rca_id IN (SELECT id FROM ci_rca_investigations WHERE tenant_id = $6::uuid))
        RETURNING *`,
-      [validationStatus, evidenceResult || null, userName, timestamp, id]
+      [validationStatus, evidenceResult || null, userName, timestamp, id, userContext?.tenantId || null]
     );
     if (res.rows.length === 0) throw new Error(`Hypothesis ${id} not found`);
 
@@ -1122,8 +1122,8 @@ export class CIService {
     if (validationStatus === "Confirmed Root Cause" && hyp.rca_id) {
       await this.advanceInvestigationPhase(hyp.rca_id, "CAPA", userContext);
       await pool.query(
-        `UPDATE ci_rca_investigations SET status = 'Root Cause Validated' WHERE id = $1`,
-        [hyp.rca_id]
+        `UPDATE ci_rca_investigations SET status = 'Root Cause Validated' WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid)`,
+        [hyp.rca_id, userContext?.tenantId || null]
       );
     }
 
@@ -1377,11 +1377,11 @@ export class CIService {
 
     if (fields.length === 0) throw new Error("No fields provided to update");
 
-    const query = `UPDATE ci_capa_actions SET ${fields.join(", ")} WHERE id = $${idx} RETURNING *`;
-    params.push(id);
+    const query = `UPDATE ci_capa_actions SET ${fields.join(", ")} WHERE id = $${idx} AND ($${idx + 1}::uuid IS NULL OR tenant_id = $${idx + 1}::uuid) RETURNING *`;
+    params.push(id, userContext?.tenantId || null);
 
     const res = await pool.query(query, params);
-    if (res.rows.length === 0) throw new Error(`CAPA Action ${id} not found`);
+    if (res.rows.length === 0) throw new NotFoundError(`CAPA Action ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1417,29 +1417,24 @@ export class CIService {
       throw new Error("Cannot mark Verified & Closed without Effectiveness Verification.");
     }
 
-    let query = "UPDATE ci_capa_actions SET status = $1";
+    const setParts = ["status = $1"];
     const params: any[] = [status];
     let idx = 2;
 
     if (completionDate) {
-      query += `, completion_date = $${idx++}`;
+      setParts.push(`completion_date = $${idx++}`);
       params.push(completionDate);
     }
     if (evidenceNotes) {
-      query += `, evidence_notes = $${idx++}`;
+      setParts.push(`evidence_notes = $${idx++}`);
       params.push(evidenceNotes);
     }
 
-    if (userContext?.tenantId) {
-      query += ` WHERE id = $${idx} AND tenant_id = $${idx + 1} RETURNING *`;
-      params.push(id, userContext.tenantId);
-    } else {
-      query += ` WHERE id = $${idx} RETURNING *`;
-      params.push(id);
-    }
+    const query = `UPDATE ci_capa_actions SET ${setParts.join(", ")} WHERE id = $${idx} AND ($${idx + 1}::uuid IS NULL OR tenant_id = $${idx + 1}::uuid) RETURNING *`;
+    params.push(id, userContext?.tenantId || null);
 
     const res = await pool.query(query, params);
-    if (res.rows.length === 0) throw new Error(`CAPA Action ${id} not found`);
+    if (res.rows.length === 0) throw new NotFoundError(`CAPA Action ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1476,11 +1471,11 @@ export class CIService {
         evidence_notes = COALESCE($3, evidence_notes),
         verified_by = $4,
         verified_at = $5
-       WHERE id = $6
+       WHERE id = $6 AND ($7::uuid IS NULL OR tenant_id = $7::uuid)
        RETURNING *`,
-      [nextStatus, normalizedResult, verificationNotes || null, userName, timestamp, id]
+      [nextStatus, normalizedResult, verificationNotes || null, userName, timestamp, id, userContext?.tenantId || null]
     );
-    if (res.rows.length === 0) throw new Error(`CAPA Action ${id} not found`);
+    if (res.rows.length === 0) throw new NotFoundError(`CAPA Action ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1851,7 +1846,7 @@ export class CIService {
         benefit_status = $10,
         owner = $11,
         target_date = $12
-      WHERE id = $13
+      WHERE id = $13 AND ($14::uuid IS NULL OR tenant_id = $14::uuid)
       RETURNING *`,
       [
         updated.name,
@@ -1867,6 +1862,7 @@ export class CIService {
         updated.owner,
         updated.targetDate,
         id,
+        userContext?.tenantId || null,
       ]
     );
 
@@ -1912,11 +1908,11 @@ export class CIService {
         status = 'Completed',
         locked_by = $1,
         locked_at = $2
-       WHERE id = $3
+       WHERE id = $3 AND ($4::uuid IS NULL OR tenant_id = $4::uuid)
        RETURNING *`,
-      [userName, timestamp, id]
+      [userName, timestamp, id, userContext?.tenantId || null]
     );
-    if (res.rows.length === 0) throw new Error(`Project ${id} not found`);
+    if (res.rows.length === 0) throw new NotFoundError(`Project ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1941,11 +1937,11 @@ export class CIService {
         locked_by = NULL,
         locked_at = NULL,
         unlock_reason = $1
-       WHERE id = $2
+       WHERE id = $2 AND ($3::uuid IS NULL OR tenant_id = $3::uuid)
        RETURNING *`,
-      [justification || `Unlocked by ${userName} for metric recalculation`, id]
+      [justification || `Unlocked by ${userName} for metric recalculation`, id, userContext?.tenantId || null]
     );
-    if (res.rows.length === 0) throw new Error(`Project ${id} not found`);
+    if (res.rows.length === 0) throw new NotFoundError(`Project ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -2086,10 +2082,11 @@ export class CIService {
         owner = $4,
         status = $5,
         review_date = $6
-       WHERE id = $7
+       WHERE id = $7 AND ($8::uuid IS NULL OR tenant_id = $8::uuid)
        RETURNING *`,
-      [updated.title, updated.type, updated.version, updated.owner, updated.status, updated.reviewDate, id]
+      [updated.title, updated.type, updated.version, updated.owner, updated.status, updated.reviewDate, id, userContext?.tenantId || null]
     );
+    if (res.rows.length === 0) throw new NotFoundError(`Standard ${id} not found`);
 
     await this.logAudit({
       tenantId: userContext?.tenantId,

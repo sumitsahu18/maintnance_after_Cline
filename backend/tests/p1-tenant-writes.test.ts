@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { db } from "../src/config/database.js";
+import { db, pool } from "../src/config/database.js";
 import { qualityService } from "../src/modules/quality/quality.service.js";
 import { warehouseService } from "../src/modules/warehouse/warehouse.service.js";
 import { adminService } from "../src/modules/admin/admin.service.js";
 import { maintenanceService } from "../src/modules/maintenance/maintenance.service.js";
 import { dashboardsService } from "../src/modules/dashboards/dashboards.service.js";
+import { ciService } from "../src/modules/ci/ci.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -80,6 +81,18 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       dashboardsService.deleteEscalation(TENANT_A, "00000000-0000-4000-8000-000000009999")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("ci: Tenant A cannot advance/delete Tenant B's RCA investigation or CAPA (404)", async () => {
+    vi.spyOn(pool, "query").mockResolvedValue({ rows: [], rowCount: 0 } as any);
+
+    await expect(
+      ciService.advanceInvestigationPhase("RCA-TENANT-B", "Root Cause", { tenantId: TENANT_A })
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      ciService.deleteCapaAction("CAPA-TENANT-B", { tenantId: TENANT_A })
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

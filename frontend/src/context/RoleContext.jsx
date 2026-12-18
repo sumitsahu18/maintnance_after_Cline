@@ -19,13 +19,7 @@ export const ROLES = [
     defaultRoute: "/master/dashboard",
     step: "0. Platform",
     module: "admin",
-    user: {
-      name: "Alex Morgan",
-      email: "master@maintenx.com",
-      role: "Platform Chief Administrator",
-      avatar: "AM",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "admin",
@@ -34,13 +28,7 @@ export const ROLES = [
     defaultRoute: "/admin/console",
     step: "1. Setup",
     module: "admin",
-    user: {
-      name: "Jordan Taylor",
-      email: "admin@maintenx.com",
-      role: "Vice President & General Operations",
-      avatar: "JT",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "planner",
@@ -49,13 +37,7 @@ export const ROLES = [
     defaultRoute: "/planner/dashboard",
     step: "2. Plan",
     module: "plan",
-    user: {
-      name: "Alex Morgan",
-      email: "planner@maintenx.com",
-      role: "Lead Meat Production Planner & Scheduler",
-      avatar: "AM",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "warehouse",
@@ -64,13 +46,7 @@ export const ROLES = [
     defaultRoute: "/warehouse/dashboard",
     step: "3. Materials",
     module: "move",
-    user: {
-      name: "Carlos Mendez",
-      email: "warehouse@maintenx.com",
-      role: "Purchasing & Materials Inventory Manager",
-      avatar: "CM",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "maintenance",
@@ -79,13 +55,7 @@ export const ROLES = [
     defaultRoute: "/maintenance",
     step: "4. Machines",
     module: "maintain",
-    user: {
-      name: "Marcus Vance",
-      email: "maintenance@maintenx.com",
-      role: "Senior Plant Maintenance & Refrigeration Lead",
-      avatar: "MV",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "supervisor",
@@ -94,13 +64,7 @@ export const ROLES = [
     defaultRoute: "/supervisor/dashboard",
     step: "5. Shift",
     module: "produce",
-    user: {
-      name: "Sarah Jenkins",
-      email: "supervisor@maintenx.com",
-      role: "Shift Operations & Processing Supervisor",
-      avatar: "SJ",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "line_lead",
@@ -109,13 +73,7 @@ export const ROLES = [
     defaultRoute: "/linelead/dashboard",
     step: "6. Line",
     module: "produce",
-    user: {
-      name: "Liam Carter",
-      email: "linelead@maintenx.com",
-      role: "Lead Hand - Smokehouse & Processing Line",
-      avatar: "LC",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "operator",
@@ -124,13 +82,7 @@ export const ROLES = [
     defaultRoute: "/operator/dashboard",
     step: "7. Production",
     module: "produce",
-    user: {
-      name: "Noah Bennett",
-      email: "operator@maintenx.com",
-      role: "Packaging & Slicing Line Operator",
-      avatar: "NB",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "quality",
@@ -139,13 +91,7 @@ export const ROLES = [
     defaultRoute: "/quality/dashboard",
     step: "8. Quality",
     module: "verify",
-    user: {
-      name: "Dr. Rachel Thorne",
-      email: "qa@maintenx.com",
-      role: "Quality Assurance & HACCP Lead",
-      avatar: "RT",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "ci_engineer",
@@ -154,13 +100,7 @@ export const ROLES = [
     defaultRoute: "/ci/dashboard",
     step: "9. Kaizen",
     module: "improve",
-    user: {
-      name: "Alex Morgan",
-      email: "ci@maintenx.com",
-      role: "Continuous Improvement & RCA Director",
-      avatar: "AM",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "plant_manager",
@@ -169,13 +109,7 @@ export const ROLES = [
     defaultRoute: "/command-center",
     step: "10. Plant",
     module: "intelligence",
-    user: {
-      name: "Alex Morgan",
-      email: "plant.manager@maintenx.com",
-      role: "Meat Processing Plant Manager",
-      avatar: "AM",
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility"
-    }
+    user: {}
   },
   {
     id: "executive",
@@ -184,13 +118,7 @@ export const ROLES = [
     defaultRoute: "/executive/dashboard",
     step: "11. Enterprise",
     module: "intelligence",
-    user: {
-      name: "Victoria Sterling",
-      email: "executive@maintenx.com",
-      role: "President & Chief Executive Officer",
-      avatar: "VS",
-      plant: "Demo Manufacturing Corp. Corporate HQ"
-    }
+    user: {}
   }
 ];
 
@@ -217,6 +145,14 @@ export function getNavigationSection(item) {
   if (target.includes("maintain") || target.includes("cmms") || target.includes("work order") || target.includes("breakdown") || target.includes("asset") || target.includes("calibration") || target.includes("troubleshoot")) return "Maintenance";
   if (target.includes("ci") || target.includes("improve") || target.includes("kaizen") || target.includes("rca") || target.includes("capa") || target.includes("loss") || target.includes("reliability")) return "CI & Improvement";
   return "Reports & Administration";
+}
+
+// Two-letter initials from a real name (or email); empty when unknown so the UI falls back to the role letter.
+function initialsOf(nameOrEmail) {
+  const text = String(nameOrEmail || "").split("@")[0].trim();
+  if (!text) return "";
+  const parts = text.split(/[\s._-]+/).filter(Boolean);
+  return parts.slice(0, 2).map((p) => p.charAt(0)).join("").toUpperCase();
 }
 
 const RoleContext = createContext();
@@ -295,6 +231,7 @@ export function RoleProvider({ children }) {
               id: data.user.id,
               email: data.user.email,
               name: data.user.name || `${data.user.firstName || ""} ${data.user.lastName || ""}`.trim(),
+              avatar: initialsOf(data.user.name || `${data.user.firstName || ""} ${data.user.lastName || ""}`),
               role: data.user.roleName || role.label,
               tenant: t || null,
               company: t?.name || "",
@@ -350,7 +287,8 @@ export function RoleProvider({ children }) {
       const mergedRole = {
         ...found,
         user: {
-          ...found.user,
+          // Keep the signed-in person's identity; only the role view changes.
+          ...currentRole?.user,
           tenant: tenantObj,
           company: tenantObj?.name || currentRole?.user?.company || found.user?.company,
           companyName: tenantObj?.name || currentRole?.user?.companyName || found.user?.company,
@@ -462,11 +400,11 @@ export function RoleProvider({ children }) {
         ...found,
         user: userObj ? {
           id: userObj.id,
-          name: `${userObj.firstName || ""} ${userObj.lastName || ""}`.trim() || userObj.name || found.user?.name,
-          email: userObj.email || found.user?.email,
+          name: `${userObj.firstName || ""} ${userObj.lastName || ""}`.trim() || userObj.name || "",
+          email: userObj.email || "",
           role: userObj.roleName || found.label || backendRoleCode,
-          avatar: `${userObj.firstName?.charAt(0) || ""}${userObj.lastName?.charAt(0) || ""}`.toUpperCase() || found.user?.avatar || "GA",
-          plant: found.user?.plant || (tenantName ? `${tenantName} Facility` : "Main Facility"),
+          avatar: initialsOf(`${userObj.firstName || ""} ${userObj.lastName || ""}`.trim() || userObj.name || userObj.email),
+          plant: tenantName || "",
           company: tenantName || found.user?.company || "MaintenX OS",
           companyName: tenantName || found.user?.company || "MaintenX OS",
           tenant: tenantObj,

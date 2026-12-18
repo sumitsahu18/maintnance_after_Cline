@@ -200,22 +200,31 @@ export function WorkOrderDetail() {
     }
   };
 
-  const handleConvertToSolution = () => {
-    const newSol = addVerifiedSolution({
-      problemSymptom: wo.title,
-      assetType: "Packaging & Bottling",
-      applicableMachines: [wo.assetId],
-      failureCode: wo.failureCode?.split(" ")[0] || "MEC-004",
-      failureCategory: "Mechanical",
-      rootCause: wo.description,
-      diagnosticSteps: ["1. Inspect bearing vibration velocity", "2. Check thermal hotspot with IR scanner"],
-      repairProcedure: [repairActionText || "Standard overhaul and seal replacement."],
-      partsRequired: wo.partsRequired,
-      toolsRequired: wo.toolsRequired,
-      testAndVerification: testResultText || "30-min trial run at full line speed.",
-      tags: ["work order", wo.assetId?.toLowerCase() || "asset"]
-    });
-    addToast(`Converted to Verified Solution ${newSol.id} in Knowledge Base!`);
+  const handleConvertToSolution = async () => {
+    if (!String(repairActionText || "").trim()) {
+      addToast("Enter the repair action before converting this work order to a solution.", "warning");
+      return;
+    }
+    let newSol;
+    try {
+      newSol = await addVerifiedSolution({
+        problemSymptom: wo.title,
+        applicableMachines: [wo.assetId].filter(Boolean),
+        failureCode: wo.failureCode?.split(" ")[0] || "",
+        failureCategory: wo.failureCategory || "",
+        rootCause: wo.description,
+        diagnosticSteps: [],
+        repairProcedure: [repairActionText],
+        partsRequired: wo.partsRequired || [],
+        toolsRequired: wo.toolsRequired || [],
+        testAndVerification: testResultText || "",
+        tags: ["work order", wo.assetId?.toLowerCase()].filter(Boolean)
+      });
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the verified solution.", "error");
+      return;
+    }
+    addToast(`Converted to Verified Solution ${newSol?.id || ""} in Knowledge Base.`, "success");
     navigate("/maintenance/verified-solutions");
   };
 

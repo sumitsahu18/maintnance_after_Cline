@@ -295,7 +295,9 @@ export function BreakdownList() {
     const asset = assets.find((a) => a.id === newForm.assetId || a.assetCode === newForm.assetId || a.dbId === newForm.assetId);
     const resolvedAssetId = asset?.dbId || asset?.assetCode || newForm.assetId;
 
-    const newBD = await reportBreakdown({
+    let newBD;
+    try {
+    newBD = await reportBreakdown({
       assetId: resolvedAssetId,
       assetName: asset?.name || newForm.assetId,
       plant: asset?.plant || "",
@@ -318,6 +320,10 @@ export function BreakdownList() {
         scrapRatePercent: 0
       }
     });
+    } catch (err) {
+      addToast(`Breakdown was not saved: ${err?.message || "server error"}`, "error");
+      return;
+    }
 
     addToast(`Breakdown ${newBD?.id || "reported"} saved in database! Line halted.`, "warning");
     setIsReportModalOpen(false);
@@ -385,7 +391,9 @@ export function BreakdownList() {
   const handleConfirmCreateWO = async (e) => {
     e.preventDefault();
     if (!selectedBreakdown) return;
-    const createdWO = await addWorkOrder({
+    let createdWO;
+    try {
+    createdWO = await addWorkOrder({
       title: woForm.title,
       assetId: selectedBreakdown.assetId,
       assetName: selectedBreakdown.assetName,
@@ -395,6 +403,10 @@ export function BreakdownList() {
       assignedTechnician: woForm.technician,
       description: `Generated from Breakdown ${selectedBreakdown.id}. Symptom: ${selectedBreakdown.symptom}`
     });
+    } catch (err) {
+      addToast(`Work order was not created: ${err?.message || "server error"}`, "error");
+      return;
+    }
 
     await updateBreakdown(selectedBreakdown.id, {
       linkedWorkOrder: createdWO?.woNumber || createdWO?.id,
@@ -413,10 +425,10 @@ export function BreakdownList() {
   const handleOpenResolve = (bd) => {
     setSelectedBreakdown(bd);
     setResolveForm({
-      resolutionNotes: bd.repairAction || "Replaced worn component, recalibrated and ran test cycle.",
-      rootCause: bd.rootCause || "Mechanical wear under continuous high-speed operating cycle.",
+      resolutionNotes: bd.repairAction || "",
+      rootCause: bd.rootCause || "",
       partsReplaced: "",
-      downtimeMinutes: bd.durationMinutes || 45
+      downtimeMinutes: bd.durationMinutes || ""
     });
     setIsResolveModalOpen(true);
   };

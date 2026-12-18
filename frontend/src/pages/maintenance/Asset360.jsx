@@ -320,9 +320,10 @@ export function Asset360() {
   const [isLogCalModalOpen, setIsLogCalModalOpen] = useState(false);
   const [calForm, setCalForm] = useState({
     nextDueDate: "",
-    result: "PASS - Within Tolerance",
-    standardUsed: "NIST-Cal-Traceable Standard",
-    technician: currentRole?.user?.name || currentRole?.name || "—"
+    result: "",
+    standardUsed: "",
+    certificate: "",
+    technician: currentRole?.user?.name || ""
   });
 
   // Log Troubleshooting Solution Modal
@@ -332,7 +333,7 @@ export function Asset360() {
     rootCause: "",
     solutionSteps: "",
     failureCode: "MEC-004",
-    verifiedBy: currentRole?.name || "Carlos Mendez"
+    verifiedBy: currentRole?.user?.name || ""
   });
 
   // View Audit Detail Modal
@@ -464,14 +465,20 @@ export function Asset360() {
   // Log Calibration Record
   const handleConfirmLogCalibration = async (e) => {
     e.preventDefault();
-    await addCalibrationRecord({
-      assetId: asset.id,
-      name: calForm.standardUsed ? `${calForm.standardUsed} (${asset.name})` : `${asset.name} Instrumentation`,
-      lastCalibration: new Date().toISOString().substring(0, 10),
-      nextDueDate: calForm.nextDueDate || new Date(Date.now() + 90 * 86400000).toISOString().substring(0, 10),
-      technician: calForm.technician,
-      result: calForm.result
-    });
+    try {
+      await addCalibrationRecord({
+        assetId: asset.id,
+        name: calForm.standardUsed ? `${calForm.standardUsed} (${asset.name})` : asset.name,
+        lastCalibration: new Date().toISOString().substring(0, 10),
+        nextDueDate: calForm.nextDueDate,
+        technician: calForm.technician,
+        certificate: calForm.certificate,
+        result: calForm.result
+      });
+    } catch (err) {
+      addToast(`Calibration was not saved: ${err?.message || "server error"}`, "error");
+      return;
+    }
 
     if (refreshCalibrations) {
       await refreshCalibrations();
@@ -485,7 +492,7 @@ export function Asset360() {
         field: "Certificate",
         oldValue: "-",
         newValue: calForm.result,
-        notes: `Calibration logged by ${calForm.technician}. Due: ${calForm.nextDueDate || "90 Days"}`
+        notes: `Calibration logged by ${calForm.technician}. Due: ${calForm.nextDueDate}`
       });
     }
 
@@ -513,16 +520,14 @@ export function Asset360() {
       status: "Verified",
       createdAt: new Date().toISOString()
     };
+    let savedSol;
     try {
-      if (addVerifiedSolution) {
-        await addVerifiedSolution(newSol);
-      } else {
-        await maintenanceService.createTroubleshootingSolution?.(newSol);
-      }
-    } catch {
-      // handled
+      savedSol = await addVerifiedSolution(newSol);
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the verified solution.", "error");
+      return;
     }
-    setLocalSolutions((prev) => [newSol, ...prev]);
+    setLocalSolutions((prev) => [savedSol || newSol, ...prev]);
     if (logAudit) {
       logAudit({
         entityId: asset.id,
@@ -541,7 +546,7 @@ export function Asset360() {
       rootCause: "",
       solutionSteps: "",
       failureCode: "MEC-004",
-      verifiedBy: currentRole?.name || "Carlos Mendez"
+      verifiedBy: currentRole?.user?.name || ""
     });
   };
 
@@ -2689,12 +2694,25 @@ export function Asset360() {
           </div>
 
           <div className="form-group">
+            <label className="form-label">Certificate Number (from the calibration certificate)</label>
+            <input
+              type="text"
+              className="form-input"
+              value={calForm.certificate}
+              onChange={(e) => setCalForm({ ...calForm, certificate: e.target.value })}
+              placeholder="Leave empty if no certificate was issued"
+            />
+          </div>
+
+          <div className="form-group">
             <label className="form-label">Verification Result</label>
             <select
               className="form-select"
               value={calForm.result}
               onChange={(e) => setCalForm({ ...calForm, result: e.target.value })}
+              required
             >
+              <option value="" disabled>Select the result</option>
               <option value="PASS - Within Tolerance">PASS - Within Tolerance</option>
               <option value="ADJUSTED - Re-calibrated to Spec">ADJUSTED - Re-calibrated to Spec</option>
               <option value="FAIL - Out of Spec (Flagged)">FAIL - Out of Spec (Flagged)</option>

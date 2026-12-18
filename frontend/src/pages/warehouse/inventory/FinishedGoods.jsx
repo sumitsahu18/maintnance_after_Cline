@@ -122,21 +122,20 @@ export function FinishedGoods() {
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
     setFormData({
-      sku: `SKU-CAN-330ML-ORG`,
-      productName: "Sparkling Organic Soda 330ml Can",
-      finishedLot: `LOT-FG-2026-${randomNum}`,
-      batchNumber: `BAT-2026-${randomNum}`,
-      quantity: "36,000 cans (1,500 Cases)",
-      storageLocation: "Finished Goods High-Bay - Bin FG-44",
+      sku: "",
+      productName: "",
+      finishedLot: "",
+      batchNumber: "",
+      quantity: "",
+      storageLocation: "",
       productionDate: new Date().toISOString().substring(0, 10),
-      expiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().substring(0, 10),
-      qaStatus: "QA Released",
-      palletSerial: "20 Pallets",
-      shipmentStatus: "Ready to Ship",
-      destination: "Horizon Supermarkets Distribution Hub",
-      tempCheck: "18.5°C Controlled",
+      expiryDate: "",
+      qaStatus: "QA Pending",
+      palletSerial: "",
+      shipmentStatus: "Awaiting QA",
+      destination: "",
+      tempCheck: "",
       notes: ""
     });
     setIsCreateModalOpen(true);
@@ -174,12 +173,12 @@ export function FinishedGoods() {
       quantity: item.quantity || "",
       storageLocation: item.storageLocation || item.location || "",
       productionDate: item.productionDate || new Date().toISOString().substring(0, 10),
-      expiryDate: item.expiryDate || new Date().toISOString().substring(0, 10),
-      qaStatus: item.qaStatus || item.status || "QA Released",
+      expiryDate: item.expiryDate || "",
+      qaStatus: item.qaStatus || item.status || "",
       palletSerial: item.palletSerial || item.pallet || "",
-      shipmentStatus: item.shipmentStatus || "Ready to Ship",
+      shipmentStatus: item.shipmentStatus || "",
       destination: item.destination || "",
-      tempCheck: item.tempCheck || "18.5°C Controlled",
+      tempCheck: item.tempCheck || "",
       notes: item.notes || ""
     });
     setIsEditModalOpen(true);
@@ -191,7 +190,8 @@ export function FinishedGoods() {
     if (!editingGood) return;
     setIsSubmitting(true);
     try {
-      await warehouseService.updateFinishedGood(editingGood.id, formData);
+      const { qaStatus: _qa, status: _st, ...editable } = formData;
+      await warehouseService.updateFinishedGood(editingGood.id, editable);
       addToast(`Finished Good ${formData.sku} updated in database!`, "success");
       setIsEditModalOpen(false);
       setEditingGood(null);
@@ -594,13 +594,6 @@ export function FinishedGoods() {
                   className="form-input"
                   style={{ flex: 1, height: "36px", fontSize: "12.5px" }}
                 />
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, sku: `SKU-CAN-330ML-${Math.floor(100 + Math.random() * 900)}` })}
-                  style={{ padding: "0 10px", borderRadius: "6px", border: "1px solid var(--border-subtle)", backgroundColor: "#FFFFFF", fontSize: "11px", fontWeight: 750, cursor: "pointer", color: "#B27E33" }}
-                >
-                  Auto
-                </button>
               </div>
             </div>
 

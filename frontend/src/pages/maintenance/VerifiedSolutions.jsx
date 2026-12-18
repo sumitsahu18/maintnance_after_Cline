@@ -76,9 +76,15 @@ export function VerifiedSolutions() {
       tags: ["verified", "preventive", "solution"]
     };
 
-    const newSol = await addVerifiedSolution(solPayload);
+    let newSol;
+    try {
+      newSol = await addVerifiedSolution(solPayload);
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the verified solution.", "error");
+      return;
+    }
 
-    addToast(`Verified Solution ${newSol?.id || 'VS-101'} saved to database!`, "success");
+    addToast(`Verified Solution ${newSol?.id || ""} saved to database!`, "success");
     setIsAddModalOpen(false);
     setSymptom("");
     setRootCause("");

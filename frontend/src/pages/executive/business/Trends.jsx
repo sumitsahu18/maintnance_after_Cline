@@ -6,10 +6,14 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import { executiveService } from "../../../services/executiveService";
 
 export function Trends() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
   const [runningSim, setRunningSim] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isSimModalOpen, setIsSimModalOpen] = useState(false);
@@ -23,7 +27,7 @@ export function Trends() {
   // Form State for Trend Simulation Modal
   const [simHorizon, setSimHorizon] = useState("30 Days Operational Forecast");
   const [simScenario, setSimScenario] = useState("Baseline Optimal Run (Continuous Pacing)");
-  const [simLead, setSimLead] = useState("Victoria Sterling (Executive / COO)");
+  const [simLead, setSimLead] = useState(signedInName);
   const [simMetrics, setSimMetrics] = useState({
     batchCost: true,
     fpy: true,

@@ -64,34 +64,36 @@ export function QualityProvider({ children }) {
     localStorage.removeItem("flowstate_deviations");
   }, []);
 
+  // Saves the check first; the reading must come from the user (no placeholder values are sent).
   const addQualityCheck = async (check) => {
-    const id = `QC-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const firstNumber = (v) => { const m = String(v ?? "").match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : undefined; };
+    const param = check.parameters?.[0] || {};
+    const actual = check.actualValue !== undefined ? Number(check.actualValue) : firstNumber(param.actual);
+    if (actual === undefined || Number.isNaN(actual)) throw new Error("Enter a numeric reading for the check.");
+    const name = String(check.ccpName || check.parameterName || param.name || check.checkType || "").trim();
+    if (name.length < 2) throw new Error("Enter the parameter being checked.");
+    const spec = String(param.target || "");
+    const range = spec.match(/(-?\d+(\.\d+)?)\s*[-–]\s*(-?\d+(\.\d+)?)/);
+    const res = await qualityService.submitCCPCheck({
+      lineId: check.lineId || undefined,
+      batchId: check.batchId || undefined,
+      ccpCode: check.ccpCode || name,
+      ccpName: name,
+      targetValue: check.targetValue !== undefined ? Number(check.targetValue) : undefined,
+      actualValue: actual,
+      criticalLimitMin: check.criticalLimitMin !== undefined ? Number(check.criticalLimitMin) : (range ? Number(range[1]) : undefined),
+      criticalLimitMax: check.criticalLimitMax !== undefined ? Number(check.criticalLimitMax) : (range ? Number(range[3]) : undefined),
+      uom: check.uom || undefined,
+      notes: check.notes || "",
+    });
+    const saved = res?.data?.data || res?.data || res || {};
     const newCheck = {
       ...check,
-      id,
+      id: saved.id || check.id,
+      status: saved.status || check.status,
       timestamp: new Date().toISOString().replace("T", " ").substring(0, 16)
     };
     setQualityChecks((prev) => [newCheck, ...prev]);
-
-    // Persist CCP check to PostgreSQL backend
-    try {
-      await qualityService.submitCCPCheck({
-        lineId: check.lineId,
-        batchId: check.batchId,
-        ccpCode: check.ccpCode || check.checkType || "CCP-1",
-        ccpName: check.ccpName || check.parameterName || "Standard Quality Check",
-        targetValue: Number(check.targetValue) || 85.0,
-        actualValue: Number(check.actualValue) || 85.2,
-        criticalLimitMin: Number(check.criticalLimitMin) || 83.1,
-        criticalLimitMax: Number(check.criticalLimitMax) || 95.0,
-        uom: check.uom || "°C",
-        status: check.status === "PASS" ? "PASS" : "FAIL",
-        notes: check.notes || "",
-      });
-    } catch (err) {
-      console.warn("Persisting quality check offline:", err.message);
-    }
-
     return newCheck;
   };
 
@@ -105,57 +107,24 @@ export function QualityProvider({ children }) {
     );
   };
 
-  const releaseBatchQA = async (batchId, inspectorName = "QA Director", comments = "Batch approved for distribution") => {
-    const newRelease = {
-      id: `QC-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      batchId,
-      orderId: "PO-2026-904",
-      productName: "Organic Cold-Pressed Orange Juice 500ml",
-      checkType: "Finished Good QA Release",
-      samplePoint: "Discharge Palletizer",
-      status: "RELEASED",
-      inspector: inspectorName,
-      timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
-      parameters: [{ name: "Certificate of Analysis (CoA)", target: "100% Pass", actual: "PASSED", status: "PASS" }],
-      notes: comments
-    };
-    setQualityChecks((prev) => [newRelease, ...prev]);
-
-    // Persist 21 CFR Part 11 Electronic QA Release to PostgreSQL
-    try {
-      await qualityService.authorizeRelease({
-        batchId: batchId,
-        disposition: "RELEASED",
-        comments: comments || "Approved by QA Director",
-      });
-    } catch (err) {
-      console.warn("Authorized QA release offline:", err.message);
-    }
+  // D3: release goes through the server (Quality role + signature PIN). Nothing is shown as released unless it succeeds.
+  const releaseBatchQA = async (batchId, signaturePin, comments = "") => {
+    if (!batchId) throw new Error("Select a batch to release.");
+    if (!signaturePin) throw new Error("Signature PIN is required to release a batch.");
+    const res = await qualityService.authorizeRelease({ batchId, disposition: "RELEASED", signaturePin, comments });
+    await syncWithBackend?.();
+    return res?.data?.data || res?.data || res;
   };
 
   const placeHold = async (holdData) => {
-    const tempId = `HLD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newHold = {
-      id: tempId,
-      lotNumber: holdData.lotNumber || "LOT-QA-001",
-      reason: holdData.reason || "Quality Out-of-Spec Investigation",
-      severity: holdData.severity || "HIGH",
-      status: "Quarantine",
-      createdAt: new Date().toISOString().substring(0, 10),
-      ...holdData,
-    };
+    const lotNumber = String(holdData?.lotNumber || "").trim();
+    const reason = String(holdData?.reason || "").trim();
+    if (!lotNumber) throw new Error("Lot number is required to place a hold.");
+    if (!reason) throw new Error("A hold reason is required.");
+    const res = await qualityService.placeHold({ lotNumber, batchId: holdData.batchId, reason, severity: holdData.severity || "HIGH" });
+    const saved = res?.data?.data || res?.data || res || {};
+    const newHold = { ...holdData, ...saved, lotNumber, reason, status: saved.status || "Quarantine" };
     setDeviations((prev) => [newHold, ...prev]);
-
-    try {
-      await qualityService.placeHold({
-        lotNumber: newHold.lotNumber,
-        batchId: newHold.batchId,
-        reason: newHold.reason,
-        severity: newHold.severity,
-      });
-    } catch (err) {
-      console.warn("Quality hold offline fallback:", err.message);
-    }
     return newHold;
   };
 

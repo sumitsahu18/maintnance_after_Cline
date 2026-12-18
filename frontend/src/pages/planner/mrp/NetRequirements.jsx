@@ -275,7 +275,7 @@ export function NetRequirements() {
     try {
       const res = await planningService.createPurchaseRequisition(payload);
       const data = res?.data || res;
-      const reqNum = data?.reqNumber || `PR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const reqNum = data?.reqNumber || "";
       addToast(
         `Purchase Requisition ${reqNum} generated for ${reqQty.toLocaleString()} ${requisitionModalSku.uom} of ${requisitionModalSku.name}! (Connected to Procurement API)`,
         "success"

@@ -713,7 +713,7 @@ export function CommandCenter() {
 
                     {/* Operator and Efficiency */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11px", borderTop: "1px dashed var(--border-subtle)", paddingTop: "8px", color: "var(--text-secondary)" }}>
-                      <span>Operator: <strong>{m.operator || "Vikram Patel"}</strong></span>
+                      <span>Operator: <strong>{m.operator || "—"}</strong></span>
                       <span>Efficiency: <strong style={{ color: "#059669", fontFamily: "var(--font-mono)" }}>{m.efficiencyPercent}%</strong></span>
                     </div>
                   </Card>

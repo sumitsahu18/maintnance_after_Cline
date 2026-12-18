@@ -25,10 +25,14 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import warehouseService from "../../services/warehouseService";
 
 export function WMSOperationsPage() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Sign-off / actor fields use the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
   const [activeTab, setActiveTab] = useState("receiving"); // receiving, putaway, movement, transfer, picking, staging, dispatch
 
   // Modal State for Dock Check-In
@@ -49,13 +53,13 @@ export function WMSOperationsPage() {
 
   // Modal State for Internal Stock Movement
   const initialMoveStockState = {
-    lot: "LOT-RM-GNG-0092",
-    material: "Organic Ginger Root Extract",
-    qty: "50 kg",
-    fromBin: "Ambient Bay 2 - Bin G-12",
-    toBin: "Weighing Station Aisle 1",
-    operator: "Carlos Mendez",
-    reason: "Batch Kitting & Line Feeding"
+    lot: "",
+    material: "",
+    qty: "",
+    fromBin: "",
+    toBin: "",
+    operator: signedInName,
+    reason: ""
   };
   const [isMoveStockModalOpen, setIsMoveStockModalOpen] = useState(false);
   const [moveStockForm, setMoveStockForm] = useState(initialMoveStockState);

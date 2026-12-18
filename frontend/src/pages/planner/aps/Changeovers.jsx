@@ -94,21 +94,17 @@ export function Changeovers() {
     e.preventDefault();
     setSaving(true);
     const item = {
-      id: `CHG-${Math.floor(100 + Math.random() * 900)}`,
       ...newRule,
       durationMins: Number(newRule.durationMins),
       impact: `${newRule.durationMins} min downtime`
     };
 
-    setMatrixRules((prev) => [item, ...prev]);
-
     try {
       const res = await planningService.createChangeover(item);
       const created = res?.data || res;
-      if (created?.id) {
-        setMatrixRules((prev) => prev.map((r) => (r.id === item.id ? { ...r, ...created } : r)));
-      }
-      addToast(`Changeover rule ${item.id} registered into SMED matrix!`, "success");
+      if (!created?.id) throw new Error("The server did not confirm the changeover rule.");
+      setMatrixRules((prev) => [{ ...item, ...created }, ...prev]);
+      addToast(`Changeover rule ${created.id} saved.`, "success");
       setIsModalOpen(false);
     } catch (err) {
       console.warn("Create changeover error:", err.message);

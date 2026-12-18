@@ -6,10 +6,14 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import executiveService from "../../../services/executiveService";
 
 export function CISavings() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [savingProjects, setSavingProjects] = useState([]);
   const [totalYtdSavings, setTotalYtdSavings] = useState("$0");
@@ -45,7 +49,7 @@ export function CISavings() {
   }, []);
 
   // Form State for Verify Benefits Modal
-  const [signoffOfficer, setSignoffOfficer] = useState("Victoria Sterling (Executive / COO)");
+  const [signoffOfficer, setSignoffOfficer] = useState(signedInName);
   const [auditMethodology, setAuditMethodology] = useState("Telemetry Power & Line Cycle-Time Metering");
   const [verificationDate, setVerificationDate] = useState("2026-09-21");
   const [verifiedAmount, setVerifiedAmount] = useState("14,800");

@@ -5,10 +5,14 @@ import { StatCard } from "../../../components/common/StatCard";
 import { Button } from "../../../components/common/Button";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import executiveService from "../../../services/executiveService";
 
 export function LabourCost() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -46,7 +50,7 @@ export function LabourCost() {
   // Form State for Labor Audit Modal
   const [auditShift, setAuditShift] = useState("Shift 1 & 2 (Day & Evening Processing)");
   const [overtimeClause, setOvertimeClause] = useState("Authorized - Line 1 Breakdown Recovery Overtime");
-  const [auditorName, setAuditorName] = useState("Victoria Sterling (Executive / COO)");
+  const [auditorName, setAuditorName] = useState(signedInName);
   const [effectiveAuditDate, setEffectiveAuditDate] = useState("2026-09-21");
   const [targetRoles, setTargetRoles] = useState({
     operator: true,

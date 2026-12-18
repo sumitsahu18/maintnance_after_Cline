@@ -6,10 +6,14 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import { executiveService } from "../../../services/executiveService";
 
 export function CostVariance() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
   const [isValidateModalOpen, setIsValidateModalOpen] = useState(false);
   const [validating, setValidating] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -26,7 +30,7 @@ export function CostVariance() {
   // Form State for Validation Modal
   const [fiscalPeriod, setFiscalPeriod] = useState("September 2026 (Month-To-Date)");
   const [toleranceThreshold, setToleranceThreshold] = useState("2.5% Standard Allowance");
-  const [reviewerName, setReviewerName] = useState("Victoria Sterling (Executive)");
+  const [reviewerName, setReviewerName] = useState(signedInName);
   const [targetDate, setTargetDate] = useState("2026-09-21");
   const [autoTriggerCapa, setAutoTriggerCapa] = useState(true);
   const [selectedDepts, setSelectedDepts] = useState({

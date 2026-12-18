@@ -17,9 +17,9 @@ export function Dispatch() {
   const initialNewDispatch = {
     customer: "",
     destination: "",
-    quantity: "12 Pallets",
-    carrier: "DHL Supply Chain",
-    trailerNo: "TR-5510",
+    quantity: "",
+    carrier: "",
+    trailerNo: "",
     bolNumber: "",
     status: "Staged"
   };
@@ -57,8 +57,9 @@ export function Dispatch() {
         shipmentId: d.id || d.realId,
         id: d.realId || d.id,
         bolNumber: d.bolNumber || `BOL-${d.id}`,
-        driver: "Carlos Mendez",
-        trailerNo: d.trailerNo || "TR-5510"
+        // Driver and trailer are recorded only when the warehouse entered them on the shipment.
+        ...(d.driver ? { driver: d.driver } : {}),
+        ...(d.trailerNo ? { trailerNo: d.trailerNo } : {})
       });
       addToast(`Shipment ${d.id} dispatched! Inventory deducted & BoL issued.`, "success");
       await fetchDispatches();
@@ -74,22 +75,24 @@ export function Dispatch() {
   // Create Staged Cargo -> Saves to PostgreSQL shipment_orders
   const handleCreateDispatch = async (e) => {
     e.preventDefault();
+    if (!newDispatch.customer.trim()) {
+      addToast("Customer is required.", "error");
+      return;
+    }
     setSubmitting(true);
-    const shipNum = `SO-${Math.floor(9000 + Math.random() * 900)}`;
+    // Shipment and BoL numbers are assigned by the server; carrier/trailer only if entered.
     const payload = {
-      shipmentNumber: shipNum,
-      customer: newDispatch.customer || "Commercial Distribution Hub",
+      customer: newDispatch.customer.trim(),
       destination: newDispatch.destination,
       quantity: newDispatch.quantity,
-      carrier: newDispatch.carrier,
-      trailerNo: newDispatch.trailerNo || `TR-${Math.floor(5000 + Math.random() * 4000)}`,
-      bolNumber: newDispatch.bolNumber || `BOL-${shipNum}`,
+      carrier: newDispatch.carrier || undefined,
+      trailerNo: newDispatch.trailerNo || undefined,
+      bolNumber: newDispatch.bolNumber || undefined,
       status: newDispatch.status || "Staged",
-      finishedGoods: "Staged Finished Goods Consignment",
     };
-
     try {
-      await warehouseService.createShipmentOrder(payload);
+      const created = await warehouseService.createShipmentOrder(payload);
+      const shipNum = (created?.data || created)?.shipmentNumber || "";
       addToast(`Cargo ${shipNum} staged for dispatch in database!`, "success");
       setIsCreateModalOpen(false);
       setNewDispatch(initialNewDispatch);

@@ -229,25 +229,14 @@ export function ProductionProvider({ children }) {
     }
   };
 
+  // Saved first; the handoff is listed only after the server accepted it.
   const addShiftHandoff = async (handoff) => {
-    const id = `HO-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newH = {
-      ...handoff,
-      id,
-      timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
-      status: "Signed Off"
-    };
+    if (!String(handoff?.notes || "").trim()) throw new Error("Handoff notes are required.");
+    const res = await productionService.createShiftHandoff(handoff);
+    const saved = res?.data?.data || res?.data || res;
+    if (!saved?.id) throw new Error("The server did not confirm the shift handoff.");
+    const newH = { ...handoff, ...saved, timestamp: new Date().toISOString().replace("T", " ").substring(0, 16) };
     setShiftHandoffs((prev) => [newH, ...prev]);
-
-    try {
-      const res = await productionService.createShiftHandoff(handoff);
-      const saved = res?.data?.data || res?.data || res;
-      if (saved?.id) {
-        setShiftHandoffs((prev) => prev.map((h) => (h.id === id ? { ...newH, ...saved } : h)));
-      }
-    } catch (err) {
-      console.warn("Shift handoff creation fallback:", err.message);
-    }
     return newH;
   };
 

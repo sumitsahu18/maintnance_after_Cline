@@ -30,14 +30,19 @@ export function FailureCodes() {
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!newCode.trim() || !newName.trim()) return;
-    await addFailureCode({
-      code: newCode.trim().toUpperCase(),
-      name: newName.trim(),
-      category: newCategory,
-      severity: newSeverity,
-      description: newDesc.trim() || newName.trim(),
-      causeType: newCategory,
-    });
+    try {
+      await addFailureCode({
+        code: newCode.trim().toUpperCase(),
+        name: newName.trim(),
+        category: newCategory,
+        severity: newSeverity,
+        description: newDesc.trim() || newName.trim(),
+        causeType: newCategory,
+      });
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the failure code.", "error");
+      return;
+    }
     addToast(`Failure code ${newCode.trim().toUpperCase()} saved to database!`, "success");
     setIsAddModalOpen(false);
     setNewCode("");

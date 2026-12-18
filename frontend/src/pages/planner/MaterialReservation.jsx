@@ -36,7 +36,7 @@ export function MaterialReservation() {
       setIsRefreshing(true);
       const res = await planningService.getMaterialReservations();
       const list = Array.isArray(res) ? res : (res?.data || res?.reservations || []);
-      if (Array.isArray(list) && list.length > 0) {
+      if (Array.isArray(list)) {
         setReservations(list);
       }
     } catch (err) {
@@ -105,12 +105,8 @@ export function MaterialReservation() {
       }
       addToast(`Reservation ${r.reservationId} released.`, "info");
     } catch (err) {
-      console.warn("Release API fallback:", err.message);
-      setReservations((prev) => prev.filter((item) => item.reservationId !== r.reservationId));
-      if (releaseReservation) {
-        releaseReservation(r.reservationId);
-      }
-      addToast(`Reservation ${r.reservationId} released.`, "info");
+      console.warn("Release API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to release the reservation.", "error");
     }
   };
 
@@ -164,9 +160,14 @@ export function MaterialReservation() {
               key={po.id}
               variant="primary"
               icon={Package}
-              onClick={() => {
-                reserveMaterialsForOrder(po.id);
-                addToast(`Materials reserved for ${po.orderNumber} (Connected to API)`, "success");
+              onClick={async () => {
+                try {
+                  await reserveMaterialsForOrder(po.id);
+                  await loadReservations();
+                  addToast(`Materials reserved for ${po.orderNumber}. Check the shortage column for anything not covered by released stock.`, "success");
+                } catch (err) {
+                  addToast(err?.response?.data?.message || err?.message || "Failed to reserve materials.", "error");
+                }
               }}
               style={{ fontSize: "12px", padding: "7px 12px" }}
             >

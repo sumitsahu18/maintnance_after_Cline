@@ -73,22 +73,32 @@ export function BreakdownDetail() {
     }
   };
 
-  const handleCreateVerifiedSolution = () => {
-    const newSol = addVerifiedSolution({
-      problemSymptom: bd.symptom,
-      assetType: "Packaging & Processing",
-      applicableMachines: [bd.assetId],
-      failureCode: bd.failureCode,
-      failureCategory: bd.failureCategory,
-      rootCause: bd.rootCause || rootCauseText,
-      diagnosticSteps: ["1. Perform visual inspection", "2. Check loop pressure transmitter"],
-      repairProcedure: [bd.repairAction || repairNotes || "Replace worn seals and hydro-test to 10 bar."],
-      partsRequired: [{ partNo: "GSK-EPDM-HT105", name: "EPDM Gasket Pack", qty: 1 }],
-      toolsRequired: ["Torque Wrench 300Nm", "Pressure Tester"],
-      testAndVerification: "Run 20-min CIP circulation without pressure drop.",
-      tags: ["breakdown", bd.assetId.toLowerCase()]
-    });
-    addToast(`Breakdown repair converted to Verified Solution ${newSol.id}!`);
+  const handleCreateVerifiedSolution = async () => {
+    const repair = bd.repairAction || repairNotes || "";
+    if (!repair.trim()) {
+      addToast("Record the repair action before converting this breakdown to a solution.", "warning");
+      return;
+    }
+    let newSol;
+    try {
+      newSol = await addVerifiedSolution({
+        problemSymptom: bd.symptom,
+        applicableMachines: [bd.assetId].filter(Boolean),
+        failureCode: bd.failureCode,
+        failureCategory: bd.failureCategory,
+        rootCause: bd.rootCause || rootCauseText,
+        diagnosticSteps: [],
+        repairProcedure: [repair],
+        partsRequired: [],
+        toolsRequired: [],
+        testAndVerification: "",
+        tags: ["breakdown", String(bd.assetId || "").toLowerCase()].filter(Boolean)
+      });
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the verified solution.", "error");
+      return;
+    }
+    addToast(`Breakdown repair converted to Verified Solution ${newSol?.id || ""}.`, "success");
     navigate("/maintenance/verified-solutions");
   };
 

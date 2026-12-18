@@ -18,11 +18,15 @@ import { Badge } from "../../components/common/Badge";
 import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import executiveService from "../../services/executiveService";
 
 export function Reports() {
   const navigate = useNavigate();
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +39,7 @@ export function Reports() {
   const [pdfForm, setPdfForm] = useState({
     facilityScope: "Enterprise Fleet (Consolidated)",
     reportingPeriod: "Current Month-to-Date (MTD)",
-    signatory: "Victoria Sterling (Executive Director)",
+    signatory: signedInName,
     includeNarrative: true,
     includeLedger: true,
     includeComplianceStamp: true,
@@ -77,7 +81,7 @@ export function Reports() {
     setPdfForm({
       facilityScope: "Enterprise Fleet (Consolidated)",
       reportingPeriod: "Current Month-to-Date (MTD)",
-      signatory: "Victoria Sterling (Executive Director)",
+      signatory: signedInName,
       includeNarrative: true,
       includeLedger: true,
       includeComplianceStamp: true,

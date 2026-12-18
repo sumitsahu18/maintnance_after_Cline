@@ -567,7 +567,7 @@ export function ProductionOrdersPage() {
   };
 
   const getInitialFormData = () => ({
-    orderNumber: `PR-${Math.floor(1000 + Math.random() * 9000)}`,
+    orderNumber: "",
     companyId: companies[0]?.id || "",
     plantId: plants[0]?.id || "",
     parentProductionOrderId: "",
@@ -814,7 +814,7 @@ export function ProductionOrdersPage() {
       );
 
       const orderPayload = {
-        orderNumber: formData.orderNumber?.trim() || `PR-${Math.floor(1000 + Math.random() * 9000)}`,
+        orderNumber: formData.orderNumber?.trim() || undefined,
         companyId: formData.companyId || undefined,
         plantId: resolvedPlantId,
       parentProductionOrderId: formData.parentProductionOrderId?.trim() || undefined,

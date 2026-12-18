@@ -38,7 +38,9 @@ export function CreateWorkOrder() {
     }
 
     const partObj = spareParts.find((p) => p.partNo === selectedPartNo);
-    const newWO = await addWorkOrder({
+    let newWO;
+    try {
+    newWO = await addWorkOrder({
       title,
       assetId,
       assetName: selectedAsset?.name || assetId,
@@ -62,6 +64,10 @@ export function CreateWorkOrder() {
           ]
         : []
     });
+    } catch (err) {
+      addToast(`Work order was not created: ${err?.message || "server error"}`, "error");
+      return;
+    }
 
     addToast(`Work Order ${newWO?.id || ""} created and dispatched!`);
     navigate(newWO?.id ? `/maintenance/work-orders/${newWO.id}` : "/maintenance/work-orders");

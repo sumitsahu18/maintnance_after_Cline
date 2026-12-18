@@ -164,26 +164,27 @@ export function ShipmentOrders() {
 
     setSubmitting(true);
 
-    const shipNum = newShipment.shipmentNumber?.trim() || `SHP-2026-${Math.floor(880 + Math.random() * 120)}`;
     const payload = {
-      shipmentNumber: shipNum,
+      shipmentNumber: newShipment.shipmentNumber?.trim() || undefined,
       customer: newShipment.customer,
       customerName: newShipment.customer,
-      orderNumber: newShipment.orderNumber ? newShipment.orderNumber.trim() : `ORD-${Math.floor(88000 + Math.random() * 1000)}`,
+      orderNumber: newShipment.orderNumber ? newShipment.orderNumber.trim() : undefined,
       finishedGoods: newShipment.finishedGoods,
       batchLot: newShipment.batchLot,
       quantity: newShipment.quantity,
       carrier: newShipment.carrier,
       shipDate: newShipment.shipDate,
       destination: newShipment.destination,
-      trailerNo: newShipment.trailerNo || `TR-${Math.floor(5000 + Math.random() * 4000)}`,
-      sealNo: newShipment.sealNo || `SL-${Math.floor(90000 + Math.random() * 9000)}`,
-      bolNumber: newShipment.bolNumber || `BOL-2026-${Math.floor(880 + Math.random() * 120)}`,
+      trailerNo: newShipment.trailerNo || undefined,
+      sealNo: newShipment.sealNo || undefined,
+      bolNumber: newShipment.bolNumber || undefined,
       status: newShipment.status || "Scheduled"
     };
 
     try {
-      await warehouseService.createShipmentOrder(payload);
+      const createdRes = await warehouseService.createShipmentOrder(payload);
+      const createdShip = createdRes?.data || createdRes;
+      const shipNum = createdShip?.shipmentNumber || createdShip?.data?.shipmentNumber || payload.shipmentNumber || "";
       addToast(`Shipment order "${shipNum}" for "${payload.customer}" created in database!`, "success");
       setIsCreateModalOpen(false);
       setNewShipment(initialNewShipment);
@@ -267,7 +268,7 @@ export function ShipmentOrders() {
         setPackLotId(firstUnpacked.lotId);
         const remPack = (firstUnpacked.pickedQuantity || 0) - (firstUnpacked.packedQuantity || 0);
         setPackQty(remPack > 0 ? String(remPack) : "");
-        setPackPalletNo(`PLT-${Math.floor(1000 + Math.random() * 9000)}`);
+        setPackPalletNo("");
       }
     } catch (err) {
       console.error("Failed to load shipment execution data:", err);
@@ -333,7 +334,7 @@ export function ShipmentOrders() {
         ]
       });
       addToast(`Pallet ${packPalletNo} packed: ${packQty} units packed!`, "success");
-      setPackPalletNo(`PLT-${Math.floor(1000 + Math.random() * 9000)}`);
+      setPackPalletNo("");
       await loadExecutionDetails(executionShipment.id);
       await fetchShipments();
     } catch (err) {

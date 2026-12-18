@@ -14,10 +14,14 @@ import {
   X
 } from "lucide-react";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import qualityService from "../../../services/qualityService";
 
 export function AllergenChecks() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Sign-off / actor fields use the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [audits, setAudits] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -26,10 +30,10 @@ export function AllergenChecks() {
   const [newAuditData, setNewAuditData] = useState({
     name: "",
     sku: "",
-    line: "LINE-PKG-01 Slicing & Packaging Line",
-    testMethod: "Lateral Flow Strip (Neogen)",
-    targetAllergen: "Mustard & Gluten Free (<5 ppm)",
-    auditor: "Dr. Rachel Thorne"
+    line: "",
+    testMethod: "",
+    targetAllergen: "",
+    auditor: signedInName
   });
 
   const fetchAudits = async () => {
@@ -82,10 +86,10 @@ export function AllergenChecks() {
       setNewAuditData({
         name: "",
         sku: "",
-        line: "LINE-PKG-01 Slicing & Packaging Line",
-        testMethod: "Lateral Flow Strip (Neogen)",
-        targetAllergen: "Mustard & Gluten Free (<5 ppm)",
-        auditor: "Dr. Rachel Thorne"
+        line: "",
+        testMethod: "",
+        targetAllergen: "",
+        auditor: signedInName
       });
       await fetchAudits();
       addToast("New allergen verification check saved to database.", "success");

@@ -804,7 +804,7 @@ export function BOMRecipesPage() {
           entityTitle={`BOM Formula: ${approvalModalBOM.finishedSkuName}`}
           currentStatus={approvalModalBOM.status}
           onSubmitForApproval={() => submitBOMForApproval(approvalModalBOM.bomId)}
-          onApprove={() => approveBOM(approvalModalBOM.bomId, "Dr. Rachel Thorne")}
+          onApprove={() => approveBOM(approvalModalBOM.bomId)}
           onReject={(reason) => rejectBOM(approvalModalBOM.bomId, reason)}
           onRequestChanges={(note) => {
             rejectBOM(approvalModalBOM.bomId, note);

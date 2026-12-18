@@ -90,14 +90,14 @@ export function CustomerOrders() {
 
   // New Demand Form State
   const [newOrder, setNewOrder] = useState({
-    orderNumber: `PO-CUST-${Math.floor(10000 + Math.random() * 90000)}`,
+    orderNumber: "",
     customer: "",
     skuId: "",
-    quantity: 1000,
+    quantity: "",
     uom: "Units",
-    requestedShipDate: new Date(Date.now() + 7 * 86400000).toISOString().substring(0, 10),
-    priority: "High",
-    plantId: availablePlants[0]?.id || "PLT-01",
+    requestedShipDate: "",
+    priority: "Normal",
+    plantId: availablePlants[0]?.id || "",
     notes: ""
   });
 
@@ -215,19 +215,19 @@ export function CustomerOrders() {
       const created = await addDemandOrder(payload);
       await fetchOrders();
 
-      addToast(`Demand Order ${payload.orderNumber} created for ${payload.customer}!`, "success");
+      addToast(`Demand Order ${created?.orderNumber || payload.orderNumber} created for ${payload.customer}!`, "success");
       setIsAddModalOpen(false);
       
       // Reset form
       setNewOrder({
-        orderNumber: `PO-CUST-${Math.floor(10000 + Math.random() * 90000)}`,
+        orderNumber: "",
         customer: "",
         skuId: defaultSku?.skuId || defaultSku?.id || "",
-        quantity: 1000,
+        quantity: "",
         uom: normalizeUom(defaultSku?.uom, "Units"),
         requestedShipDate: new Date(Date.now() + 7 * 86400000).toISOString().substring(0, 10),
         priority: "High",
-        plantId: "PLT-01",
+        plantId: availablePlants[0]?.id || "",
         notes: ""
       });
     } catch (err) {

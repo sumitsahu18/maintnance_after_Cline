@@ -66,16 +66,19 @@ export function ShiftPerformancePage() {
       addToast("Please provide handoff notes", "warning");
       return;
     }
-    if (addShiftHandoff) {
+    try {
       await addShiftHandoff({
-        shiftFrom: formData.shiftFrom.trim() || "Shift 1",
-        shiftTo: formData.shiftTo.trim() || "Shift 2",
-        handedOverBy: formData.supervisor.trim() || "Operator",
-        receivedBy: formData.receivedBy.trim() || "Relief Operator",
+        shiftFrom: formData.shiftFrom.trim(),
+        shiftTo: formData.shiftTo.trim(),
+        handedOverBy: formData.supervisor.trim(),
+        receivedBy: formData.receivedBy.trim(),
         unitsProduced: Number(formData.unitsProduced) || 0,
         scrapUnits: Number(formData.scrapUnits) || 0,
         notes: formData.notes.trim()
       });
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the shift handoff.", "error");
+      return;
     }
     addToast("Shift handoff log recorded and digitally signed!", "success");
     setIsModalOpen(false);

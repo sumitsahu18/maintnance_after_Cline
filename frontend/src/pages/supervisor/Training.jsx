@@ -41,8 +41,8 @@ export function Training() {
     employeeId: "",
     trainingType: "Technical Qualification",
     completionDate: "Pending",
-    expiryDate: "2027-09-30",
-    trainer: "Dr. Rachel Thorne (QA & Safety Lead)",
+    expiryDate: "",
+    trainer: "",
     status: "In Progress",
     certification: "Pending Certification Exam"
   });
@@ -95,8 +95,8 @@ export function Training() {
         employeeId: "",
         trainingType: "Technical Qualification",
         completionDate: "Pending",
-        expiryDate: "2027-09-30",
-        trainer: "Dr. Rachel Thorne (QA & Safety Lead)",
+        expiryDate: "",
+        trainer: "",
         status: "In Progress",
         certification: "Pending Certification Exam"
       });

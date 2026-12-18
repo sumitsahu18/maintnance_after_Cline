@@ -108,7 +108,6 @@ import { ConfigurationPage } from "./pages/admin/config/ConfigurationPage";
 import { AuditLogsPage } from "./pages/admin/audit/AuditLogsPage";
 
 // 11. Migration
-import { MigrationPage } from "./pages/admin/migration/MigrationPage";
 
 // 12. System Reports
 import { SystemReportsPage } from "./pages/admin/reports/SystemReportsPage";
@@ -347,7 +346,7 @@ import { HBManagementPage } from "./pages/performance/HBManagementPage";
 import { KPIAnalyticsPage } from "./pages/performance/KPIAnalyticsPage";
 import { OEEPage } from "./pages/performance/OEEPage";
 import { ProductionPerformancePage } from "./pages/performance/ProductionPerformancePage";
-import { SchedulePage } from "./pages/planning/SchedulePage";
+// SchedulePage (sample data only) is no longer routed; the file is kept.
 import { CapacityPage } from "./pages/planning/CapacityPage";
 import { ConstraintsPage } from "./pages/planning/ConstraintsPage";
 import { RecoveryPage } from "./pages/planning/RecoveryPage";
@@ -567,7 +566,7 @@ export function AppContent() {
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/configuration" element={<ConfigurationPage />} />
           <Route path="/audit-logs" element={<AuditLogsPage />} />
-          <Route path="/migration" element={<MigrationPage />} />
+          {/* /migration removed: the page imported hard-coded sample records, not a real file. Page file kept. */}
           <Route path="/system-reports" element={<SystemReportsPage />} />
           </Route>
 
@@ -662,7 +661,8 @@ export function AppContent() {
           <Route path="/performance/kpi-analytics" element={<RoleProtectedRoute><KPIAnalyticsPage /></RoleProtectedRoute>} />
           <Route path="/performance/production-performance" element={<RoleProtectedRoute><ProductionPerformancePage /></RoleProtectedRoute>} />
 
-          <Route path="/planning/schedule" element={<RoleProtectedRoute><SchedulePage /></RoleProtectedRoute>} />
+          {/* SchedulePage held only sample rows; the real scheduler is the APS page. */}
+          <Route path="/planning/schedule" element={<Navigate to="/planner/aps/scheduler" replace />} />
           <Route path="/planning/capacity" element={<RoleProtectedRoute><CapacityPage /></RoleProtectedRoute>} />
           <Route path="/planning/constraints" element={<RoleProtectedRoute><ConstraintsPage /></RoleProtectedRoute>} />
           <Route path="/planning/recovery" element={<RoleProtectedRoute><RecoveryPage /></RoleProtectedRoute>} />
@@ -912,7 +912,7 @@ export function AppContent() {
           {/* COMMON SHARED ROOT ALIASES                                */}
           {/* ========================================================= */}
           <Route path="/production" element={<RoleProtectedRoute><ProductionOrdersPage /></RoleProtectedRoute>} />
-          <Route path="/planning" element={<RoleProtectedRoute><SchedulePage /></RoleProtectedRoute>} />
+          <Route path="/planning" element={<Navigate to="/planner/aps/scheduler" replace />} />
           <Route path="/quality" element={<RoleProtectedRoute><QualityStatusPage /></RoleProtectedRoute>} />
           <Route path="/inventory" element={<RoleProtectedRoute><WarehouseInventoryPage /></RoleProtectedRoute>} />
           <Route path="/traceability" element={<RoleProtectedRoute><WarehouseTraceability /></RoleProtectedRoute>} />

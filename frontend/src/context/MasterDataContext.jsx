@@ -729,49 +729,14 @@ export function MasterDataProvider({ children }) {
   // ============================================================================
   // 3. SKU / ITEM MASTER MUTATIONS
   // ============================================================================
-  const addSKU = (skuData) => {
-    const newSkuId = `SKU-00${skus.length + 1}`;
-    const newRecord = {
-      id: newSkuId,
-      skuId: newSkuId,
-      skuCode: skuData.skuCode || `SKU-${Math.floor(5000 + Math.random() * 900)}`,
-      name: skuData.name,
-      category: skuData.category || "Finished Goods",
-      itemType: skuData.itemType || (skuData.category === "Raw Ingredients" ? "Raw Material" : "Finished Good"),
-      familyId: skuData.familyId || "FAM-01",
-      family: skuData.family || "Sparkling Flavors",
-      uom: skuData.uom || "Bottles",
-      plantId: skuData.plantId || activePlantId,
-      stdCost: skuData.stdCost || "$0.50",
-      revision: "R1",
-      status: skuData.status || "Active",
-      approvalStatus: skuData.approvalStatus || "Approved",
-      shelfLifeDays: Number(skuData.shelfLifeDays) || 365,
-      packConfigCode: skuData.packConfigCode || `PCK-${skuData.skuCode || "DEF"}`,
-      packSize: skuData.packSize || "24 Units / Case",
-      eligibleLineIds: Array.isArray(skuData.eligibleLineIds) ? skuData.eligibleLineIds : [],
-      stdRunRateBPH: Number(skuData.stdRunRateBPH) || 35000,
-      expectedYieldPct: Number(skuData.expectedYieldPct) || 99.0,
-      effectiveFrom: skuData.effectiveFrom || new Date().toISOString().substring(0, 10),
-      effectiveTo: skuData.effectiveTo || "2030-12-31",
-      description: skuData.description || "",
-      createdBy: (() => {
-        try {
-          const profile = localStorage.getItem("flowstate_user_profile");
-          if (profile) {
-            const parsed = JSON.parse(profile);
-            if (parsed?.name) return parsed.name;
-          }
-        } catch { }
-        return "Admin";
-      })(),
-      createdDate: new Date().toISOString().substring(0, 10),
-      lastUpdated: new Date().toISOString().substring(0, 10)
-    };
-    setSkus((prev) => [newRecord, ...prev]);
-    masterDataService.createSku(newRecord).catch((err) => console.warn("API createSku:", err.message));
-    logAudit({ entityId: newRecord.skuCode, entityType: "SKU Master", action: "Created", newValue: `${newRecord.skuCode} - ${newRecord.name} (${newRecord.uom})` });
-    return newRecord;
+  // Create through the API; the server assigns the id/code and validates required fields (incl. shelf life).
+  const addSKU = async (skuData) => {
+    const res = await masterDataService.createSku({ ...skuData, plantId: skuData.plantId || activePlantId });
+    const saved = res?.data || res;
+    if (!saved?.id) throw new Error("The server did not confirm the new item.");
+    setSkus((prev) => [saved, ...prev]);
+    logAudit({ entityId: saved.skuCode, entityType: "SKU Master", action: "Created", newValue: `${saved.skuCode} - ${saved.name} (${saved.uom})` });
+    return saved;
   };
 
   const updateSKU = (skuId, updated) => {
@@ -796,9 +761,9 @@ export function MasterDataProvider({ children }) {
     );
   };
 
+  // Local list update only: the page performs the API delete (and shows its error) before calling this.
   const deleteSKU = (skuId) => {
     setSkus((prev) => prev.filter((s) => s.skuId !== skuId && s.skuCode !== skuId && s.id !== skuId));
-    masterDataService.deleteSku(skuId).catch((err) => console.warn("API deleteSku:", err.message));
     logAudit({ entityId: skuId, entityType: "SKU Master", action: "Deleted" });
   };
 
@@ -896,11 +861,11 @@ export function MasterDataProvider({ children }) {
       customerName: csmData.customerName || customers.find((c) => c.customerId === csmData.customerId)?.name || "Retail Partner",
       skuId: csmData.skuId,
       internalSkuCode: csmData.internalSkuCode || skus.find((s) => s.skuId === csmData.skuId)?.skuCode || "SKU-5001",
-      internalSkuName: csmData.internalSkuName || skus.find((s) => s.skuId === csmData.skuId)?.name || "Beverage Product",
+      internalSkuName: csmData.internalSkuName || skus.find((s) => s.skuId === csmData.skuId)?.name || "",
       customerSkuCode: csmData.customerSkuCode,
       customerSkuName: csmData.customerSkuName,
       customerUom: csmData.customerUom || "CASE-24",
-      barcodeUPC: csmData.barcodeUPC || `89012345${Math.floor(1000 + Math.random() * 9000)}`,
+      barcodeUPC: csmData.barcodeUPC || "",
       status: "Active",
       effectiveFrom: csmData.effectiveFrom || new Date().toISOString().substring(0, 10),
       effectiveTo: "2030-12-31"
@@ -967,14 +932,14 @@ export function MasterDataProvider({ children }) {
     }
   };
 
-  const approveBOM = async (bomId, approver = "Dr. Rachel Thorne") => {
+  const approveBOM = async (bomId, approver = currentUserName) => {
     try {
       await masterDataService.updateBom(bomId, { status: "Active", approvalStatus: "Approved" });
       setBoms((prev) =>
         prev.map((b) => {
           if (b.bomId === bomId || b.id === bomId || b.bomNumber === bomId) {
             const revs = (b.revisionHistory || []).map((rev, idx) => (idx === 0 ? { ...rev, status: "Approved", approvedBy: approver } : rev));
-            logAudit({ entityId: b.bomNumber || bomId, entityType: "BOM Recipe", action: "Approved", notes: `Approved by ${approver}` });
+            logAudit({ entityId: b.bomNumber || bomId, entityType: "BOM Recipe", action: "Approved", notes: approver ? `Approved by ${approver}` : "Approved" });
             return { ...b, status: "Active", approvalStatus: "Approved", revisionHistory: revs, lastUpdated: new Date().toISOString().substring(0, 10) };
           }
           return b;
@@ -1272,36 +1237,27 @@ export function MasterDataProvider({ children }) {
   // ============================================================================
   // 10. CHANGEOVER MATRIX, SANITATION & ALLERGEN MUTATIONS
   // ============================================================================
+  // Save first; the server assigns the id. Nothing is filled in for the user and nothing is shown unless saved.
   const addChangeoverRule = async (ruleData) => {
-    const tempId = ruleData.matrixId || ruleData.id || `CO-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newRecord = {
-      id: ruleData.id || tempId,
-      matrixId: ruleData.matrixId || ruleData.id || tempId,
-      fromSkuId: ruleData.fromSkuId || "SKU-001",
-      fromSkuCode: ruleData.fromSkuCode || "SKU-5001",
-      fromFamily: ruleData.fromFamily || "All Families",
-      toSkuId: ruleData.toSkuId || "SKU-002",
-      toSkuCode: ruleData.toSkuCode || "SKU-5002",
-      toFamily: ruleData.toFamily || "All Families",
+    const payload = {
+      fromSkuId: ruleData.fromSkuId,
+      fromSkuCode: ruleData.fromSkuCode,
+      fromFamily: ruleData.fromFamily,
+      toSkuId: ruleData.toSkuId,
+      toSkuCode: ruleData.toSkuCode,
+      toFamily: ruleData.toFamily,
       changeoverDurationMin: Number(ruleData.changeoverDurationMin) || 0,
-      sanitationClass: ruleData.sanitationClass || "Class B - Standard Rinse",
+      sanitationClass: ruleData.sanitationClass,
       allergenCleaningRequired: !!ruleData.allergenCleaningRequired,
       notes: ruleData.notes || "",
       status: ruleData.status || "Active"
     };
-
-    try {
-      const res = await masterDataService.createChangeoverRule(newRecord);
-      const saved = res?.data?.data || res?.data || res || newRecord;
-      setChangeoverMatrix((prev) => [saved, ...prev.filter((c) => (c.matrixId !== saved.matrixId && c.id !== saved.id && c.id !== newRecord.id))]);
-      logAudit({ entityId: saved.matrixId || saved.id, entityType: "Changeover Matrix", action: "Created", newValue: `${saved.fromSkuCode} → ${saved.toSkuCode} (${saved.changeoverDurationMin}m)` });
-      return saved;
-    } catch (err) {
-      console.warn("API createChangeoverRule fallback to local:", err.message);
-      setChangeoverMatrix((prev) => [newRecord, ...prev]);
-      logAudit({ entityId: newRecord.matrixId, entityType: "Changeover Matrix", action: "Created", newValue: `${newRecord.fromSkuCode} → ${newRecord.toSkuCode} (${newRecord.changeoverDurationMin}m)` });
-      return newRecord;
-    }
+    const res = await masterDataService.createChangeoverRule(payload);
+    const saved = res?.data?.data || res?.data || res;
+    if (!saved || !(saved.id || saved.matrixId)) throw new Error("The server did not confirm the changeover rule.");
+    setChangeoverMatrix((prev) => [saved, ...prev.filter((c) => c.matrixId !== saved.matrixId && c.id !== saved.id)]);
+    logAudit({ entityId: saved.matrixId || saved.id, entityType: "Changeover Matrix", action: "Created", newValue: `${saved.fromSkuCode} → ${saved.toSkuCode} (${saved.changeoverDurationMin}m)` });
+    return saved;
   };
 
   const updateChangeoverRule = async (matrixId, updated) => {
@@ -1325,38 +1281,29 @@ export function MasterDataProvider({ children }) {
   };
 
   const addSanitationClass = async (data) => {
-    const tempId = data.sanitationId || data.id || data.classId || `SAN-0${Math.floor(1000 + Math.random() * 9000)}`;
-    const newRecord = {
-      id: data.id || tempId,
-      classId: data.classId || tempId,
-      sanitationId: data.sanitationId || tempId,
-      code: (data.code || tempId).toUpperCase(),
-      name: data.sanitationClass || data.name || "Sanitation Program",
-      sanitationClass: data.sanitationClass || data.name || "Sanitation Program",
+    const payload = {
+      code: data.code ? String(data.code).toUpperCase() : undefined,
+      name: data.sanitationClass || data.name,
+      sanitationClass: data.sanitationClass || data.name,
       description: data.description || "",
-      durationMin: Number(data.durationMin) || 45,
-      washDurationMin: Number(data.durationMin) || 45,
-      cleaningMethod: data.cleaningMethod || "Automated Central CIP Skid",
-      cleaningLevel: data.cleaningLevel || "Intermediate",
-      riskLevel: data.riskLevel || "Standard",
-      applicableProducts: data.applicableProducts || "All Formulations",
-      chemicalAgent: data.chemicalAgent || "Caustic Solution",
-      validationMethod: data.validationMethod || "Visual & Swab",
-      frequency: data.frequency || "Daily",
+      durationMin: data.durationMin !== undefined && data.durationMin !== "" ? Number(data.durationMin) : undefined,
+      washDurationMin: data.durationMin !== undefined && data.durationMin !== "" ? Number(data.durationMin) : undefined,
+      cleaningMethod: data.cleaningMethod,
+      cleaningLevel: data.cleaningLevel,
+      riskLevel: data.riskLevel,
+      applicableProducts: data.applicableProducts,
+      chemicalAgent: data.chemicalAgent,
+      validationMethod: data.validationMethod,
+      frequency: data.frequency,
       status: data.status || "Active"
     };
-    try {
-      const res = await masterDataService.createSanitationClass(newRecord);
-      const saved = res?.data?.data || res?.data || res || newRecord;
-      setSanitationClasses((prev) => [saved, ...prev.filter((s) => s.id !== saved.id && s.sanitationId !== saved.sanitationId && s.classId !== saved.classId && s.id !== newRecord.id)]);
-      logAudit({ entityId: saved.sanitationClass || saved.id, entityType: "Sanitation Master", action: "Created" });
-      return saved;
-    } catch (err) {
-      console.warn("API createSanitationClass fallback:", err.message);
-      setSanitationClasses((prev) => [newRecord, ...prev]);
-      logAudit({ entityId: newRecord.sanitationClass, entityType: "Sanitation Master", action: "Created" });
-      return newRecord;
-    }
+    if (!payload.name) throw new Error("Sanitation class name is required.");
+    const res = await masterDataService.createSanitationClass(payload);
+    const saved = res?.data?.data || res?.data || res;
+    if (!saved || !(saved.id || saved.sanitationId || saved.classId)) throw new Error("The server did not confirm the sanitation class.");
+    setSanitationClasses((prev) => [saved, ...prev.filter((s) => s.id !== saved.id && s.sanitationId !== saved.sanitationId && s.classId !== saved.classId)]);
+    logAudit({ entityId: saved.sanitationClass || saved.id, entityType: "Sanitation Master", action: "Created" });
+    return saved;
   };
 
   const updateSanitationClass = async (sanitationId, updated) => {
@@ -1379,35 +1326,27 @@ export function MasterDataProvider({ children }) {
     logAudit({ entityId: sanitationId, entityType: "Sanitation Master", action: "Deleted" });
   };
 
+  // Allergen controls are food-safety records: every protocol/test value must come from the user.
   const addAllergenRule = async (data) => {
-    const tempId = data.allergenId || data.ruleId || data.id || `ALG-0${Math.floor(1000 + Math.random() * 9000)}`;
-    const newRecord = {
-      id: data.id || tempId,
-      ruleId: data.ruleId || tempId,
-      allergenId: data.allergenId || tempId,
+    const payload = {
       allergenName: data.allergenName,
-      allergenType: data.allergenType || "Botanical Extracts",
+      allergenType: data.allergenType,
       skuId: data.skuId || "",
-      skuCode: data.skuCode || "SKU-5001",
-      riskLevel: data.riskLevel || "High",
-      cleaningProtocol: data.cleaningProtocol || "Class A Full CIP + Sensory Swab Verification",
-      protocol: data.cleaningProtocol || "Class A Full CIP + Sensory Swab Verification",
-      changeoverRestriction: data.changeoverRestriction || "Mandatory QA sign-off",
-      verificationTest: data.verificationTest || "ATP Swab < 10 RLU",
+      skuCode: data.skuCode || "",
+      riskLevel: data.riskLevel,
+      cleaningProtocol: data.cleaningProtocol,
+      protocol: data.cleaningProtocol,
+      changeoverRestriction: data.changeoverRestriction,
+      verificationTest: data.verificationTest,
       status: data.status || "Active"
     };
-    try {
-      const res = await masterDataService.createAllergenRule(newRecord);
-      const saved = res?.data?.data || res?.data || res || newRecord;
-      setAllergenRules((prev) => [saved, ...prev.filter((a) => a.id !== saved.id && a.allergenId !== saved.allergenId && a.ruleId !== saved.ruleId && a.id !== newRecord.id)]);
-      logAudit({ entityId: saved.allergenName || saved.id, entityType: "Allergen Rules", action: "Created" });
-      return saved;
-    } catch (err) {
-      console.warn("API createAllergenRule fallback:", err.message);
-      setAllergenRules((prev) => [newRecord, ...prev]);
-      logAudit({ entityId: newRecord.allergenName, entityType: "Allergen Rules", action: "Created" });
-      return newRecord;
-    }
+    if (!payload.allergenName) throw new Error("Allergen name is required.");
+    const res = await masterDataService.createAllergenRule(payload);
+    const saved = res?.data?.data || res?.data || res;
+    if (!saved || !(saved.id || saved.allergenId || saved.ruleId)) throw new Error("The server did not confirm the allergen rule.");
+    setAllergenRules((prev) => [saved, ...prev.filter((a) => a.id !== saved.id && a.allergenId !== saved.allergenId && a.ruleId !== saved.ruleId)]);
+    logAudit({ entityId: saved.allergenName || saved.id, entityType: "Allergen Rules", action: "Created" });
+    return saved;
   };
 
   const updateAllergenRule = async (allergenId, updated) => {
@@ -1431,31 +1370,22 @@ export function MasterDataProvider({ children }) {
   };
 
   const addLabourStandard = async (data) => {
-    const tempId = data.standardId || data.id || `LBR-0${Math.floor(1000 + Math.random() * 9000)}`;
-    const newRecord = {
-      id: data.id || tempId,
-      standardId: data.standardId || tempId,
+    const payload = {
       lineId: data.lineId || undefined,
-      lineName: data.lineName || "Production Line",
-      standardCrew: Number(data.standardCrew) || 8,
-      stdLaborHoursPer1kUnits: Number(data.stdLaborHoursPer1kUnits) || 2.0,
-      directCostPerHour: data.directCostPerHour?.toString().startsWith("$")
-        ? data.directCostPerHour
-        : `$${Number(data.directCostPerHour || 25).toFixed(2)}`,
+      lineName: data.lineName,
+      standardCrew: data.standardCrew !== undefined && data.standardCrew !== "" ? Number(data.standardCrew) : undefined,
+      stdLaborHoursPer1kUnits: data.stdLaborHoursPer1kUnits !== undefined && data.stdLaborHoursPer1kUnits !== "" ? Number(data.stdLaborHoursPer1kUnits) : undefined,
+      directCostPerHour: data.directCostPerHour !== undefined && data.directCostPerHour !== ""
+        ? String(data.directCostPerHour)
+        : undefined,
       status: data.status || "Active"
     };
-    try {
-      const res = await masterDataService.createLabourStandard(newRecord);
-      const saved = res?.data?.data || res?.data || res || newRecord;
-      setLabourStandards((prev) => [saved, ...prev.filter((s) => s.id !== saved.id && s.standardId !== saved.standardId && s.id !== newRecord.id)]);
-      logAudit({ entityId: saved.standardId || saved.id, entityType: "Labour Standard", action: "Created", newValue: `${saved.lineName} (${saved.standardCrew} Crew)` });
-      return saved;
-    } catch (err) {
-      console.warn("API createLabourStandard fallback:", err.message);
-      setLabourStandards((prev) => [newRecord, ...prev]);
-      logAudit({ entityId: newRecord.standardId, entityType: "Labour Standard", action: "Created", newValue: `${newRecord.lineName} (${newRecord.standardCrew} Crew)` });
-      return newRecord;
-    }
+    const res = await masterDataService.createLabourStandard(payload);
+    const saved = res?.data?.data || res?.data || res;
+    if (!saved || !(saved.id || saved.standardId)) throw new Error("The server did not confirm the labour standard.");
+    setLabourStandards((prev) => [saved, ...prev.filter((s) => s.id !== saved.id && s.standardId !== saved.standardId)]);
+    logAudit({ entityId: saved.standardId || saved.id, entityType: "Labour Standard", action: "Created", newValue: `${saved.lineName} (${saved.standardCrew} Crew)` });
+    return saved;
   };
 
   const updateLabourStandard = async (id, updated) => {
@@ -1991,46 +1921,32 @@ export function MasterDataProvider({ children }) {
   // ============================================================================
   // 17. FLOWSTATE DATA MIGRATION EXECUTION ENGINE
   // ============================================================================
-  const executeMigration = ({ sourceSystem, datasetName, mappedRecords = [], duplicateDecisions = {} }) => {
+  // Imports only the records given; each one is saved through the API and counted only if the server accepted it.
+  const executeMigration = async ({ sourceSystem, datasetName, mappedRecords = [], duplicateDecisions = {} }) => {
     let importedCount = 0;
-    mappedRecords.forEach((rec) => {
+    const failed = [];
+    for (const rec of mappedRecords) {
       const decision = duplicateDecisions[rec.id] || "Create New";
-      if (decision === "Skip") return;
-
-      if (decision === "Keep Existing") {
+      if (decision === "Skip" || decision === "Keep Existing") continue;
+      try {
+        if (decision === "Merge") {
+          await masterDataService.updateSku(rec.skuId || rec.skuCode, rec);
+        } else {
+          await addSKU({ ...rec, plantId: rec.plantId || activePlantId });
+        }
         importedCount += 1;
-        return;
+      } catch (err) {
+        failed.push({ record: rec.skuCode || rec.name || "", error: err?.message || "failed" });
       }
-
-      if (decision === "Merge") {
-        // Update existing record
-        updateSKU(rec.skuId || rec.skuCode, { ...rec, lastUpdated: new Date().toISOString().substring(0, 10) });
-        importedCount += 1;
-        return;
-      }
-
-      // Create new
-      addSKU({
-        skuCode: rec.skuCode || `SKU-${Math.floor(5000 + Math.random() * 900)}`,
-        name: rec.name || "Imported SKU Item",
-        category: rec.category || "Finished Goods",
-        family: rec.family || "Sparkling Flavors",
-        uom: rec.uom || "Bottles",
-        plantId: activePlantId,
-        stdCost: rec.stdCost || "$0.45"
-      });
-      importedCount += 1;
-    });
-
+    }
     logAudit({
-      entityId: `MIG-${Math.floor(1000 + Math.random() * 9000)}`,
+      entityId: datasetName || sourceSystem || "import",
       entityType: "Data Migration",
       action: "Import",
-      newValue: `Imported ${importedCount} records from ${sourceSystem} (${datasetName})`,
-      notes: "FlowState Schema Validation & Migration Pipeline Execution Succeeded"
+      newValue: `Imported ${importedCount} of ${mappedRecords.length} records from ${sourceSystem} (${datasetName})`,
+      notes: failed.length ? `${failed.length} record(s) failed` : ""
     });
-
-    return { importedCount, status: "Success" };
+    return { importedCount, failed, status: failed.length ? "Partial" : "Success" };
   };
 
   // ============================================================================
@@ -2061,7 +1977,7 @@ export function MasterDataProvider({ children }) {
     const staleRecordsCount = expiredTraining;
 
     const totalIssues = missingDataCount + duplicateCodes + brokenRelCount + staleRecordsCount;
-    const healthScore = Math.max(88, +(100 - totalIssues * 1.5).toFixed(1));
+    const healthScore = Math.max(0, +(100 - totalIssues * 1.5).toFixed(1));
 
     return {
       missingDataCount,

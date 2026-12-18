@@ -6,10 +6,14 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import executiveService from "../../../services/executiveService";
 
 export function Risks() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [risks, setRisks] = useState([]);
   const [criticalCount, setCriticalCount] = useState(0);
@@ -25,7 +29,7 @@ export function Risks() {
   const [selectedRisk, setSelectedRisk] = useState(null);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [auditForm, setAuditForm] = useState({
-    auditor: "Victoria Sterling",
+    auditor: signedInName,
     action: "Supplier Redundancy Protocol",
     department: "Supply Chain & Plant Maintenance",
     targetDate: new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0],
@@ -57,7 +61,7 @@ export function Risks() {
   const handleOpenAudit = (riskObj) => {
     setSelectedRisk(riskObj);
     setAuditForm({
-      auditor: "Victoria Sterling",
+      auditor: signedInName,
       action: riskObj.impact === "Critical" ? "Supplier Redundancy & Safety Stock Buffering" : "Preventative Maintenance Overhaul & Telemetry Alerting",
       department: riskObj.owner || "Supply Chain & Plant Maintenance",
       targetDate: new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0],

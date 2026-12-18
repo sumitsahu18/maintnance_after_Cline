@@ -290,7 +290,7 @@ export function MachineCapabilityPage() {
         plantId: newAsset.plantId || plants[0]?.id || plants[0]?.plantId || null,
         criticality: newAsset.criticality || (criticalityLevels[0]?.name || "P1"),
         manufacturer: (newAsset.manufacturer || "").trim(),
-        serialNumber: (newAsset.serialNumber || "").trim() || `SN-${Math.floor(1000 + Math.random() * 9000)}`,
+        serialNumber: (newAsset.serialNumber || "").trim() || undefined,
         status: "Operational"
       };
       let created = null;

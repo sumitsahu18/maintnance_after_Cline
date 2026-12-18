@@ -36,13 +36,13 @@ export function QualityEvents() {
   const [temp, setTemp] = useState("90.5");
   const [notes, setNotes] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const check = {
-      orderId: "PO-2026-904",
+      orderId: "",
       batchId,
-      productName: "Organic Cold-Pressed Orange Juice 500ml",
+      productName: "",
       checkType,
       samplePoint,
       status,
@@ -52,11 +52,19 @@ export function QualityEvents() {
         { name: "pH Value", target: "3.65 - 3.85 pH", actual: `${pH} pH`, status: status === "PASS" ? "PASS" : "FAIL" },
         { name: "Pasteurization Temp", target: "88.0°C - 92.0°C", actual: `${temp}°C`, status: status === "PASS" ? "PASS" : "FAIL" }
       ],
-      notes: notes || "Standard operator logged quality metrics via supervisor console."
+      notes: notes || ""
     };
 
-    addQualityCheck(check);
-    addToast(`Successfully logged Quality Event ${checkType} for batch ${batchId}.`, "success");
+    try {
+      // One saved CCP record per measured parameter, so each reading is checked against its own limits.
+      for (const p of check.parameters) {
+        await addQualityCheck({ ...check, parameters: [p], ccpName: p.name });
+      }
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to log the quality event.", "error");
+      return;
+    }
+    addToast(`Logged Quality Event ${checkType} for batch ${batchId}.`, "success");
     
     // Reset form
     setNotes("");

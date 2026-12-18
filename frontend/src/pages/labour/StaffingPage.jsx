@@ -108,10 +108,10 @@ export function StaffingPage() {
   const handleOpenAdd = () => {
     setEditingAllocation(null);
     setFormData({
-      line: availableLines[0] || "Warehouse & Material Staging",
+      line: availableLines[0] || "",
       required: 4,
       assigned: 4,
-      supervisor: availableSupervisors[0] || "Carlos Mendez",
+      supervisor: availableSupervisors[0] || "",
       shift: selectedShift,
       notes: ""
     });

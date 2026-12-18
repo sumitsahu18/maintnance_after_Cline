@@ -46,10 +46,10 @@ export function ProductionOrders() {
   const [targetPackagingOrderId, setTargetPackagingOrderId] = useState("");
 
   const [batchFormData, setBatchFormData] = useState({
-    batchNumber: `BAT-2026-B${Math.floor(100 + Math.random() * 900)}`,
+    batchNumber: "",
     skuId: "",
-    tankNumber: "Tank-01",
-    targetVolume: 5000,
+    tankNumber: "",
+    targetVolume: "",
     uom: "Liters",
     recipeVersion: "R1 (Standard Blend)"
   });
@@ -100,10 +100,10 @@ export function ProductionOrders() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
-    orderNumber: `PO-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+    orderNumber: "",
     skuId: "",
     lineId: "",
-    targetQuantity: 25000,
+    targetQuantity: "",
     plannedStartDate: new Date().toISOString().substring(0, 10),
     priority: "NORMAL",
     status: "SCHEDULED"
@@ -275,10 +275,10 @@ export function ProductionOrders() {
     const firstSkuVal = currentSkus[0]?.id || currentSkus[0]?.skuId || "";
     const firstLineVal = currentLines[0]?.id || currentLines[0]?.lineId || "";
     setFormData({
-      orderNumber: `PO-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+      orderNumber: "",
       skuId: firstSkuVal,
       lineId: firstLineVal,
-      targetQuantity: 25000,
+      targetQuantity: "",
       plannedStartDate: new Date().toISOString().substring(0, 10),
       priority: "NORMAL",
       status: "SCHEDULED"
@@ -289,11 +289,6 @@ export function ProductionOrders() {
   const handleCreateOrder = async (e) => {
     e.preventDefault();
 
-    if (!formData.orderNumber.trim()) {
-      addToast("Please provide a valid Production Order number.", "warning");
-      return;
-    }
-
     if (!formData.targetQuantity || Number(formData.targetQuantity) <= 0) {
       addToast("Target Quantity must be greater than 0.", "warning");
       return;
@@ -302,7 +297,7 @@ export function ProductionOrders() {
     setIsSubmitting(true);
 
     const payload = {
-      orderNumber: formData.orderNumber.trim(),
+      orderNumber: formData.orderNumber.trim() || undefined,
       skuId: formData.skuId || selectedSku?.id || selectedSku?.skuId,
       lineId: formData.lineId || selectedLine?.id || selectedLine?.lineId,
       orderType: activeTab === "PROCESSING" ? "PROCESSING" : "PACKAGING",
@@ -942,12 +937,11 @@ export function ProductionOrders() {
               {/* Order Number */}
               <div>
                 <label className="form-label" style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
-                  Production Order Reference Number *
+                  Production Order Reference Number
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. PO-2026-904"
+                  placeholder="Leave blank to let the system assign one"
                   value={formData.orderNumber}
                   onChange={(e) => setFormData({ ...formData, orderNumber: e.target.value })}
                   className="form-input"

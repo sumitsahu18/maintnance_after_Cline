@@ -165,14 +165,13 @@ export function Traceability() {
 
   // Open Create Form
   const handleOpenCreateModal = () => {
-    const randomBatchNumber = `BAT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     setBatchFormData({
-      batchNumber: randomBatchNumber,
-      targetVolume: "10000",
+      batchNumber: "",
+      targetVolume: "",
       uom: "Liters",
-      tankNumber: "Tank T-01 (Blender)",
-      recipeVersion: "v1.0",
-      status: "Released",
+      tankNumber: "",
+      recipeVersion: "",
+      status: "Planned",
       notes: ""
     });
     setIsCreateModalOpen(true);
@@ -1222,23 +1221,6 @@ export function Traceability() {
                     color: "#261603"
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => setBatchFormData({ ...batchFormData, batchNumber: `BAT-2026-${Math.floor(1000 + Math.random() * 9000)}` })}
-                  title="Generate Random Batch Number"
-                  style={{
-                    padding: "8px 12px",
-                    borderRadius: "8px",
-                    backgroundColor: "#FFFFFF",
-                    border: "1px solid #E8DDCF",
-                    fontSize: "11px",
-                    fontWeight: 750,
-                    cursor: "pointer",
-                    color: "#B27E33"
-                  }}
-                >
-                  Auto
-                </button>
               </div>
             </div>
 

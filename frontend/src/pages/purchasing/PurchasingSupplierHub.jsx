@@ -165,7 +165,6 @@ export function PurchasingSupplierHub() {
     });
 
     const newPO = {
-      poNumber: `PO-SUP-2026-${Math.floor(1000 + Math.random() * 9000)}`,
       supplierId: matchedSup?.id || null,
       supplierName,
       supplierCode: matchedSup?.supplierCode || "",
@@ -176,7 +175,6 @@ export function PurchasingSupplierHub() {
       items: mappedItems,
       status: "Submitted",
       receivingStatus: "Pending Dock Arrival",
-      buyer: "Materials Procurement Lead",
       priority: "Standard",
     };
 
@@ -258,13 +256,12 @@ export function PurchasingSupplierHub() {
       addToast("Please provide vendor company name", "warning");
       return;
     }
-    const supCode = newSupplier.supplierCode || `VND-${newSupplier.name.substring(0, 3).toUpperCase()}-${Math.floor(10 + Math.random() * 90)}`;
+    const supCode = (newSupplier.supplierCode || "").trim();
     const created = {
-      id: `SUP-${Math.floor(100 + Math.random() * 900)}`,
-      supplierCode: supCode,
+      supplierCode: supCode || undefined,
       name: newSupplier.name,
       category: newSupplier.category,
-      materialsSupplied: newSupplier.materialsSupplied || "Packaging & Ingredients",
+      materialsSupplied: newSupplier.materialsSupplied || "",
       status: "Active",
       otifScore: 0,
       qualityAcceptanceRate: 0,
@@ -272,16 +269,15 @@ export function PurchasingSupplierHub() {
       riskRating: newSupplier.riskRating,
       contactEmail: newSupplier.contactEmail || "",
       contactPhone: newSupplier.contactPhone || "",
-      lastOrder: "No POs yet",
       openOrdersCount: 0,
       activeContractsCount: 0
     };
 
     try {
       const res = await warehouseService.createSupplier(created);
-      const saved = res?.data?.data || res?.data || res || created;
+      const saved = res?.data?.data || res?.data || res || {};
       await fetchPurchasingData();
-      addToast(`Approved Supplier ${saved.name || newSupplier.name} (${saved.supplierCode || supCode}) registered!`, "success");
+      addToast(`Approved Supplier ${saved.name || newSupplier.name} (${saved.supplierCode || supCode || "code assigned"}) registered!`, "success");
       setIsAddSupplierModalOpen(false);
       setNewSupplier({
         name: "",

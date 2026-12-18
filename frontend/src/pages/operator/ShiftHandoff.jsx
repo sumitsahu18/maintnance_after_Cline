@@ -60,7 +60,7 @@ export function ShiftHandoff() {
       });
 
       const newLog = {
-        id: res?.id || `HO-${Math.floor(100 + Math.random() * 900)}`,
+        id: res?.id,
         shiftFrom,
         shiftTo,
         handedOverBy: res?.handedOverBy || operatorDisplayName,

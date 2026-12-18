@@ -47,14 +47,7 @@ export function APSScheduler() {
   const [viewDetailItem, setViewDetailItem] = useState(null);
 
   const availableSkus = useMemo(() => {
-    if (!skus || skus.length === 0) {
-      return [
-        { skuId: "SKU-001", skuCode: "SKU-5001", name: "500ml Sparkling Citrus Soda", uom: "Bottles" },
-        { skuId: "SKU-002", skuCode: "SKU-5002", name: "330ml Organic Lemonade", uom: "Bottles" },
-        { skuId: "SKU-003", skuCode: "SKU-5003", name: "1L Mango Passion Nectar", uom: "Bottles" },
-        { skuId: "SKU-004", skuCode: "SKU-5004", name: "250ml Energy Drink", uom: "Cans" }
-      ];
-    }
+    if (!skus || skus.length === 0) return [];
     const fg = skus.filter((s) => {
       const cat = (s.category || "").toLowerCase();
       return cat.includes("finished") || cat.includes("fg") || !s.category;
@@ -62,12 +55,7 @@ export function APSScheduler() {
     return fg.length > 0 ? fg : skus;
   }, [skus]);
 
-  const defaultSku = availableSkus[0] || {
-    skuId: "SKU-001",
-    skuCode: "SKU-5001",
-    name: "500ml Sparkling Citrus Soda",
-    uom: "Bottles"
-  };
+  const defaultSku = availableSkus[0] || {};
 
   const availableLines = useMemo(() => {
     return Array.isArray(lines) ? lines : [];
@@ -75,18 +63,18 @@ export function APSScheduler() {
 
   const defaultLine = availableLines[0] || {};
 
-  const initialSkuId = defaultSku.skuId || defaultSku.id || "SKU-001";
+  const initialSkuId = defaultSku.skuId || defaultSku.id || "";
   const initialLineId = defaultLine.lineId || defaultLine.id || "";
 
   const [newLineId, setNewLineId] = useState(initialLineId);
   const [newStartTime, setNewStartTime] = useState(new Date().toISOString().substring(0, 16).replace("T", " "));
 
   const [newEntry, setNewEntry] = useState({
-    orderNumber: `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+    orderNumber: "",
     skuId: initialSkuId,
     lineId: initialLineId,
-    targetQuantity: 24000,
-    runRate: 500,
+    targetQuantity: "",
+    runRate: "",
     startTime: new Date().toISOString().substring(0, 16).replace("T", " ")
   });
 
@@ -139,9 +127,8 @@ export function APSScheduler() {
     }
 
     try {
-      await planningService.createAPSSchedule(newEntry);
-      addScheduleEntry(newEntry);
-      addToast(`Scheduled order ${newEntry.orderNumber} dispatched to ${newEntry.lineId}!`, "success");
+      const saved = await addScheduleEntry(newEntry);
+      addToast(`Scheduled order ${saved?.orderNumber || newEntry.orderNumber || ""} saved.`, "success");
       setIsCreateModalOpen(false);
     } catch (err) {
       console.warn("Create APS schedule API error:", err.message);
@@ -716,7 +703,7 @@ export function APSScheduler() {
               <div style={{ padding: "12px", backgroundColor: "rgba(200, 149, 71, 0.08)", borderRadius: "8px", border: "1px solid #C89547" }}>
                 <div style={{ fontSize: "12px", fontWeight: 700, color: "#8C5B23" }}>Capacity & Material Readiness Check</div>
                 <div style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                  All required BOM ingredients (Sugar, Orange Concentrate, 500ml PET Bottles, Tamper Caps) verified in warehouse staging.
+                  Material status: {viewDetailItem.materialStatus || "Not checked"} · Capacity: {viewDetailItem.capacityStatus || "Not checked"}
                 </div>
               </div>
 
@@ -767,7 +754,7 @@ export function APSScheduler() {
                     setNewEntry({
                       ...newEntry,
                       skuId: selId,
-                      targetQuantity: sel?.targetQuantity || newEntry.targetQuantity || 24000
+                      targetQuantity: newEntry.targetQuantity
                     });
                   }}
                   className="form-input"

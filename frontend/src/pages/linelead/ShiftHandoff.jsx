@@ -31,16 +31,21 @@ export function ShiftHandoff() {
     setIsSignModalOpen(true);
   };
 
-  const handleConfirmSignature = (e) => {
+  const handleConfirmSignature = async (e) => {
     e.preventDefault();
 
-    addShiftHandoff({
-      shiftFrom,
-      shiftTo,
-      handedOverBy: currentUserName,
-      receivedBy: incomingOp,
-      notes
-    });
+    try {
+      await addShiftHandoff({
+        shiftFrom,
+        shiftTo,
+        handedOverBy: currentUserName,
+        receivedBy: incomingOp,
+        notes
+      });
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the shift handoff.", "error");
+      return;
+    }
 
     addToast(`Line Lead Shift handoff electronically signed & locked with PIN verification.`, "success");
     setNotes("");

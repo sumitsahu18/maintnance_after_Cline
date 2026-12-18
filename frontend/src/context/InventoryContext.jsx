@@ -70,7 +70,9 @@ export function InventoryProvider({ children }) {
   }, []);
 
   const addLot = async (newLot) => {
-    const lotNumber = newLot.lotNumber || `LOT-REC-${Math.floor(1000 + Math.random() * 9000)}`;
+    const lotNumber = newLot.lotNumber;
+    if (!lotNumber) throw new Error("Lot number is required.");
+    if (!(Number(newLot.quantity) > 0)) throw new Error("Quantity must be greater than zero.");
     const lotWithMeta = {
       ...newLot,
       lotNumber,
@@ -78,25 +80,21 @@ export function InventoryProvider({ children }) {
       qaStatus: newLot.qaStatus || "Quarantine",
       status: "STAGED"
     };
-    setLots((prev) => [lotWithMeta, ...prev]);
-
-    // Persist to PostgreSQL backend
-    try {
+    // Persist first; the lot is listed only after the server accepted the receipt.
+    {
       await warehouseService.recordStockMovement({
         lotId: newLot.lotId || newLot.id || lotNumber,
         type: "RECEIPT",
         transactionType: "RECEIPT",
-        quantity: Number(newLot.quantity) || 1000,
-        uom: newLot.unit || "kg",
+        quantity: Number(newLot.quantity),
+        uom: newLot.unit || newLot.uom || undefined,
         fromLocation: "INBOUND_RECEIVING",
-        toLocation: newLot.location || "STAGE-01",
+        toLocation: newLot.location || undefined,
         referenceNumber: lotNumber,
         notes: "Goods Receipt & LPN Ingestion",
       });
-    } catch (err) {
-      console.warn("Recorded lot offline:", err.message);
     }
-
+    setLots((prev) => [lotWithMeta, ...prev]);
     return lotWithMeta;
   };
 

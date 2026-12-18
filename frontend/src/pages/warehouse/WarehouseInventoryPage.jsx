@@ -19,6 +19,7 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useInventory } from "../../context/InventoryContext";
 import { useApp } from "../../context/AppContext";
+import { useMasterData } from "../../context/MasterDataContext";
 import warehouseService from "../../services/warehouseService";
 
 export function WarehouseInventoryPage() {
@@ -42,16 +43,18 @@ export function WarehouseInventoryPage() {
   const tableRef = useRef(null);
   const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    materialName: "",
-    materialCode: "RM-RAW-01",
-    category: "Raw Material",
-    quantity: 1000,
-    unit: "kg",
-    location: "Cold Storage Zone A",
+  const { skus: masterSkus = [] } = useMasterData() || {};
+  const emptyReceiptForm = () => ({
+    skuId: "",
+    lotNumber: "",
+    quantity: "",
+    unit: "",
+    location: "",
     supplier: "",
-    costPerUnitUSD: 4.50
+    supplierLot: "",
+    expiryDate: ""
   });
+  const [formData, setFormData] = useState(emptyReceiptForm);
 
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
   const [selectedLotForAdjust, setSelectedLotForAdjust] = useState(null);
@@ -206,75 +209,34 @@ export function WarehouseInventoryPage() {
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.materialName.trim()) {
-      addToast("Please provide item name", "warning");
-      return;
-    }
-
-    const lotNumber = `LOT-REC-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newLot = {
-      lotNumber,
-      materialCode: formData.materialCode,
-      materialName: formData.materialName,
-      category: formData.category,
-      quantity: Number(formData.quantity) || 1000,
-      currentQuantity: Number(formData.quantity) || 1000,
-      reservedQuantity: 0,
-      unit: formData.unit,
-      uom: formData.unit,
-      location: formData.location,
-      supplier: formData.supplier,
-      supplierName: formData.supplier,
-      supplierLot: `SUP-${lotNumber}`,
-      receivedDate: new Date().toISOString().substring(0, 10),
-      expiryDate: "2027-12-31",
-      qaStatus: "Approved / Released",
-      status: "RELEASED",
-      costPerUnitUSD: Number(formData.costPerUnitUSD) || 1.0
-    };
-
+    const sku = masterSkus.find((x) => (x.id || x.skuId) === formData.skuId);
+    const qty = Number(formData.quantity);
+    if (!sku?.id) { addToast("Select the material (SKU) from Item Master.", "warning"); return; }
+    if (!(qty > 0)) { addToast("Received quantity must be greater than zero.", "warning"); return; }
+    if (!formData.expiryDate) { addToast("Expiry date is required.", "warning"); return; }
+    const cat = String(sku.category || sku.type || "").toLowerCase();
     try {
-      if (warehouseService.createLot) {
-        await warehouseService.createLot({
-          skuId: "00000000-0000-0000-0000-000000000001",
-          lotNumber,
-          lotType: formData.category === "Packaging" ? "PACKAGING" : (formData.category === "Finished Goods" ? "FINISHED_GOODS" : "RAW_MATERIAL"),
-          supplierName: formData.supplier,
-          supplierLotNumber: `SUP-${lotNumber}`,
-          initialQuantity: Number(formData.quantity) || 1000,
-          currentQuantity: Number(formData.quantity) || 1000,
-          uom: formData.unit || "kg",
-          expiryDate: "2027-12-31T00:00:00.000Z"
-        });
-
-        const res = await warehouseService.getLots();
-        const list = Array.isArray(res) ? res : (res?.data || []);
-        if (list && list.length > 0 && setLots) {
-          setLots(list);
-        } else if (setLots) {
-          setLots((prev) => [newLot, ...prev]);
-        }
-      } else if (setLots) {
-        setLots((prev) => [newLot, ...prev]);
-      }
+      const created = await warehouseService.createLot({
+        skuId: sku.id,
+        lotNumber: formData.lotNumber.trim() || undefined,
+        lotType: cat.includes("pack") ? "PACKAGING" : (cat.includes("finished") ? "FINISHED_GOOD" : "RAW_MATERIAL"),
+        supplierName: formData.supplier.trim() || undefined,
+        supplierLotNumber: formData.supplierLot.trim() || undefined,
+        initialQuantity: qty,
+        uom: formData.unit.trim() || sku.uom || sku.baseUom || "",
+        storageLocation: formData.location.trim() || undefined,
+        expiryDate: new Date(formData.expiryDate).toISOString()
+      });
+      const lot = created?.data || created;
+      const res = await warehouseService.getLots();
+      const list = Array.isArray(res) ? res : (res?.data || []);
+      if (Array.isArray(list) && setLots) setLots(list);
+      addToast(`Lot ${lot?.lotNumber || ""} received into quarantine. Quality must release it before use.`, "success");
+      setIsAddModalOpen(false);
+      setFormData(emptyReceiptForm());
     } catch (apiErr) {
-      console.warn("Backend createLot sync:", apiErr);
       addToast(apiErr?.response?.data?.message || apiErr?.message || "Failed to add material lot.", "error");
-      return;
     }
-
-    addToast(`Material Lot ${lotNumber} added to Warehouse Inventory!`, "success");
-    setIsAddModalOpen(false);
-    setFormData({
-      materialName: "",
-      materialCode: "RM-RAW-01",
-      category: "Raw Material",
-      quantity: 1000,
-      unit: "kg",
-      location: "Cold Storage Zone A - Rack R04-B2",
-      supplier: "Citrus Valley Farms Co.",
-      costPerUnitUSD: 4.50
-    });
   };
 
   const handleExportCSV = () => {
@@ -564,33 +526,25 @@ export function WarehouseInventoryPage() {
 
             <form onSubmit={handleAddSubmit} style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "80vh", overflowY: "auto" }}>
               <div>
-                <label className="form-label">Material Name / Description *</label>
-                <input
-                  type="text"
+                <label className="form-label">Material (SKU from Item Master) *</label>
+                <select
                   required
-                  placeholder="e.g. Valencia Organic Orange Juice Concentrate"
-                  value={formData.materialName}
-                  onChange={(e) => setFormData({ ...formData, materialName: e.target.value })}
-                  className="form-input"
+                  className="form-select"
+                  value={formData.skuId}
+                  onChange={(e) => {
+                    const picked = masterSkus.find((x) => (x.id || x.skuId) === e.target.value);
+                    setFormData({ ...formData, skuId: e.target.value, unit: formData.unit || picked?.uom || picked?.baseUom || "" });
+                  }}
                   style={{ backgroundColor: "#FFFFFF" }}
-                />
+                >
+                  <option value="">Select a material</option>
+                  {masterSkus.map((x) => (
+                    <option key={x.id || x.skuId} value={x.id || x.skuId}>{(x.skuCode || x.code || "") + (x.name ? ` — ${x.name}` : "")}</option>
+                  ))}
+                </select>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
-                <div>
-                  <label className="form-label">Material Category *</label>
-                  <select
-                    className="form-select"
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    style={{ backgroundColor: "#FFFFFF" }}
-                  >
-                    <option value="Raw Material">Raw Material</option>
-                    <option value="Packaging">Packaging</option>
-                    <option value="Finished Goods">Finished Goods</option>
-                  </select>
-                </div>
-
                 <div>
                   <label className="form-label">Received Quantity *</label>
                   <input
@@ -602,24 +556,6 @@ export function WarehouseInventoryPage() {
                     style={{ backgroundColor: "#FFFFFF" }}
                   />
                 </div>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
-                <div>
-                  <label className="form-label">Storage Bin / Location *</label>
-                  <select
-                    className="form-select"
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    style={{ backgroundColor: "#FFFFFF" }}
-                  >
-                    <option value="Cold Storage Zone A - Rack R04-B2">Cold Storage Zone A - Rack R04-B2</option>
-                    <option value="Ambient Storage Bay 2 - Bin G-12">Ambient Storage Bay 2 - Bin G-12</option>
-                    <option value="Warehouse Bay 3 - Racks P01-P06">Warehouse Bay 3 - Racks P01-P06</option>
-                    <option value="Finished Goods High-Bay - Bin FG-44">Finished Goods High-Bay - Bin FG-44</option>
-                  </select>
-                </div>
-
                 <div>
                   <label className="form-label">Unit of Measure</label>
                   <input
@@ -631,6 +567,66 @@ export function WarehouseInventoryPage() {
                   />
                 </div>
               </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                <div>
+                  <label className="form-label">Expiry Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={formData.expiryDate}
+                    onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                    className="form-input"
+                    style={{ backgroundColor: "#FFFFFF" }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Lot Number (blank = system assigns)</label>
+                  <input
+                    type="text"
+                    value={formData.lotNumber}
+                    onChange={(e) => setFormData({ ...formData, lotNumber: e.target.value })}
+                    className="form-input"
+                    style={{ backgroundColor: "#FFFFFF" }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                <div>
+                  <label className="form-label">Supplier</label>
+                  <input
+                    type="text"
+                    value={formData.supplier}
+                    onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
+                    className="form-input"
+                    style={{ backgroundColor: "#FFFFFF" }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Supplier Lot No.</label>
+                  <input
+                    type="text"
+                    value={formData.supplierLot}
+                    onChange={(e) => setFormData({ ...formData, supplierLot: e.target.value })}
+                    className="form-input"
+                    style={{ backgroundColor: "#FFFFFF" }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="form-label">Storage Location</label>
+                <input
+                  type="text"
+                  value={formData.location}
+                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                  className="form-input"
+                  style={{ backgroundColor: "#FFFFFF" }}
+                />
+              </div>
+
+              <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>New lots are stored as QUARANTINED. Only the Quality role can release them.</div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px", borderTop: "1px solid var(--border-subtle)", paddingTop: "14px" }}>
                 <Button variant="secondary" onClick={() => setIsAddModalOpen(false)}>

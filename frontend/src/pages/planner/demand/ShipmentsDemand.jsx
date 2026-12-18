@@ -35,13 +35,13 @@ export function ShipmentsDemand() {
 
   const [newShipment, setNewShipment] = useState({
     destination: "",
-    orderRef: "PO-CUST-98214",
-    carrier: "Swift Dedicated Logistics",
-    mode: "Reefer FTL (53ft)",
-    pallets: 24,
-    units: "24,000 Bottles",
-    scheduledDate: new Date(Date.now() + 3 * 86400000).toISOString().substring(0, 10),
-    dockDoor: "Door 01 (Outbound Bay)",
+    orderRef: "",
+    carrier: "",
+    mode: "",
+    pallets: "",
+    units: "",
+    scheduledDate: "",
+    dockDoor: "",
     status: "Booked"
   });
 
@@ -167,13 +167,13 @@ export function ShipmentsDemand() {
       setIsModalOpen(false);
       setNewShipment({
         destination: "",
-        orderRef: `PO-CUST-${Math.floor(10000 + Math.random() * 90000)}`,
-        carrier: "Swift Dedicated Logistics",
-        mode: "Reefer FTL (53ft)",
-        pallets: 24,
-        units: "24,000 Bottles",
-        scheduledDate: new Date(Date.now() + 3 * 86400000).toISOString().substring(0, 10),
-        dockDoor: "Door 01 (Outbound Bay)",
+        orderRef: "",
+        carrier: "",
+        mode: "",
+        pallets: "",
+        units: "",
+        scheduledDate: "",
+        dockDoor: "",
         status: "Booked"
       });
     } catch (err) {

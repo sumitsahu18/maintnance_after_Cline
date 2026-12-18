@@ -218,14 +218,20 @@ export function PMChecklistExecute() {
   };
 
   // Failed check action: Auto-create corrective work order
-  const handleCreateCorrectiveWO = () => {
+  const handleCreateCorrectiveWO = async () => {
     if (!failedCheckModalData) return;
     const activeWoId = searchParams.get("woId");
 
-    const wo = handleFailedPMCheck({
-      ...failedCheckModalData,
-      originalWoId: activeWoId
-    });
+    let wo;
+    try {
+      wo = await handleFailedPMCheck({
+        ...failedCheckModalData,
+        originalWoId: activeWoId
+      });
+    } catch (err) {
+      addToast(`Corrective work order was not created: ${err?.message || "server error"}`, "error");
+      return;
+    }
     addToast(`Corrective Work Order ${wo.id} auto-created with priority P1!`, "warning");
     setFailedCheckModalData(null);
     navigate(`/maintenance/work-orders/${wo.id}`);
@@ -252,8 +258,7 @@ export function PMChecklistExecute() {
       });
       addToast("PM Checklist draft saved to PostgreSQL database!", "success");
     } catch (err) {
-      console.warn("Save draft notice:", err);
-      addToast("Checklist draft saved locally.", "info");
+      addToast(`Draft was not saved: ${err?.message || "server error"}`, "error");
     }
   };
 
@@ -276,14 +281,17 @@ export function PMChecklistExecute() {
     let backendResult = null;
     try {
       const res = await maintenanceService.executePMChecklist(execData);
-      backendResult = res?.data;
+      backendResult = res?.data || res;
     } catch (err) {
-      console.warn("Execute PM checklist notice:", err);
+      // Nothing was recorded: do not mark the PM or work order complete.
+      addToast(`PM checklist was not submitted: ${err?.message || "server error"}`, "error");
+      return;
     }
 
     // Save execution record in local CMMS state
     if (completeChecklistExecution) {
       completeChecklistExecution({
+        id: backendResult?.id || backendResult?.execution?.id,
         templateId: template.id,
         templateName: template.name,
         assetId: assetParam || template.assetId,
@@ -305,7 +313,7 @@ export function PMChecklistExecute() {
           "warning"
         );
       } else {
-        addToast("PM Checklist submitted with Non-Conformances. Corrective Work Order generated.", "warning");
+        addToast("PM Checklist submitted with Non-Conformances. Create a corrective work order for the failed items.", "warning");
       }
     } else {
       addToast("PM Checklist successfully submitted & completed in PostgreSQL database!", "success");

@@ -420,7 +420,6 @@ export function AdminProvider({ children }) {
 
   const addItem = (item) => {
     const newItem = {
-      id: `SKU-${Math.floor(5000 + Math.random() * 900)}`,
       ...item,
       active: true
     };

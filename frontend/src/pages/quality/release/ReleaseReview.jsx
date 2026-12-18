@@ -7,11 +7,15 @@ import { Card } from "../../../components/common/Card";
 import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import { qualityService } from "../../../services/qualityService";
 import { useNavigate, useLocation } from "react-router-dom";
 
 export function ReleaseReview() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Sign-off / actor fields use the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -632,7 +636,7 @@ export function ReleaseReview() {
             <form onSubmit={handleApprove} style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
               <div style={{ padding: "12px 16px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid #E8DDCF" }}>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: "#2B1D11" }}>Authorizing Batch: {batchInfo.id}</div>
-                <div style={{ fontSize: "12px", color: "#6B5B4E", marginTop: "2px" }}>Signer: Dr. Rachel Thorne (QA Manager & HACCP Lead)</div>
+                <div style={{ fontSize: "12px", color: "#6B5B4E", marginTop: "2px" }}>Signer: {signedInName || "—"}{currentRole?.label ? ` (${currentRole.label})` : ""}</div>
               </div>
 
               <div>

@@ -29,7 +29,12 @@ export function CalibrationCenter() {
 
   const handleLogCalibration = async (e) => {
     e.preventDefault();
-    await addCalibrationRecord(calData);
+    try {
+      await addCalibrationRecord(calData);
+    } catch (err) {
+      addToast(`Calibration was not saved: ${err?.message || "server error"}`, "error");
+      return;
+    }
     addToast("Calibration record successfully logged.");
     setIsLogModalOpen(false);
     setCalData({ assetId: "", nextDueDate: "", result: "PASS - Within Tolerance" });

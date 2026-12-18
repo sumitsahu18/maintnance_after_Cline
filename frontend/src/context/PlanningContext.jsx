@@ -18,71 +18,7 @@ export const INITIAL_FORECASTS = [];
 
 export const INITIAL_SCHEDULE_VERSIONS = [];
 
-export const INITIAL_APS_SCHEDULES = [
-  {
-    scheduleId: "SCH-001",
-    productionOrderId: "PO-2026-904",
-    orderNumber: "ORD-904-ASEPTIC-JUICE",
-    skuId: "SKU-001",
-    productCode: "SKU-5001",
-    productName: "500ml Sparkling Citrus Soda",
-    lineId: "",
-    lineName: "High-Speed Bottling Line 1",
-    targetQuantity: 24000,
-    runRate: 500, // BPM (30,000 units/hr)
-    productionDurationHrs: 8.0,
-    changeoverDurationHrs: 0.5,
-    changeoverReason: "Filler starwheel adjustment from previous batch",
-    totalDurationHrs: 8.5,
-    startTime: "2026-09-02 06:00",
-    endTime: "2026-09-02 14:30",
-    status: "Running",
-    capacityStatus: "Within Limit",
-    materialStatus: "Materials Available"
-  },
-  {
-    scheduleId: "SCH-002",
-    productionOrderId: "PO-2026-905",
-    orderNumber: "ORD-905-FORMULATION-BLEND",
-    skuId: "SKU-002",
-    productCode: "SKU-5002",
-    productName: "1L Tonic Water Natural Quinine",
-    lineId: "",
-    lineName: "High-Speed Bottling Line 1",
-    targetQuantity: 18000,
-    runRate: 400,
-    productionDurationHrs: 7.5,
-    changeoverDurationHrs: 1.0,
-    changeoverReason: "Full Allergen & Quinine Flavor Flush (CIP-04)",
-    totalDurationHrs: 8.5,
-    startTime: "2026-09-02 15:30",
-    endTime: "2026-09-03 00:00",
-    status: "Scheduled",
-    capacityStatus: "Within Limit",
-    materialStatus: "Materials Available"
-  },
-  {
-    scheduleId: "SCH-003",
-    productionOrderId: "PO-2026-906",
-    orderNumber: "ORD-906-CAN-SPARKLING",
-    skuId: "SKU-003",
-    productCode: "SKU-5003",
-    productName: "330ml Organic Ginger Beer",
-    lineId: "LIN-02",
-    lineName: "Canning & Seaming Line 2",
-    targetQuantity: 30000,
-    runRate: 600,
-    productionDurationHrs: 8.3,
-    changeoverDurationHrs: 0.75,
-    changeoverReason: "Can seamer chuck swap for 330ml sleek cans",
-    totalDurationHrs: 9.05,
-    startTime: "2026-09-03 06:00",
-    endTime: "2026-09-03 15:05",
-    status: "Scheduled",
-    capacityStatus: "Within Limit",
-    materialStatus: "Materials Available"
-  }
-];
+export const INITIAL_APS_SCHEDULES = [];
 
 export function PlanningProvider({ children }) {
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
@@ -195,15 +131,15 @@ export function PlanningProvider({ children }) {
                   orderNumber: dbOrder.orderNumber,
                   customer: dbOrder.customerName || dbOrder.customer,
                   skuId: matchedSku?.skuId || dbOrder.skuId,
-                  productCode: dbOrder.productCode || matchedSku?.skuCode || "SKU-5001",
-                  productName: dbOrder.productName || matchedSku?.name || "Finished Beverage",
+                  productCode: dbOrder.productCode || matchedSku?.skuCode || "",
+                  productName: dbOrder.productName || matchedSku?.name || "",
                   quantity: Number(dbOrder.quantity),
-                  uom: dbOrder.uom || matchedSku?.uom || "Bottles",
+                  uom: dbOrder.uom || matchedSku?.uom || "",
                   priority: dbOrder.priority ? (dbOrder.priority.charAt(0).toUpperCase() + dbOrder.priority.slice(1).toLowerCase()) : "Normal",
                   status: dbOrder.status === "CONFIRMED" ? "Allocated" : dbOrder.status === "OPEN" ? "Open" : (dbOrder.status ? (dbOrder.status.charAt(0).toUpperCase() + dbOrder.status.slice(1).toLowerCase()) : "Open"),
                   notes: dbOrder.deliveryAddress || dbOrder.notes || "",
-                  plantId: dbOrder.plantId || "PLT-01",
-                  requestedShipDate: dbOrder.requestedDate ? new Date(dbOrder.requestedDate).toISOString().substring(0, 10) : (dbOrder.requestedShipDate || "2026-09-15"),
+                  plantId: dbOrder.plantId || "",
+                  requestedShipDate: dbOrder.requestedDate ? new Date(dbOrder.requestedDate).toISOString().substring(0, 10) : (dbOrder.requestedShipDate || ""),
                   requestedDate: dbOrder.requestedDate,
                   scheduledDate: dbOrder.scheduledDate,
                   createdDate: dbOrder.createdAt ? new Date(dbOrder.createdAt).toISOString().substring(0, 10) : (dbOrder.createdDate || ""),
@@ -226,17 +162,17 @@ export function PlanningProvider({ children }) {
                   period: f.period,
                   plantId: f.plantId,
                   skuId: matchedSku?.skuId || f.skuId,
-                  productCode: f.productCode || matchedSku?.skuCode || (f.skuId === "277c3fb7-a86d-45fd-86e8-6b813882becf" ? "PKG-CAN-330" : f.skuId === "b68145a8-825a-472c-a7f0-843061897493" ? "RM-ORG-101" : "SKU-VAL-8870"),
-                  productName: f.productName || matchedSku?.name || (f.skuId === "277c3fb7-a86d-45fd-86e8-6b813882becf" ? "330ml Slimline Aluminum Beverage Cans" : f.skuId === "b68145a8-825a-472c-a7f0-843061897493" ? "Valencia Organic Orange Juice Concentrate 65° Brix" : "Sparkling Citrus Cooler 500ml"),
-                  uom: f.uom || matchedSku?.uom || (f.skuId === "277c3fb7-a86d-45fd-86e8-6b813882becf" ? "Can" : f.skuId === "b68145a8-825a-472c-a7f0-843061897493" ? "Liters" : "Units"),
-                  historicalDemand: f.historicalDemand || Math.round(Number(f.baselineDemand || f.baselineForecast || 0) * 0.95),
+                  productCode: f.productCode || matchedSku?.skuCode || "",
+                  productName: f.productName || matchedSku?.name || "",
+                  uom: f.uom || matchedSku?.uom || "",
+                  historicalDemand: f.historicalDemand ?? null,
                   baselineForecast: Number(f.baselineForecast || f.baselineDemand || 0),
                   overrideQuantity: Number(f.overrideQuantity || f.promoUplift || 0),
                   finalForecast: Number(f.finalForecast || f.baselineDemand || 0),
-                  mapeAccuracy: Number(f.mapeAccuracy || 94.6),
-                  method: f.method || f.modelType || "Exponential Smoothing",
-                  status: f.status || "Approved",
-                  owner: f.owner || currentUserName,
+                  mapeAccuracy: f.mapeAccuracy != null ? Number(f.mapeAccuracy) : null,
+                  method: f.method || f.modelType || "",
+                  status: f.status || "Draft",
+                  owner: f.owner || "",
                   reason: f.reason || f.justification || "",
                   justification: f.justification || f.reason || "",
                   createdDate: f.createdDate || (f.createdAt ? new Date(f.createdAt).toISOString().substring(0, 10) : ""),
@@ -279,78 +215,59 @@ export function PlanningProvider({ children }) {
   // ==========================================
   // 1. DEMAND ORDERS CRUD
   // ==========================================
+  // Save first; a demand order is listed only after the server accepted it (no placeholder customer/SKU/quantity).
   const addDemandOrder = async (orderData) => {
-    const targetSku = skus.find((s) => s.skuId === orderData.skuId || s.id === orderData.skuId || s.skuCode === orderData.skuId) || skus[0];
-    const tempId = `DO-2026-${Math.floor(100 + Math.random() * 900)}`;
-    const orderNumber = orderData.orderNumber || `PO-CUST-${Math.floor(10000 + Math.random() * 90000)}`;
+    const targetSku = skus.find((s) => s.skuId === orderData.skuId || s.id === orderData.skuId || s.skuCode === orderData.skuId);
+    if (!targetSku) throw new Error("Select a valid product (SKU) for the order.");
+    const customer = String(orderData.customer || orderData.customerName || "").trim();
+    if (!customer) throw new Error("Customer name is required.");
+    const quantity = Number(orderData.quantity);
+    if (!(quantity > 0)) throw new Error("Quantity must be greater than zero.");
 
-    try {
-      const res = await planningService.createDemandOrder({
-        orderNumber,
-        customerName: orderData.customer || orderData.customerName || "National Retail Partner",
-        customer: orderData.customer || orderData.customerName || "National Retail Partner",
-        skuId: targetSku?.id || targetSku?.skuId || orderData.skuId,
-        quantity: Number(orderData.quantity) || 10000,
-        priority: orderData.priority || "Normal",
-        requestedDate: orderData.requestedShipDate || new Date().toISOString().substring(0, 10),
-        requestedShipDate: orderData.requestedShipDate || new Date().toISOString().substring(0, 10),
-        deliveryAddress: orderData.notes || "",
-        notes: orderData.notes || "",
-        status: orderData.status || "Open",
-        plantId: orderData.plantId || "PLT-01",
+    const res = await planningService.createDemandOrder({
+      orderNumber: orderData.orderNumber || undefined,
+      customerName: customer,
+      customer,
+      skuId: targetSku.id || targetSku.skuId,
+      quantity,
+      priority: orderData.priority || "Normal",
+      requestedDate: orderData.requestedShipDate || undefined,
+      requestedShipDate: orderData.requestedShipDate || undefined,
+      deliveryAddress: orderData.notes || "",
+      notes: orderData.notes || "",
+      status: orderData.status || "Open",
+      plantId: orderData.plantId || undefined,
+    });
+    const createdDbOrder = res?.data || res;
+    if (!createdDbOrder?.id) throw new Error("The server did not confirm the order.");
+
+    const newOrder = {
+      id: createdDbOrder.id,
+      orderNumber: createdDbOrder.orderNumber,
+      customer: createdDbOrder.customer || createdDbOrder.customerName || customer,
+      skuId: targetSku.skuId || targetSku.id,
+      productCode: targetSku.skuCode,
+      productName: targetSku.name,
+      quantity: Number(createdDbOrder.quantity) || quantity,
+      uom: targetSku.uom,
+      requestedShipDate: createdDbOrder.requestedDate ? new Date(createdDbOrder.requestedDate).toISOString().substring(0, 10) : (orderData.requestedShipDate || ""),
+      priority: createdDbOrder.priority ? (createdDbOrder.priority.charAt(0).toUpperCase() + createdDbOrder.priority.slice(1).toLowerCase()) : "Normal",
+      plantId: createdDbOrder.plantId || orderData.plantId || "",
+      status: createdDbOrder.status || "Open",
+      notes: createdDbOrder.deliveryAddress || createdDbOrder.notes || orderData.notes || "",
+      createdDate: new Date().toISOString().substring(0, 10)
+    };
+    setDemandOrders((prev) => [newOrder, ...prev]);
+    if (logAudit) {
+      logAudit({
+        entityId: newOrder.orderNumber,
+        entityType: "Demand Order",
+        action: "Created",
+        newValue: `${newOrder.customer}: ${newOrder.quantity.toLocaleString()} ${newOrder.uom || ""} of ${newOrder.productName}`,
+        notes: "Customer Demand Requisition Created by Planner"
       });
-
-      const createdDbOrder = res?.data || res;
-      const newOrder = {
-        id: createdDbOrder.id || tempId,
-        orderNumber: createdDbOrder.orderNumber || orderNumber,
-        customer: createdDbOrder.customer || createdDbOrder.customerName || orderData.customer || "National Retail Partner",
-        skuId: targetSku?.skuId || "SKU-001",
-        productCode: targetSku?.skuCode || "SKU-5001",
-        productName: targetSku?.name || "Finished Beverage",
-        quantity: Number(createdDbOrder.quantity) || Number(orderData.quantity) || 10000,
-        uom: targetSku?.uom || "Bottles",
-        requestedShipDate: createdDbOrder.requestedDate ? new Date(createdDbOrder.requestedDate).toISOString().substring(0, 10) : (orderData.requestedShipDate || new Date().toISOString().substring(0, 10)),
-        priority: createdDbOrder.priority ? (createdDbOrder.priority.charAt(0).toUpperCase() + createdDbOrder.priority.slice(1).toLowerCase()) : "Normal",
-        plantId: createdDbOrder.plantId || "PLT-01",
-        status: createdDbOrder.status || "Open",
-        notes: createdDbOrder.deliveryAddress || createdDbOrder.notes || orderData.notes || "",
-        createdDate: new Date().toISOString().substring(0, 10)
-      };
-
-      setDemandOrders((prev) => [newOrder, ...prev]);
-
-      if (logAudit) {
-        logAudit({
-          entityId: newOrder.orderNumber,
-          entityType: "Demand Order",
-          action: "Created",
-          newValue: `${newOrder.customer}: ${newOrder.quantity.toLocaleString()} ${newOrder.uom} of ${newOrder.productName}`,
-          notes: "Customer Demand Requisition Created by Planner"
-        });
-      }
-      return newOrder;
-    } catch (err) {
-      console.warn("Backend createDemandOrder fallback:", err.message);
-      const fallbackOrder = {
-        id: tempId,
-        orderNumber,
-        customer: orderData.customer || "National Retail Partner",
-        skuId: targetSku?.skuId || "SKU-001",
-        productCode: targetSku?.skuCode || "SKU-5001",
-        productName: targetSku?.name || "Finished Beverage",
-        quantity: Number(orderData.quantity) || 10000,
-        uom: targetSku?.uom || "Bottles",
-        requestedShipDate: orderData.requestedShipDate || new Date().toISOString().substring(0, 10),
-        priority: orderData.priority || "Normal",
-        plantId: orderData.plantId || "PLT-01",
-        status: orderData.status || "Open",
-        notes: orderData.notes || "",
-        createdDate: new Date().toISOString().substring(0, 10)
-      };
-      setDemandOrders((prev) => [fallbackOrder, ...prev]);
-      return fallbackOrder;
     }
+    return newOrder;
   };
 
   const updateDemandOrder = async (id, updatedFields) => {
@@ -459,20 +376,20 @@ export function PlanningProvider({ children }) {
   // 2. FORECAST WORKFLOW & OVERRIDES
   // ==========================================
   const addForecast = (fcData) => {
-    const targetSku = skus.find((s) => s.skuId === fcData.skuId || s.id === fcData.skuId || s.skuCode === fcData.skuId || s.skuCode === fcData.productCode) || skus[0];
+    const targetSku = skus.find((s) => s.skuId === fcData.skuId || s.id === fcData.skuId || s.skuCode === fcData.skuId || s.skuCode === fcData.productCode) || null;
     const baseline = Number(fcData.baselineForecast || fcData.baselineDemand || fcData.baselineQty) || 0;
     const override = Number(fcData.overrideQuantity || fcData.overrideQty) || 0;
     const final = Number(fcData.finalForecast || fcData.finalQty) || (baseline + override);
 
     const newRecord = {
-      id: fcData.id || `FC-2026-${Math.floor(100 + Math.random() * 900)}`,
-      period: fcData.period || "2026-W39",
-      plantId: fcData.plantId || "PLT-01",
-      skuId: targetSku?.skuId || targetSku?.id || "SKU-001",
-      productCode: fcData.productCode || targetSku?.skuCode || "SKU-5001",
-      productName: fcData.productName || targetSku?.name || "Finished Beverage",
-      uom: fcData.uom || targetSku?.uom || "Bottles",
-      historicalDemand: Number(fcData.historicalDemand) || Math.round(baseline * 0.95),
+      id: fcData.id,
+      period: fcData.period || "",
+      plantId: fcData.plantId || "",
+      skuId: targetSku?.skuId || targetSku?.id || "",
+      productCode: fcData.productCode || targetSku?.skuCode || "",
+      productName: fcData.productName || targetSku?.name || "",
+      uom: fcData.uom || targetSku?.uom || "",
+      historicalDemand: fcData.historicalDemand !== undefined ? Number(fcData.historicalDemand) : null,
       baselineForecast: baseline,
       baselineDemand: baseline,
       baselineQty: baseline,
@@ -523,16 +440,12 @@ export function PlanningProvider({ children }) {
     );
   };
 
-  const approveForecast = async (id, approver = "Dr. Rachel Thorne") => {
+  const approveForecast = async (id, approver = currentUserName) => {
+    // Save first; only show "Approved" once the server has accepted it.
+    await planningService.updateForecast(id, { status: "Approved" });
     setForecasts((prev) =>
       prev.map((f) => (f.id === id ? { ...f, status: "Approved", lastUpdated: new Date().toISOString().substring(0, 10) } : f))
     );
-
-    try {
-      await planningService.updateForecast(id, { status: "Approved" });
-    } catch (err) {
-      console.warn("Backend approveForecast fallback:", err.message);
-    }
 
     if (logAudit) {
       logAudit({
@@ -540,7 +453,7 @@ export function PlanningProvider({ children }) {
         entityType: "Forecast",
         action: "Approved",
         newValue: "Status: Approved",
-        notes: `Approved by ${approver}`
+        notes: approver ? `Approved by ${approver}` : "Approved"
       });
     }
   };
@@ -720,64 +633,26 @@ export function PlanningProvider({ children }) {
     };
   };
 
-  const addScheduleEntry = (scheduleData) => {
-    const targetSku = skus.find((s) => (s.skuId || s.id) === scheduleData.skuId) || skus[0] || {
-      skuId: "SKU-001",
-      skuCode: "SKU-5001",
-      name: "500ml Sparkling Citrus Soda"
-    };
-    const targetLine = lines.find((l) => (l.lineId || l.id) === scheduleData.lineId) || lines[0] || {};
-
-    const targetLineId = targetLine.lineId || targetLine.id || scheduleData.lineId || undefined;
-
-    // Find previous order on line to calculate changeover
-    const lineOrders = schedules.filter((s) => (s.lineId || s.id) === targetLineId);
-    const lastOrder = lineOrders[lineOrders.length - 1];
-    const changeover = calculateChangeover(lastOrder?.skuId, scheduleData.skuId);
-
-    const qty = Number(scheduleData.targetQuantity) || 24000;
-    const runRate = Number(scheduleData.runRate) || 500; // BPM
-    const productionHours = Math.round((qty / (runRate * 60)) * 10) / 10;
-    const totalHours = Math.round((productionHours + changeover.durationHrs) * 10) / 10;
-
-    const sSkuId = targetSku.skuId || targetSku.id || scheduleData.skuId || "SKU-001";
-    const sCode = targetSku.skuCode || targetSku.code || targetSku.sku_code || sSkuId;
-    const sName = targetSku.name || targetSku.productName || targetSku.skuName || "Product";
-    const lName = targetLine.name || targetLine.lineName || "Production Line";
-
-    const newSchedule = {
-      scheduleId: `SCH-${Math.floor(100 + Math.random() * 900)}`,
-      productionOrderId: scheduleData.productionOrderId || scheduleData.orderNumber || `PO-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      orderNumber: scheduleData.orderNumber || `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-      skuId: sSkuId,
-      productCode: sCode,
-      productName: sName,
-      lineId: targetLineId,
-      lineName: lName,
-      targetQuantity: qty,
-      runRate,
-      productionDurationHrs: productionHours,
-      changeoverDurationHrs: changeover.durationHrs,
-      changeoverReason: changeover.reason,
-      totalDurationHrs: totalHours,
-      startTime: scheduleData.startTime || new Date().toISOString().substring(0, 16).replace("T", " "),
-      endTime: scheduleData.endTime || new Date(Date.now() + totalHours * 3600000).toISOString().substring(0, 16).replace("T", " "),
-      status: "Scheduled",
-      capacityStatus: "Within Limit",
-      materialStatus: "Materials Available"
-    };
-
-    setSchedules((prev) => [newSchedule, ...prev]);
-    if (logAudit) {
+  // Saves the schedule through the API, then reloads the server list (no locally invented ids or statuses).
+  const addScheduleEntry = async (scheduleData) => {
+    if (!scheduleData?.skuId) throw new Error("Select a product to schedule.");
+    if (!scheduleData?.lineId) throw new Error("Select a production line.");
+    if (!(Number(scheduleData.targetQuantity) > 0)) throw new Error("Quantity must be greater than zero.");
+    const created = await planningService.createAPSSchedule(scheduleData);
+    const list = await planningService.getAPSSchedules();
+    const items = list?.data || list;
+    if (Array.isArray(items)) setSchedules(items);
+    const saved = created?.data || created;
+    if (logAudit && saved) {
       logAudit({
-        entityId: newSchedule.orderNumber,
+        entityId: saved.orderNumber || saved.id || scheduleData.orderNumber || "",
         entityType: "APS Schedule",
         action: "Scheduled",
-        newValue: `${newSchedule.lineName} (${newSchedule.totalDurationHrs} hrs)`,
+        newValue: `Line ${scheduleData.lineId}`,
         notes: "Finite-capacity schedule entry added."
       });
     }
-    return newSchedule;
+    return saved;
   };
 
   const updateScheduleEntry = (id, updatedFields) => {
@@ -953,39 +828,37 @@ export function PlanningProvider({ children }) {
   // ==========================================
   // 8. MATERIAL RESERVATION WORKFLOW
   // ==========================================
-  const reserveMaterialsForOrder = (orderId) => {
+  // Creates real reservations through the API; the server reserves only released, unreserved stock.
+  const reserveMaterialsForOrder = async (orderId) => {
     const po = productionOrders.find((p) => p.id === orderId || p.orderNumber === orderId);
-    if (!po) return;
+    if (!po) throw new Error("Production order not found.");
 
     const matchingBOM = boms.find((b) => b.finishedSkuId === po.skuId || b.finishedSkuName === po.productName);
-    if (!matchingBOM) {
-      addToast("No active BOM formulation found for this SKU.", "warning");
-      return;
-    }
+    if (!matchingBOM) throw new Error("No active BOM found for this product.");
 
-    const batchSizeNum = Number(matchingBOM.batchSize?.replace(/[^0-9]/g, "")) || 10000;
-    const batchesCount = Number(po.targetQuantity || 10000) / batchSizeNum;
+    const batchSizeNum = Number(String(matchingBOM.batchSize ?? "").replace(/[^0-9.]/g, ""));
+    const targetQty = Number(po.targetQuantity);
+    if (!(batchSizeNum > 0)) throw new Error("The BOM has no batch size; set it before reserving.");
+    if (!(targetQty > 0)) throw new Error("The production order has no target quantity.");
+    const batchesCount = targetQty / batchSizeNum;
 
-    const newRes = (matchingBOM.components || []).map((comp, idx) => {
-      const needed = Math.round(batchesCount * (comp.quantity || 100));
-      return {
-        reservationId: `RES-2026-${Math.floor(100 + Math.random() * 900)}-${idx}`,
+    const created = [];
+    for (const comp of matchingBOM.components || []) {
+      const needed = Number(comp.quantity) * batchesCount;
+      if (!(needed > 0)) continue;
+      created.push(await planningService.createMaterialReservation({
         productionOrderId: po.id,
-        orderNumber: po.orderNumber,
         skuId: comp.skuId,
         skuCode: comp.skuCode,
         materialName: comp.name,
         requiredQty: needed,
-        availableQty: 25000,
-        reservedQty: needed,
         uom: comp.uom,
-        shortage: 0,
-        status: "Fully Reserved"
-      };
-    });
-
-    setMaterialReservations((prev) => [...newRes, ...prev.filter((r) => r.productionOrderId !== po.id)]);
-    addToast(`All BOM materials reserved for Production Order ${po.orderNumber}!`, "success");
+      }));
+    }
+    const list = await planningService.getMaterialReservations();
+    const rows = Array.isArray(list) ? list : (list?.data || list?.reservations || []);
+    if (Array.isArray(rows)) setMaterialReservations(rows);
+    return created;
   };
 
   const stageMaterialsForOrder = (orderId) => {

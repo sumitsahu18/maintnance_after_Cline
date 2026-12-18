@@ -569,7 +569,8 @@ export function CMMSProvider({ children }) {
 
   // Asset Actions
   const addAsset = async (newAsset) => {
-    const id = newAsset.id || `ASSET-${Math.floor(100 + Math.random() * 900)}`;
+    // Blank id lets the server assign the next real asset code (AST-001, ...).
+    const id = newAsset.id || undefined;
     const assetWithMeta = {
       ...newAsset,
       id,
@@ -707,9 +708,11 @@ export function CMMSProvider({ children }) {
   const addWorkOrder = async (newWO) => {
     let createdFromBackend = null;
     const techToAssign = newWO.assignedTechnician || newWO.technician || newWO.assignedTo;
-    try {
+    if (!newWO.assetId) throw new Error("Select an asset before creating a work order.");
+    {
+      // Save first. If the server refuses, the caller gets the real error (no local placeholder work order).
       const res = await maintenanceService.createWorkOrder({
-        assetId: newWO.assetId || "ASSET-101",
+        assetId: newWO.assetId,
         title: newWO.title,
         description: newWO.description || newWO.symptom || newWO.issue || "",
         type: newWO.type || "Corrective",
@@ -722,11 +725,12 @@ export function CMMSProvider({ children }) {
         technician: techToAssign
       });
       createdFromBackend = res?.data || res;
-    } catch (err) {
-      console.warn("maintenanceService.createWorkOrder error:", err.message);
+    }
+    if (!createdFromBackend?.id && !createdFromBackend?.woNumber) {
+      throw new Error("The server did not confirm the new work order.");
     }
 
-    const id = createdFromBackend?.woNumber || newWO.id || `WO-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const id = createdFromBackend.woNumber || createdFromBackend.id;
     const assignedTechName = createdFromBackend?.assignedUser
       ? `${createdFromBackend.assignedUser.firstName || ""} ${createdFromBackend.assignedUser.lastName || ""}`.trim()
       : (techToAssign || "Unassigned");
@@ -945,7 +949,8 @@ export function CMMSProvider({ children }) {
   }, []);
 
   const addPMSchedule = async (newSchedule) => {
-    try {
+    // No local fallback: a schedule that was not saved must not appear as if it were.
+    {
       const res = await maintenanceService.createPMSchedule({
         title: newSchedule.title,
         assetId: newSchedule.assetId,
@@ -960,17 +965,6 @@ export function CMMSProvider({ children }) {
       const created = res?.data || res;
       await refreshPMSchedules();
       return created;
-    } catch (err) {
-      console.warn("Backend createPMSchedule failed, using local fallback:", err.message);
-      const id = newSchedule.id || `PM-SCH-${Math.floor(100 + Math.random() * 900)}`;
-      const schedWithMeta = {
-        ...newSchedule,
-        id,
-        status: "Upcoming",
-        complianceRate: "100%"
-      };
-      setPmSchedules((prev) => [schedWithMeta, ...prev]);
-      return schedWithMeta;
     }
   };
 
@@ -1017,40 +1011,33 @@ export function CMMSProvider({ children }) {
   };
 
   const addCalibrationRecord = async (recordData) => {
-    const id = `CAL-${Math.floor(1000 + Math.random() * 9000)}`;
+    if (!recordData.assetId) throw new Error("Select the instrument / asset that was calibrated.");
+    if (!recordData.result) throw new Error("Enter the calibration result.");
+    // The certificate number comes from the calibration provider's certificate; never invented here.
     const newRecord = {
-      id,
       assetId: recordData.assetId,
-      name: recordData.name || assets.find(a => a.id === recordData.assetId)?.name || "Instrument",
+      name: recordData.name || assets.find(a => a.id === recordData.assetId)?.name || "",
       lastCalibration: recordData.lastCalibration || new Date().toISOString().substring(0, 10),
       nextDueDate: recordData.nextDueDate,
-      status: "Valid",
-      certificate: `CERT-${Math.floor(10000 + Math.random() * 90000)}`,
+      status: /fail/i.test(recordData.result) ? "Failed" : "Valid",
+      certificate: (recordData.certificate || recordData.certificateNumber || "").trim() || null,
       technician: recordData.technician || userProfile?.name || currentUserName,
-      result: recordData.result || "PASS - Within Tolerance",
-      isUserCreated: true
+      result: recordData.result,
     };
-    try {
-      const res = await maintenanceService.createCalibration(newRecord);
-      const saved = (res && res.id) ? res : (res?.data?.data || res?.data);
-      if (saved && saved.id) {
-        setCalibrations((prev) => [saved, ...prev.filter(c => c.id !== saved.id)]);
-        if (refreshCalibrations) {
-          await refreshCalibrations();
-        }
-        return saved;
-      }
-    } catch (e) {
-      console.warn("Could not save calibration to backend DB:", e.message);
+    const res = await maintenanceService.createCalibration(newRecord);
+    const saved = (res && res.id) ? res : (res?.data?.data || res?.data);
+    if (!saved?.id) throw new Error("The server did not confirm the calibration record.");
+    setCalibrations((prev) => [saved, ...prev.filter(c => c.id !== saved.id)]);
+    if (refreshCalibrations) {
+      await refreshCalibrations();
     }
-    setCalibrations((prev) => [newRecord, ...prev]);
-    return newRecord;
+    return saved;
   };
 
   const completeChecklistExecution = (executionResult) => {
-    const histId = `HIST-${Math.floor(1000 + Math.random() * 9000)}`;
+    // Called only after the server saved the execution; reuse its id instead of inventing one.
     const newRecord = {
-      id: histId,
+      id: executionResult.id || `exec-${Date.now()}`,
       templateId: executionResult.templateId,
       templateName: executionResult.templateName,
       assetId: executionResult.assetId,
@@ -1058,8 +1045,8 @@ export function CMMSProvider({ children }) {
       executionDate: new Date().toISOString().replace("T", " ").substring(0, 16),
       technician: executionResult.technician || userProfile?.name || currentUserName,
       status: executionResult.hasFailures ? "Passed with Exceptions" : "Completed",
-      score: executionResult.score || "100%",
-      findings: executionResult.findings || "All inspection steps executed according to OEM standard."
+      score: executionResult.score ?? null,
+      findings: executionResult.findings || ""
     };
     setChecklistHistory((prev) => [newRecord, ...prev]);
 
@@ -1096,11 +1083,11 @@ export function CMMSProvider({ children }) {
     return localTpl;
   };
 
-  const handleFailedPMCheck = ({ assetId, checklistName, checkItemLabel, actualValue, limitText, severity = "Critical", originalWoId }) => {
+  const handleFailedPMCheck = async ({ assetId, checklistName, checkItemLabel, actualValue, limitText, severity = "Critical", originalWoId }) => {
     let desc = `Immediate inspection and corrective action required following failed PM verification check.`;
     if (originalWoId) desc += `\nOriginating Work Order: ${originalWoId}`;
 
-    const correctiveWO = addWorkOrder({
+    const correctiveWO = await addWorkOrder({
       title: `Corrective: PM Check Failed - ${checkItemLabel}`,
       assetId,
       assetName: assets.find((a) => a.id === assetId)?.name || assetId,
@@ -1120,34 +1107,25 @@ export function CMMSProvider({ children }) {
 
   // Breakdown Actions
   const reportBreakdown = async (breakdownData) => {
-    const tempId = `BD-2026-${Math.floor(100 + Math.random() * 900)}`;
+    // Save first; a breakdown appears in the list only once the server has recorded it.
+    const res = await maintenanceService.reportBreakdown(breakdownData);
+    const serverBD = res?.data || res;
+    if (!serverBD || !(serverBD.id || serverBD.dbId)) {
+      throw new Error("The server did not confirm the breakdown report.");
+    }
     const newBD = {
-      durationMinutes: 0,
       ...breakdownData,
-      id: tempId,
       startTime: new Date().toISOString(),
       status: "Active Repair",
-      durationMinutes: breakdownData.durationMinutes !== undefined ? Number(breakdownData.durationMinutes) : 0
+      durationMinutes: breakdownData.durationMinutes !== undefined ? Number(breakdownData.durationMinutes) : 0,
+      ...serverBD,
     };
     setBreakdowns((prev) => [newBD, ...prev]);
-
     if (breakdownData.assetId) {
       updateAssetStatus(breakdownData.assetId, "DOWN", -35);
     }
-
-    try {
-      const res = await maintenanceService.reportBreakdown(breakdownData);
-      const serverBD = res?.data || res;
-      if (serverBD && (serverBD.id || serverBD.dbId)) {
-        setBreakdowns((prev) => prev.map((b) => (b.id === tempId ? { ...b, ...serverBD } : b)));
-        refreshWorkOrders();
-        if (refreshNotifications) refreshNotifications();
-        return serverBD;
-      }
-    } catch (err) {
-      console.warn("maintenanceService.reportBreakdown error:", err.message);
-    }
-
+    refreshWorkOrders();
+    if (refreshNotifications) refreshNotifications();
     return newBD;
   };
 
@@ -1483,10 +1461,9 @@ export function CMMSProvider({ children }) {
       }
     } catch (err) {
       console.warn("maintenanceService.createFailureCode error:", err.message);
+      throw err;
     }
-    const localCode = { id: `FC-${Date.now()}`, occurrencesCount: 0, active: true, ...newCode };
-    setFailureCodes((prev) => [localCode, ...prev]);
-    return localCode;
+    throw new Error("The server did not confirm the failure code.");
   };
 
   // Troubleshooting / Solutions Actions
@@ -1500,17 +1477,9 @@ export function CMMSProvider({ children }) {
       }
     } catch (err) {
       console.warn("maintenanceService.createTroubleshootingSolution error:", err.message);
+      throw err;
     }
-    const tempId = `SOL-2026-${Math.floor(100 + Math.random() * 900)}`;
-    const newSol = {
-      ...solutionData,
-      id: tempId,
-      successfulUsesCount: 1,
-      verificationDate: new Date().toISOString().substring(0, 10),
-      verifiedBy: userProfile?.name || currentUserName
-    };
-    setSolutions((prev) => [newSol, ...prev]);
-    return newSol;
+    throw new Error("The server did not confirm the solution.");
   };
 
   const rateSolution = (solutionId) => {

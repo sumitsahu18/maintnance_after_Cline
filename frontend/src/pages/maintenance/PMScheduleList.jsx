@@ -1176,9 +1176,11 @@ export function PMScheduleList({ initialViewMode }) {
                 <Button
                   variant="secondary"
                   icon={Plus}
-                  onClick={() => {
+                  onClick={async () => {
                     if (addWorkOrder) {
-                      const newWo = addWorkOrder({
+                      let newWo;
+                      try {
+                      newWo = await addWorkOrder({
                         title: `Preventive Maintenance: ${selectedPmForModal.title}`,
                         assetId: selectedPmForModal.assetId,
                         assetName: selectedPmForModal.assetName,
@@ -1189,6 +1191,10 @@ export function PMScheduleList({ initialViewMode }) {
                         assignedTechnician: selectedPmForModal.assignedTo,
                         description: `Auto-dispatched PM Work Order for ${selectedPmForModal.checklistId}. Required parts: ${selectedPmForModal.spareParts}.`
                       });
+                      } catch (err) {
+                        addToast(`Work order was not created: ${err?.message || "server error"}`, "error");
+                        return;
+                      }
                       addToast(`PM Work Order ${newWo.id} Generated Successfully!`, "success");
                     }
                     setSelectedPmForModal(null);

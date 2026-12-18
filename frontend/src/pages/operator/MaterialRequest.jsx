@@ -78,7 +78,7 @@ export function MaterialRequest() {
       });
 
       const updatedReq = {
-        id: res?.id || editingId || `REQ-${Math.floor(100 + Math.random() * 900)}`,
+        id: res?.id || editingId,
         sku: res?.sku || sku,
         qty: Number(qty),
         priority,

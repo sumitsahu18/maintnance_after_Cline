@@ -206,21 +206,16 @@ export function QuickActionDrawer() {
       const bdPayload = {
         assetId: asset?.id || bdAssetId,
         assetName: asset?.name || bdAssetId,
-        plant: asset?.plant || "Plant 1",
-        department: asset?.department || "General",
-        line: asset?.line || "Line 1",
+        plant: asset?.plant || "",
+        department: asset?.department || "",
+        line: asset?.line || "",
         failureCode: bdFailureCode,
         failureCategory: bdCategory,
         severity: bdSeverity,
         symptom: bdSymptom.trim(),
         technician: technicianName,
         reportedBy: currentUserName,
-        impact: {
-          productionLossUnits: bdSeverity === "Critical" ? 5000 : 1500,
-          downtimeCostUSD: bdSeverity === "Critical" ? 3500 : 800,
-          safetyRisk: bdSeverity === "Critical" ? "High" : "Medium",
-          scrapRatePercent: 2.5,
-        },
+        // Loss and cost are measured later from downtime/loss records, never estimated here.
       };
 
       const newBD = await reportBreakdown(bdPayload);

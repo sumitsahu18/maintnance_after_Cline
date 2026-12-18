@@ -64,22 +64,14 @@ export function ShiftHandoff() {
       stage
     };
 
+    let saved;
     try {
-      await dashboardService.submitShiftHandoff(handoffData);
+      saved = await addShiftHandoff(handoffData);
     } catch (err) {
-      console.warn("[ShiftHandoff Submit] API warning:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the shift handoff.", "error");
+      return;
     }
-
-    addShiftHandoff(handoffData);
-    setLogs((prev) => [
-      {
-        id: `HO-${Math.floor(100 + Math.random() * 900)}`,
-        ...handoffData,
-        status: "SIGNED OFF",
-        timestamp: new Date().toISOString().replace("T", " ").substring(0, 16)
-      },
-      ...prev
-    ]);
+    setLogs((prev) => [{ ...saved, status: saved.status || "SIGNED OFF" }, ...prev]);
 
     addToast(`Supervisor ${stage} stage shift handoff signed and locked electronically with PIN verification.`, "success");
     setNotes("");

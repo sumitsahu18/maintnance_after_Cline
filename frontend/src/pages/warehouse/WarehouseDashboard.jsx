@@ -26,6 +26,7 @@ import { Button } from "../../components/common/Button";
 import { useApp } from "../../context/AppContext";
 import warehouseService from "../../services/warehouseService";
 import productionService from "../../services/productionService";
+import { masterDataService } from "../../services/masterDataService";
 
 function SectionHeading({ eyebrow, title, description }) {
   return (
@@ -50,8 +51,8 @@ export function WarehouseDashboard() {
     activePickLists: "0 Lists",
     finishedGoodsPallets: "0 Pallets",
     activeLotHolds: "0 Holds",
-    activeStage: "STG-L1-IN",
-    sweetenerStageStatus: "All stages nominal",
+    activeStage: "",
+    sweetenerStageStatus: "",
     rawMaterialsCount: "0 SKUs",
     packagingCount: "0 SKUs",
     shipmentOrdersCount: "0 Orders",
@@ -97,6 +98,17 @@ export function WarehouseDashboard() {
     notes: ""
   });
 
+  // Real production lines of this company (for the packaging-line picker).
+  const [productionLines, setProductionLines] = useState([]);
+  useEffect(() => {
+    masterDataService.getLines()
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        setProductionLines(list);
+      })
+      .catch(() => setProductionLines([]));
+  }, []);
+
   const [stagePkgForm, setStagePkgForm] = useState({
     lotNumber: "",
     packagingLine: "",
@@ -116,6 +128,7 @@ export function WarehouseDashboard() {
     quantity: "",
     storageLocation: "",
     qaStatus: "QA Pending",
+    parentQuantityUsed: "",
     destination: "",
     notes: ""
   });
@@ -140,7 +153,7 @@ export function WarehouseDashboard() {
           finishedGoodsPallets: data.finishedGoodsPallets ?? "0 Pallets",
           activeLotHolds: data.activeLotHolds ?? "0 Holds",
           activeStage: data.activeStage || prev.activeStage,
-          sweetenerStageStatus: data.sweetenerStageStatus || "All stages nominal",
+          sweetenerStageStatus: data.sweetenerStageStatus || "",
           rawMaterialsCount: data.rawMaterialsCount ?? "0 SKUs",
           packagingCount: data.packagingCount ?? "0 SKUs",
           shipmentOrdersCount: data.shipmentOrdersCount ?? "0 Orders",
@@ -355,7 +368,8 @@ export function WarehouseDashboard() {
       setActionLoading(true);
       const payload = {
         ...createFgForm,
-        wipLotNumber: createFgForm.wipLotNumber || `WIP-${createFgForm.batchNumber}`
+        // Only a real source lot is linked; empty means no genealogy link is recorded.
+        wipLotNumber: createFgForm.wipLotNumber || ""
       };
       const res = await warehouseService.createPackagingFinishedGoods(payload);
       const data = res?.data || res;
@@ -364,8 +378,9 @@ export function WarehouseDashboard() {
       // Generate new next lot & pallet
       setCreateFgForm(prev => ({
         ...prev,
-        finishedLot: `LOT-FG-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-        palletSerial: `PLT-CAN-2026-${Math.floor(1000 + Math.random() * 9000)}`
+        finishedLot: "",
+        palletSerial: "",
+        parentQuantityUsed: ""
       }));
       await loadStats();
     } catch (err) {
@@ -592,7 +607,7 @@ export function WarehouseDashboard() {
                       sku: order.sku?.skuCode || "",
                       productName: order.sku?.name || "",
                       batchNumber: order.orderNumber,
-                      wipLotNumber: `WIP-${order.orderNumber}`,
+                      wipLotNumber: "",
                       quantity: `${Number(order.targetQuantity).toLocaleString()} ${order.sku?.uom || "Units"}`,
                       notes: `Packaging output for ${order.orderNumber}`
                     }));
@@ -957,9 +972,14 @@ export function WarehouseDashboard() {
                   fontSize: "13px"
                 }}
               >
-                <option value="Canning Line 1" style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>Canning Line 1 (High-Speed 600cpm)</option>
-                <option value="Bottling Line 2" style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>Bottling Line 2 (Aseptic PET)</option>
-                <option value="Kegging Bay 3" style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>Kegging Bay 3</option>
+                <option value="" disabled style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>
+                  {productionLines.length ? "Select a production line" : "No production lines set up yet"}
+                </option>
+                {productionLines.map((ln) => (
+                  <option key={ln.id || ln.code || ln.name} value={ln.name} style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>
+                    {ln.name}{ln.code ? ` (${ln.code})` : ""}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -1011,10 +1031,10 @@ export function WarehouseDashboard() {
           <div style={{ display: "flex", gap: "12px" }}>
             <div style={{ flex: 1 }}>
               <label style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "6px" }}>
-                Source WIP Blend Lot *
+                Source Lot (traceability)
               </label>
               <select
-                value={createFgForm.wipLotNumber || `WIP-${createFgForm.batchNumber}`}
+                value={createFgForm.wipLotNumber || ""}
                 onChange={(e) => {
                   const selWip = (flowSummary.wipLots || []).find(w => w.lotNumber === e.target.value);
                   setCreateFgForm({
@@ -1033,8 +1053,8 @@ export function WarehouseDashboard() {
                   fontSize: "13px"
                 }}
               >
-                <option value={`WIP-${createFgForm.batchNumber}`} style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>
-                  Direct Bottling Run (Batch: {createFgForm.batchNumber})
+                <option value="" style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>
+                  No source lot linked
                 </option>
                 {(flowSummary.wipLots || []).map(w => (
                   <option key={w.id} value={w.lotNumber} style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>
@@ -1042,6 +1062,18 @@ export function WarehouseDashboard() {
                   </option>
                 ))}
               </select>
+              {createFgForm.wipLotNumber && (
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="Quantity of source lot used"
+                  value={createFgForm.parentQuantityUsed}
+                  onChange={(e) => setCreateFgForm({ ...createFgForm, parentQuantityUsed: e.target.value })}
+                  required
+                  style={{ marginTop: "8px", width: "100%", padding: "10px", border: "1px solid var(--border-color, #D1C7BD)", borderRadius: "6px", fontSize: "13px" }}
+                />
+              )}
             </div>
 
             <div style={{ flex: 1 }}>
@@ -1134,24 +1166,12 @@ export function WarehouseDashboard() {
 
             <div style={{ flex: 1 }}>
               <label style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)", marginBottom: "6px" }}>
-                QA Release Disposition *
+                QA Status
               </label>
-              <select
-                value={createFgForm.qaStatus}
-                onChange={(e) => setCreateFgForm({ ...createFgForm, qaStatus: e.target.value })}
-                style={{
-                  width: "100%",
-                  padding: "10px",
-                  backgroundColor: "var(--bg-card, #FFFFFF)",
-                  border: "1px solid var(--border-color, #D1C7BD)",
-                  borderRadius: "6px",
-                  color: "var(--text-primary, #261603)",
-                  fontSize: "13px"
-                }}
-              >
-                <option value="QA Released" style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>QA Released (Immediate Dispatch)</option>
-                <option value="Quarantine" style={{ backgroundColor: "#FFFFFF", color: "#261603" }}>Quarantine (Micro Hold)</option>
-              </select>
+              {/* Rule D3: the warehouse cannot release stock. New pallets wait for Quality release. */}
+              <div style={{ padding: "10px", border: "1px solid var(--border-color, #D1C7BD)", borderRadius: "6px", fontSize: "13px", color: "var(--text-secondary)" }}>
+                QA Pending (Quality releases the lot)
+              </div>
             </div>
           </div>
 

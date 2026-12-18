@@ -63,7 +63,6 @@ export function Escalations() {
     setDispatching(true);
 
     const fallbackItem = {
-      id: `EXC-2026-${Math.floor(100 + Math.random() * 900)}`,
       severity,
       title: `Escalation to ${targetRole}: ${subject}`,
       owner: targetRole,
@@ -72,8 +71,9 @@ export function Escalations() {
 
     try {
       const res = await dashboardService.dispatchEscalation({ targetRole, severity, subject, details });
+      if (!res?.id) throw new Error(res?.message || "The server did not confirm the escalation.");
       const created = {
-        id: res?.id || fallbackItem.id,
+        id: res.id,
         severity: res?.severity || severity,
         title: res?.title || fallbackItem.title,
         owner: res?.owner || targetRole,
@@ -93,10 +93,7 @@ export function Escalations() {
         })
         .catch(() => {});
     } catch (err) {
-      setActiveEscalations((prev) => [fallbackItem, ...prev]);
-      addToast(`${severity} Escalation dispatched to ${targetRole}.`, severity === "P1" ? "danger" : "warning");
-      setSubject("");
-      setDetails("");
+      addToast(err?.response?.data?.message || err?.message || "Failed to dispatch the escalation.", "error");
     } finally {
       setDispatching(false);
     }
@@ -113,8 +110,7 @@ export function Escalations() {
       });
       addToast(`Escalation #${id} deleted successfully.`, "success");
     } catch (err) {
-      setActiveEscalations((prev) => prev.filter((item) => item.id !== id));
-      addToast(`Escalation #${id} removed from active list.`, "info");
+      addToast(err?.response?.data?.message || err?.message || `Failed to delete escalation #${id}.`, "error");
     }
   };
 

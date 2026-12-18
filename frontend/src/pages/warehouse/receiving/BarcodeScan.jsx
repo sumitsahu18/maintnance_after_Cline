@@ -341,7 +341,7 @@ export function BarcodeScan() {
       ingested: false,
       ingestedGrn: "",
       lotCode: code.startsWith("LOT-") ? code : `LOT-${isImgOnly ? "IMG" : "INB"}-${code.replace(/[^A-Za-z0-9]/g, "").slice(0, 10) || Date.now().toString().slice(-6)}`,
-      serialNo: `SN-${Math.floor(100000 + Math.random() * 900000)}`,
+      serialNo: "",
       materialName: activeLine?.itemName || "Scanned Inbound Material Lot",
       category: "Raw Material",
       supplier: activePo?.supplierName || "Pending PO Selection",

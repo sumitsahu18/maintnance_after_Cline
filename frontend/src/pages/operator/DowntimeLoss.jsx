@@ -110,7 +110,7 @@ const toStr = (val, fallback = "") => {
       });
 
       const newBD = {
-        id: res?.id || `BD-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+        id: res?.id,
         assetId,
         assetName: toStr(selectedAsset.name, "Machinery Station"),
         plant: toStr(selectedAsset.plant, "Plant 1"),

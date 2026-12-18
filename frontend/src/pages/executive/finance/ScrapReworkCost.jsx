@@ -6,10 +6,14 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import executiveService from "../../../services/executiveService";
 
 export function ScrapReworkCost() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [scrapEvents, setScrapEvents] = useState([]);
   const [scrapCostMtd, setScrapCostMtd] = useState("$0");
@@ -52,7 +56,7 @@ export function ScrapReworkCost() {
 
   // Form State for Audit Log Modal
   const [auditAction, setAuditAction] = useState("Approve Loss Write-Off & Close Quarantine");
-  const [auditorName, setAuditorName] = useState("Victoria Sterling (Executive)");
+  const [auditorName, setAuditorName] = useState(signedInName);
   const [responsibleDept, setResponsibleDept] = useState("Pasteurization & Quality Gate");
   const [correctiveDirectives, setCorrectiveDirectives] = useState(
     "CCP excursion root cause resolved; recalibrate RTD sensor probe before next batch run."

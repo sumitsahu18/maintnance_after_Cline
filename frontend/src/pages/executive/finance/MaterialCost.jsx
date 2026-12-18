@@ -5,10 +5,14 @@ import { StatCard } from "../../../components/common/StatCard";
 import { Button } from "../../../components/common/Button";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import executiveService from "../../../services/executiveService";
 
 export function MaterialCost() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [rates, setRates] = useState([]);
   const [materialCostMtd, setMaterialCostMtd] = useState("$0");
@@ -51,7 +55,7 @@ export function MaterialCost() {
   const [rateModel, setRateModel] = useState("Contract Renewal (+/- % Adjustment)");
   const [adjustmentPct, setAdjustmentPct] = useState("2.5");
   const [effectiveDate, setEffectiveDate] = useState("2026-10-01");
-  const [purchasingLead, setPurchasingLead] = useState("Carlos Mendez (Purchasing)");
+  const [purchasingLead, setPurchasingLead] = useState(signedInName);
   const [targetCategories, setTargetCategories] = useState({
     meat: true,
     spices: true,

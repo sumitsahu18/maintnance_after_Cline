@@ -205,7 +205,7 @@ export function ProductionEntry() {
       const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
       const newLogEntry = {
-        id: res?.logId || `LOG-${Math.floor(100 + Math.random() * 900)}`,
+        id: res?.logId || res?.id,
         time: timeStr,
         operator: operatorDisplayName,
         goodUnits: addGood,
@@ -1146,7 +1146,7 @@ export function ProductionEntry() {
                     recentLogs.map((log) => (
                       <tr key={log.id} style={{ borderBottom: "1px solid #F3F4F6" }}>
                         <td style={{ padding: "8px", fontWeight: 700 }}>{log.time}</td>
-                        <td style={{ padding: "8px" }}>{getSafeString(log.operator, "Noah Bennett (Line Operator)")}</td>
+                        <td style={{ padding: "8px" }}>{getSafeString(log.operator, "—")}</td>
                         <td style={{ padding: "8px", color: "#B27E33", fontWeight: 800 }}>+{log.goodUnits}</td>
                         <td style={{ padding: "8px", color: "#DC2626", fontWeight: 700 }}>+{log.scrapUnits}</td>
                         <td style={{ padding: "8px", fontWeight: 900 }}>{log.runningTotal?.toLocaleString()} {activeOrder.unit || "lbs"}</td>

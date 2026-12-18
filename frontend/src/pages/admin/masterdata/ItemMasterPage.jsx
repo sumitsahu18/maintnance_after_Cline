@@ -180,6 +180,7 @@ export function ItemMasterPage() {
     plantId: plants?.[0]?.id || "",
     status: "Active",
     stdCost: "",
+    shelfLifeDays: "",
     description: ""
   });
 
@@ -195,6 +196,7 @@ export function ItemMasterPage() {
       plantId: plants?.[0]?.id || "",
       status: "Active",
       stdCost: "",
+      shelfLifeDays: "",
       description: ""
     });
     setIsAddModalOpen(true);
@@ -229,6 +231,11 @@ export function ItemMasterPage() {
     const chosenUom = newSku.uom || unitOptions[0]?.code || "";
     if (!chosenUom) {
       addToast("Unit is required.", "warning");
+      return;
+    }
+    // Shelf life sets every lot's expiry date, so it must be entered (no default).
+    if (!(Number.isInteger(Number(newSku.shelfLifeDays)) && Number(newSku.shelfLifeDays) > 0)) {
+      addToast("Shelf life (days) is required.", "warning");
       return;
     }
 
@@ -764,6 +771,21 @@ export function ItemMasterPage() {
                     onChange={(e) => setNewSku({ ...newSku, stdCost: e.target.value })}
                     className="form-input"
                     style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Shelf Life (days) *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="e.g. 21"
+                    value={newSku.shelfLifeDays}
+                    onChange={(e) => setNewSku({ ...newSku, shelfLifeDays: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                    required
                   />
                 </div>
               </div>

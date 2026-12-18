@@ -84,7 +84,7 @@ export function Workforce() {
 
   // Form states
   const [newEmployee, setNewEmployee] = useState({
-    id: `EMP-${Math.floor(200 + Math.random() * 800)}`,
+    id: "",
     name: "",
     role: "Operator",
     department: "Packaging",
@@ -105,10 +105,10 @@ export function Workforce() {
   });
 
   const [trainingForm, setTrainingForm] = useState({
-    trainingProgram: "Annual HACCP & Critical Control Point Refresh",
+    trainingProgram: "",
     trainingType: "Mandatory Safety",
-    trainer: "Dr. Rachel Thorne",
-    targetDate: "2026-10-15"
+    trainer: "",
+    targetDate: ""
   });
 
   // Filtering
@@ -196,18 +196,18 @@ export function Workforce() {
     e.preventDefault();
     if (!newEmployee.name || !newEmployee.name.trim()) return;
 
-    // Ensure strictly unique ID
-    const existingIds = new Set(employees.map((emp) => emp.id));
-    let uniqueId = newEmployee.id ? newEmployee.id.trim() : `EMP-${Math.floor(200 + Math.random() * 800)}`;
-    if (existingIds.has(uniqueId)) {
-      uniqueId = `${uniqueId}-${Math.floor(10 + Math.random() * 90)}`;
+    // Employee code: typed by the supervisor, or assigned by the server when blank.
+    const uniqueId = newEmployee.id ? newEmployee.id.trim() : undefined;
+    if (uniqueId && employees.some((emp) => emp.id === uniqueId || emp.employeeId === uniqueId)) {
+      addToast(`Employee code ${uniqueId} is already in use.`, "warning");
+      return;
     }
 
     const formattedSkills = Array.isArray(newEmployee.skills)
       ? newEmployee.skills
       : typeof newEmployee.skills === "string" && newEmployee.skills
       ? newEmployee.skills.split(",").map((s) => s.trim()).filter(Boolean)
-      : ["HMI Diagnostics"];
+      : [];
 
     const added = {
       id: uniqueId,
@@ -225,10 +225,7 @@ export function Workforce() {
       unitsPerHour: 0,
       efficiency: "0%",
       hoursWorkedMonth: 0,
-      plant: "Plant 1 - Meat Processing & Smokehouse Facility",
-      activeStation: `${newEmployee.department || "Packaging"} Station`,
-      shiftTiming: (newEmployee.shift || "").includes("Day") ? "06:00 - 14:30" : "14:30 - 22:30",
-      certifications: ["HACCP Safety", "OSHA 10"],
+      activeStation: newEmployee.department ? `${newEmployee.department} Station` : "",
       avatar: newEmployee.name.trim().split(" ").map((n) => n[0]).join("").toUpperCase() || "OP"
     };
 
@@ -237,12 +234,13 @@ export function Workforce() {
       addToast(res?.message || `Employee ${added.name} successfully registered!`, "success");
       fetchWorkforce();
     } catch (err) {
-      addToast(`Error registering employee: ${err.message}`, "error");
+      addToast(`Error registering employee: ${err?.response?.data?.message || err.message}`, "error");
+      return;
     }
 
     setIsAddModalOpen(false);
     setNewEmployee({
-      id: `EMP-${Math.floor(200 + Math.random() * 800)}`,
+      id: "",
       name: "",
       role: "Operator",
       department: "Packaging",

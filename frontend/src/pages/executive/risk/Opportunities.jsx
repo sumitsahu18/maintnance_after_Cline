@@ -6,10 +6,14 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import executiveService from "../../../services/executiveService";
 
 export function Opportunities() {
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  // Pre-fill sign-off fields with the signed-in person, never a placeholder name.
+  const signedInName = currentRole?.user?.name || "";
 
   const [opps, setOpps] = useState([]);
   const [estAnnualizedSavings, setEstAnnualizedSavings] = useState("$0");
@@ -22,7 +26,7 @@ export function Opportunities() {
   const [selectedOpp, setSelectedOpp] = useState(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authForm, setAuthForm] = useState({
-    officer: "Victoria Sterling",
+    officer: signedInName,
     approvedCapex: "",
     targetQuarter: "Q4 2026",
     priority: "High ROI Fast-Track",
@@ -55,8 +59,8 @@ export function Opportunities() {
   const handleOpenAuthModal = (opp) => {
     setSelectedOpp(opp);
     setAuthForm({
-      officer: "Victoria Sterling",
-      approvedCapex: opp.costToImplement ? opp.costToImplement.replace(/[^0-9.]/g, "") : "3200",
+      officer: signedInName,
+      approvedCapex: opp.costToImplement ? opp.costToImplement.replace(/[^0-9.]/g, "") : "",
       targetQuarter: "Q4 2026",
       priority: "High ROI Fast-Track",
       directives: `Approved for execution. Allocate initial CAPEX funding and coordinate with plant maintenance engineering.`

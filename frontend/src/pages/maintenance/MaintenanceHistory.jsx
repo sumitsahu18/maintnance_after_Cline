@@ -30,6 +30,12 @@ import { maintenanceService } from "../../services/maintenanceService";
 // Initial historical maintenance records (empty by default, loaded from database)
 const INITIAL_MAINTENANCE_HISTORY = [];
 
+// Quote one CSV cell; empty for missing values (never "undefined"/"null").
+function csvCell(v) {
+  if (v === null || v === undefined) return '""';
+  return `"${String(v).replace(/"/g, '""')}"`;
+}
+
 export function MaintenanceHistory() {
   const { workOrders = [], breakdowns = [] } = useCMMS();
   const { addToast } = useApp();
@@ -102,22 +108,22 @@ export function MaintenanceHistory() {
       .filter((w) => w.status === "Completed" || w.status === "Verified" || w.status === "Closed")
       .map((w, idx) => ({
         id: `HIST-LIVE-${w.id}`,
-        date: w.completedDate || w.createdDate || "2026-09-04",
-        time: "10:00",
+        date: w.completedDate || w.createdDate || null,
+        time: null,
         assetId: w.assetId,
         assetName: w.assetName,
         stage: w.stage || detectDowntimeStage(w),
         type: w.type === "Preventive" ? "Preventive Maintenance" : "Breakdown Repair",
         taskTitle: w.title,
-        technician: w.assignedTechnician || "Unassigned",
+        technician: w.assignedTechnician || null,
         downtimeMinutes: w.durationMinutes ?? (w.actualHours ? Math.round(Number(w.actualHours) * 60) : 0),
         partsUsed: w.partsUsed || "None",
         costUSD: Number(w.cost ?? w.partsCost ?? 0),
-        status: "Verified & Closed",
-        rootCause: w.description || "Operational intervention",
-        actionTaken: w.resolution || w.repairAction || w.description || "Completed and verified.",
-        signoffBy: "Maintenance Lead",
-        complianceRef: "ISO-55001"
+        status: w.status,
+        rootCause: w.description || null,
+        actionTaken: w.resolution || w.repairAction || w.description || null,
+        signoffBy: w.signedOffBy || null,
+        complianceRef: null
       }));
 
     // Combine and deduplicate
@@ -134,12 +140,9 @@ export function MaintenanceHistory() {
   // Filtered Records
   const filteredRecords = useMemo(() => {
     return allRecords.filter((rec) => {
-      const matchSearch =
-        rec.taskTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rec.assetName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rec.assetId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rec.technician.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rec.id.toLowerCase().includes(searchTerm.toLowerCase());
+      const q = searchTerm.toLowerCase();
+      const matchSearch = [rec.taskTitle, rec.assetName, rec.assetId, rec.technician, rec.id]
+        .some((v) => String(v || "").toLowerCase().includes(q));
 
       const matchType = typeFilter === "ALL" || rec.type === typeFilter;
       const recStage = detectDowntimeStage(rec);
@@ -192,7 +195,7 @@ export function MaintenanceHistory() {
           <div>
             <div style={{ fontWeight: 700, color: "var(--text-primary)" }}>{val}</div>
             <div style={{ fontSize: "11px", color: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>
-              ID: {row.id} • Ref: {row.complianceRef}
+              ID: {row.id}{row.complianceRef ? ` • Ref: ${row.complianceRef}` : ""}
             </div>
           </div>
         </div>
@@ -228,7 +231,7 @@ export function MaintenanceHistory() {
     {
       header: "Technician",
       accessor: "technician",
-      render: (val) => <span style={{ fontSize: "12px", color: "var(--text-primary)", fontWeight: 600 }}>{val}</span>
+      render: (val) => <span style={{ fontSize: "12px", color: "var(--text-primary)", fontWeight: 600 }}>{val || "—"}</span>
     },
     {
       header: "Downtime",
@@ -257,8 +260,8 @@ export function MaintenanceHistory() {
       header: "Audit Status",
       accessor: "status",
       render: (val) => (
-        <Badge variant="emerald" dot>
-          {val}
+        <Badge variant="slate" dot>
+          {val || "—"}
         </Badge>
       )
     },
@@ -282,7 +285,7 @@ export function MaintenanceHistory() {
   const handleExportCSV = () => {
     const headers = ["Record ID,Date,Time,Asset ID,Asset Name,Type,Task,Technician,Downtime (min),Cost (USD),Status,Signoff"];
     const rows = filteredRecords.map((r) =>
-      `"${r.id}","${r.date}","${r.time}","${r.assetId}","${r.assetName}","${r.type}","${r.taskTitle}","${r.technician}","${r.downtimeMinutes}","${r.costUSD}","${r.status}","${r.signoffBy}"`
+      [r.id, r.date, r.time, r.assetId, r.assetName, r.type, r.taskTitle, r.technician, r.downtimeMinutes, r.costUSD, r.status, r.signoffBy].map(csvCell).join(",")
     );
     const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
     const encodedUri = encodeURI(csvContent);
@@ -469,7 +472,7 @@ export function MaintenanceHistory() {
                     {selectedRecord.taskTitle}
                   </h3>
                   <div style={{ fontSize: "12px", color: "var(--text-secondary)", fontFamily: "var(--font-mono)", marginTop: "2px" }}>
-                    Archive Tag: {selectedRecord.id} • SOP/Ref: {selectedRecord.complianceRef}
+                    Archive Tag: {selectedRecord.id}{selectedRecord.complianceRef ? ` • Ref: ${selectedRecord.complianceRef}` : ""}
                   </div>
                 </div>
                 {getTypeBadge(selectedRecord.type)}
@@ -486,13 +489,13 @@ export function MaintenanceHistory() {
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Completion Timestamp:</span>
                   <strong style={{ color: "#8C5B23", fontFamily: "var(--font-mono)" }}>
-                    {selectedRecord.date} at {selectedRecord.time}
+                    {selectedRecord.date || "—"}{selectedRecord.time ? ` at ${selectedRecord.time}` : ""}
                   </strong>
                 </div>
 
                 <div>
                   <span style={{ color: "var(--text-muted)", display: "block" }}>Lead Technician:</span>
-                  <strong style={{ color: "var(--text-primary)" }}>{selectedRecord.technician}</strong>
+                  <strong style={{ color: "var(--text-primary)" }}>{selectedRecord.technician || "Not recorded"}</strong>
                 </div>
 
                 <div>
@@ -515,29 +518,26 @@ export function MaintenanceHistory() {
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "12px" }}>
                 <div style={{ padding: "10px 12px", backgroundColor: "rgba(239, 68, 68, 0.05)", borderLeft: "3px solid #EF4444", borderRadius: "4px" }}>
                   <span style={{ fontWeight: 700, color: "#EF4444", display: "block", marginBottom: "2px" }}>Identified Root Cause:</span>
-                  <span style={{ color: "var(--text-secondary)" }}>{selectedRecord.rootCause}</span>
+                  <span style={{ color: "var(--text-secondary)" }}>{selectedRecord.rootCause || "Not recorded"}</span>
                 </div>
 
                 <div style={{ padding: "10px 12px", backgroundColor: "rgba(16, 185, 129, 0.05)", borderLeft: "3px solid #10B981", borderRadius: "4px" }}>
                   <span style={{ fontWeight: 700, color: "#10B981", display: "block", marginBottom: "2px" }}>Corrective Action Taken & Verification:</span>
-                  <span style={{ color: "var(--text-secondary)" }}>{selectedRecord.actionTaken}</span>
+                  <span style={{ color: "var(--text-secondary)" }}>{selectedRecord.actionTaken || "Not recorded"}</span>
                 </div>
               </div>
 
               {/* Electronic Sign-off Badge */}
               <div style={{ padding: "10px 14px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <ShieldCheck size={18} color="#10B981" />
+                  <ShieldCheck size={18} color={selectedRecord.signoffBy ? "#10B981" : "var(--text-muted)"} />
                   <div>
                     <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Quality Sign-off: {selectedRecord.signoffBy}
-                    </div>
-                    <div style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                      21 CFR Part 11 Electronic Signature Verified
+                      Sign-off: {selectedRecord.signoffBy || "Not signed off"}
                     </div>
                   </div>
                 </div>
-                <Badge variant="emerald">PASS</Badge>
+                <Badge variant="slate">{selectedRecord.status || "—"}</Badge>
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", borderTop: "1px solid var(--border-subtle)", paddingTop: "14px" }}>
@@ -549,15 +549,27 @@ export function MaintenanceHistory() {
                   icon={Download}
                   onClick={async () => {
                     try {
-                      await maintenanceService.exportHistory(selectedRecord.id);
-                      addToast(`Exported formal dossier for ${selectedRecord.id}`, "success");
+                      const res = await maintenanceService.exportHistory(selectedRecord.id);
+                      const rec = (res?.record || res?.data?.record);
+                      if (!rec) throw new Error("The server returned no record to export.");
+                      const fields = ["id", "date", "time", "assetId", "assetName", "type", "taskTitle", "technician", "downtimeMinutes", "partsUsed", "costUSD", "status", "rootCause", "actionTaken", "signoffBy", "complianceRef"];
+                      const csv = ["Field,Value", ...fields.map((k) => `${csvCell(k)},${csvCell(rec[k])}`)].join("\n");
+                      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = `maintenance_record_${rec.id}.csv`;
+                      document.body.appendChild(link);
+                      link.click();
+                      document.body.removeChild(link);
+                      URL.revokeObjectURL(url);
+                      addToast(`Downloaded record ${rec.id}`, "success");
                       setSelectedRecord(null);
                     } catch (err) {
                       addToast(err?.response?.data?.message || err?.message || "Failed to export formal dossier.", "error");
                     }
                   }}
                 >
-                  Print QA Sign-off
+                  Download Record
                 </Button>
               </div>
             </div>

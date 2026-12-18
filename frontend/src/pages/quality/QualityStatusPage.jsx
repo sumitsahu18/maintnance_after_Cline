@@ -96,7 +96,7 @@ export function QualityStatusPage() {
   }).length;
   const passRate = totalChecks > 0 ? `${Math.round((passedChecks / totalChecks) * 100)}%` : "—";
 
-  const handleAddSubmit = (e) => {
+  const handleAddSubmit = async (e) => {
     e.preventDefault();
     const newId = `QC-${Date.now()}`;
     const newCheck = {
@@ -117,14 +117,16 @@ export function QualityStatusPage() {
           status: formData.status
         }
       ],
-      notes: "Routine in-line sample audit logged."
+      notes: ""
     };
 
-    if (addQualityCheck) {
-      addQualityCheck(newCheck);
+    try {
+      const saved = await addQualityCheck(newCheck);
+      addToast(`Quality check ${saved?.id || ""} recorded.`, "success");
+      setIsAddModalOpen(false);
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to record the quality check.", "error");
     }
-    addToast(`Quality check ${newId} recorded!`, "success");
-    setIsAddModalOpen(false);
   };
 
   const handleExportCSV = () => {

@@ -196,14 +196,17 @@ export function ProductionDashboard() {
       addToast("Please enter shift handoff notes", "warning");
       return;
     }
-    if (addShiftHandoff) {
+    try {
       await addShiftHandoff({
         shiftFrom: handoffForm.shiftFrom,
         shiftTo: handoffForm.shiftTo,
-        handedOverBy: handoffForm.handedOverBy || "Current Operator",
-        receivedBy: handoffForm.receivedBy || "Incoming Operator",
+        handedOverBy: handoffForm.handedOverBy || "",
+        receivedBy: handoffForm.receivedBy || "",
         notes: handoffForm.notes
       });
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the shift handoff.", "error");
+      return;
     }
     addToast("Shift handoff log recorded and digitally signed!", "success");
     setIsHandoffModalOpen(false);

@@ -184,7 +184,13 @@ export function TroubleshootingWizard() {
       tags: ["troubleshooting", "spindle", "vibration"]
     };
 
-    const newSol = await addVerifiedSolution(solData);
+    let newSol;
+    try {
+      newSol = await addVerifiedSolution(solData);
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to save the solution.", "error");
+      return;
+    }
 
     addToast(`Troubleshooting flow completed and saved to database as ${newSol?.id || 'Verified Solution'}!`, "success");
     navigate("/maintenance/verified-solutions");

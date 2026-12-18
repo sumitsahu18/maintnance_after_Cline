@@ -85,9 +85,8 @@ export function MasterDashboard() {
         )}
       </div>
 
-      {/* 10 SAAS SUPER ADMIN METRICS (SECTION 11) */}
-      {/* ROW 1: ADMINS & TRIALS */}
-      <div className="kpi-grid-responsive grid-4">
+      {/* PLATFORM KPIs (max 6, clickable) */}
+      <div className="kpi-grid-responsive grid-3">
         <StatCard
           title="Total Admins"
           value={totalAdmins}
@@ -99,21 +98,11 @@ export function MasterDashboard() {
         />
 
         <StatCard
-          title="Free Trial Admins"
+          title="Trial Companies"
           value={freeTrialAdmins}
-          description="Active 7-Day Free Trials"
+          description={expiredTrials > 0 ? `${expiredTrials} Expired Trials` : "Active Free Trials"}
           icon={Sparkles}
-          colorVariant="amber"
-          onClick={() => navigate("/master/companies")}
-          className="cursor-pointer hover-card"
-        />
-
-        <StatCard
-          title="Expired Trials"
-          value={expiredTrials}
-          description={expiredTrials > 0 ? "Pending Plan Conversion" : "No Expired Trials"}
-          icon={AlertCircle}
-          colorVariant="rose"
+          colorVariant={expiredTrials > 0 ? "rose" : "amber"}
           onClick={() => navigate("/master/companies")}
           className="cursor-pointer hover-card"
         />
@@ -127,27 +116,14 @@ export function MasterDashboard() {
           onClick={() => navigate("/master/subscriptions")}
           className="cursor-pointer hover-card"
         />
-      </div>
 
-      {/* ROW 2: REVENUE, RENEWALS & SUPPORT */}
-      <div className="kpi-grid-responsive grid-4">
         <StatCard
           title="Total Revenue"
           value={`$${totalRevenue.toLocaleString()} CAD`}
-          description="Total Collected Platform Revenue"
+          description={`Monthly Run-Rate: $${monthlyRevenue.toLocaleString()}`}
           icon={DollarSign}
           colorVariant="emerald"
           onClick={() => navigate("/master/payments")}
-          className="cursor-pointer hover-card"
-        />
-
-        <StatCard
-          title="Monthly Run-Rate"
-          value={`$${monthlyRevenue.toLocaleString()} CAD`}
-          description="Estimated Monthly Run-Rate (MRR)"
-          icon={TrendingUp}
-          colorVariant="indigo"
-          onClick={() => navigate("/master/subscriptions")}
           className="cursor-pointer hover-card"
         />
 
@@ -171,6 +147,42 @@ export function MasterDashboard() {
           className="cursor-pointer hover-card"
         />
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          if (openSupportTickets > 0) {
+            actions.push({ label: `${openSupportTickets} open support ticket(s) awaiting response`, path: "/master/support-tickets" });
+          }
+          if (expiredTrials > 0) {
+            actions.push({ label: `${expiredTrials} expired trial(s) pending plan conversion`, path: "/master/companies" });
+          }
+          if (expiredPaidPlans > 0 || upcomingRenewals > 0) {
+            actions.push({ label: `${expiredPaidPlans} expired / ${upcomingRenewals} upcoming subscription renewal(s)`, path: "/master/subscriptions" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No pending platform actions right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* CHARTS & GRAPHS ROW - 2 columns on desktop, 1 column full-width on mobile */}
       <div className="grid-2-responsive" style={{ gap: "20px" }}>

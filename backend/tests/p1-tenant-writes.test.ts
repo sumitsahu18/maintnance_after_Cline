@@ -3,6 +3,7 @@ import { db } from "../src/config/database.js";
 import { qualityService } from "../src/modules/quality/quality.service.js";
 import { warehouseService } from "../src/modules/warehouse/warehouse.service.js";
 import { adminService } from "../src/modules/admin/admin.service.js";
+import { maintenanceService } from "../src/modules/maintenance/maintenance.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -54,6 +55,18 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       adminService.deleteMigrationBatch(TENANT_A, "MIG-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("maintenance: Tenant A cannot update/delete Tenant B's report or delete failure code (404)", async () => {
+    mockEmptyMutation();
+
+    await expect(
+      maintenanceService.deleteReport(TENANT_A, "RPT-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      maintenanceService.deleteFailureCode(TENANT_A, "FC-TENANT-B")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

@@ -389,7 +389,7 @@ export class MaintenanceService {
           reportedBy: reporterId,
         })
         .returning();
-      await tx.execute(sql`UPDATE work_orders SET downtime_log_id = ${dt.id} WHERE id = ${wo.id}`);
+      await tx.execute(sql`UPDATE work_orders SET downtime_log_id = ${dt.id} WHERE id = ${wo.id} AND tenant_id = ${tId}`);
       await tx.update(assets).set({ status: "DOWN", updatedAt: new Date() }).where(and(eq(assets.id, asset.id), eq(assets.tenantId, tId)));
       return { newDowntime: dt, newWO: wo };
     });
@@ -488,7 +488,7 @@ export class MaintenanceService {
         if (!target.dt.endTime) updatePayload.endTime = new Date();
       }
       if (Object.keys(updatePayload).length > 0) {
-        await db.update(downtimeLogs).set(updatePayload).where(eq(downtimeLogs.id, target.dt.id));
+        await db.update(downtimeLogs).set(updatePayload).where(and(eq(downtimeLogs.id, target.dt.id), eq(downtimeLogs.tenantId, tenantId)));
       }
 
       // Synchronize associated notification in public.notifications
@@ -509,7 +509,7 @@ export class MaintenanceService {
           await db.update(notifications).set({
             message: `${newCat} breakdown reported (Code: ${newCode}). Downtime: ${newMins} mins. Note: ${newComments}.`,
             severity: input.status === "Resolved" || input.status === "Closed" ? "INFO" : (input.severity === "Critical" ? "CRITICAL" : matched.severity),
-          }).where(eq(notifications.id, matched.id));
+          }).where(and(eq(notifications.id, matched.id), eq(notifications.tenantId, tenantId)));
         }
       } catch (notifSyncErr: any) {
         console.warn("updateBreakdown notification sync warning:", notifSyncErr.message);
@@ -532,7 +532,7 @@ export class MaintenanceService {
             woUp.status = (input.status === "Resolved" || input.status === "Closed") ? "COMPLETED" : "IN_PROGRESS";
             if (woUp.status === "COMPLETED") woUp.completedAt = new Date();
           }
-          await db.update(workOrders).set(woUp).where(eq(workOrders.id, linkedWo.id));
+          await db.update(workOrders).set(woUp).where(and(eq(workOrders.id, linkedWo.id), eq(workOrders.tenantId, tenantId)));
         }
       }
     } else if (target?.type === "workOrder") {
@@ -548,7 +548,7 @@ export class MaintenanceService {
           : (input.status === "In Progress" || input.status === "Active Repair" ? "IN_PROGRESS" : "OPEN");
         if (woUp.status === "COMPLETED") woUp.completedAt = new Date();
       }
-      await db.update(workOrders).set(woUp).where(eq(workOrders.id, target.wo.id));
+      await db.update(workOrders).set(woUp).where(and(eq(workOrders.id, target.wo.id), eq(workOrders.tenantId, tenantId)));
 
       if (target.wo.assetId && input.durationMinutes !== undefined && input.durationMinutes !== null && input.durationMinutes !== "") {
         const linked: any = await db.execute(sql`SELECT downtime_log_id FROM work_orders WHERE id = ${target.wo.id}`);
@@ -636,7 +636,7 @@ export class MaintenanceService {
     const target = await this.findBreakdownTarget(tenantId, id);
 
     if (target?.type === "downtime") {
-      await db.delete(downtimeLogs).where(eq(downtimeLogs.id, target.dt.id));
+      await db.delete(downtimeLogs).where(and(eq(downtimeLogs.id, target.dt.id), eq(downtimeLogs.tenantId, tenantId)));
       if (target.assetId) {
         await db.delete(workOrders).where(and(
           eq(workOrders.tenantId, tenantId),
@@ -645,7 +645,7 @@ export class MaintenanceService {
         ));
       }
     } else if (target?.type === "workOrder") {
-      await db.delete(workOrders).where(eq(workOrders.id, target.wo.id));
+      await db.delete(workOrders).where(and(eq(workOrders.id, target.wo.id), eq(workOrders.tenantId, tenantId)));
       if (target.assetId) {
         await db.delete(downtimeLogs).where(and(
           eq(downtimeLogs.tenantId, tenantId),
@@ -867,7 +867,7 @@ export class MaintenanceService {
         ...(input.nameplatePower !== undefined ? { nameplatePower: input.nameplatePower ? String(input.nameplatePower).trim() : null } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(assets.id, existing.id))
+      .where(and(eq(assets.id, existing.id), eq(assets.tenantId, tenantId)))
       .returning();
 
     return updated || { id, ...input, acknowledged: true };
@@ -1459,7 +1459,7 @@ export class MaintenanceService {
       };
     }
 
-    const [updated] = await db.update(pmSchedules).set(updateData).where(eq(pmSchedules.id, existing.id)).returning();
+    const [updated] = await db.update(pmSchedules).set(updateData).where(and(eq(pmSchedules.id, existing.id), eq(pmSchedules.tenantId, tenantId))).returning();
 
     const [a] = await db.select().from(assets).where(eq(assets.id, updated.assetId)).limit(1);
     const dueStr = updated.nextDueDate ? new Date(updated.nextDueDate).toISOString().substring(0, 10) : "";
@@ -1483,19 +1483,23 @@ export class MaintenanceService {
   async deletePMSchedule(tenantId: string, id: string) {
     const isUuid = isValidUuid(id);
     const condition = isUuid
-      ? or(eq(pmSchedules.id, id), eq(pmSchedules.scheduleCode, id))
-      : eq(pmSchedules.scheduleCode, id);
+      ? and(eq(pmSchedules.tenantId, tenantId), or(eq(pmSchedules.id, id), eq(pmSchedules.scheduleCode, id)))
+      : and(eq(pmSchedules.tenantId, tenantId), eq(pmSchedules.scheduleCode, id));
 
     let [existing] = await db.select().from(pmSchedules).where(condition).limit(1);
     if (!existing) {
-      const fallback = await db.select().from(pmSchedules).where(or(ilike(pmSchedules.scheduleCode, id), ilike(pmSchedules.title, id))).limit(1);
+      const fallback = await db
+        .select()
+        .from(pmSchedules)
+        .where(and(eq(pmSchedules.tenantId, tenantId), or(ilike(pmSchedules.scheduleCode, id), ilike(pmSchedules.title, id))))
+        .limit(1);
       existing = fallback[0];
     }
     if (!existing) {
       throw new NotFoundError(`PM Schedule not found: ${id}`);
     }
 
-    await db.delete(pmSchedules).where(eq(pmSchedules.id, existing.id));
+    await db.delete(pmSchedules).where(and(eq(pmSchedules.id, existing.id), eq(pmSchedules.tenantId, tenantId)));
 
     return {
       success: true,
@@ -1557,7 +1561,7 @@ export class MaintenanceService {
           status: executionStatus,
           checklistTemplate: updatedTemplate,
         })
-        .where(eq(pmSchedules.id, existingSchedule.id));
+        .where(and(eq(pmSchedules.id, existingSchedule.id), eq(pmSchedules.tenantId, tId)));
     }
 
     // 3. If any failure occurred, auto-generate a real Corrective Work Order in public.work_orders
@@ -1666,7 +1670,7 @@ export class MaintenanceService {
           status: "In Progress",
           checklistTemplate: draftTemplate,
         })
-        .where(eq(pmSchedules.id, existingSchedule.id));
+        .where(and(eq(pmSchedules.id, existingSchedule.id), eq(pmSchedules.tenantId, tenantId)));
     }
 
     return {
@@ -2271,7 +2275,7 @@ export class MaintenanceService {
             // Persist the updated message to PostgreSQL DB
             await db.update(notifications)
               .set({ message: freshMessage, title: `Critical Breakdown: ${assetName}` })
-              .where(eq(notifications.id, notif.id));
+              .where(and(eq(notifications.id, notif.id), eq(notifications.tenantId, tenantId)));
           }
         }
       } else if (notif.category === "Work Orders" || notif.category === "Preventive Maintenance") {
@@ -2285,7 +2289,7 @@ export class MaintenanceService {
             notif.title = freshTitle;
             await db.update(notifications)
               .set({ message: freshMessage, title: freshTitle })
-              .where(eq(notifications.id, notif.id));
+              .where(and(eq(notifications.id, notif.id), eq(notifications.tenantId, tenantId)));
           }
         }
       }
@@ -2322,8 +2326,16 @@ export class MaintenanceService {
     });
   }
 
-  async markNotificationRead(id: string) {
-    return await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, id));
+  async markNotificationRead(id: string, tenantId?: string) {
+    const updated = await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(isValidUuid(tenantId) ? and(eq(notifications.id, id), eq(notifications.tenantId, tenantId!)) : eq(notifications.id, id))
+      .returning();
+    if (isValidUuid(tenantId) && updated.length === 0) {
+      throw new NotFoundError(`Notification ${id} not found.`);
+    }
+    return updated;
   }
 
   async markAllNotificationsRead(tenantId: string) {
@@ -2448,9 +2460,9 @@ export class MaintenanceService {
         updatedAt: new Date(),
       };
       if (userId && isValidUuid(userId)) {
-        await db.update(users).set(updateFields).where(eq(users.id, userId));
+        await db.update(users).set(updateFields).where(and(eq(users.id, userId), eq(users.tenantId, requireTenantId(tenantId))));
       } else {
-        await db.update(users).set(updateFields).where(eq(users.email, emailToUpdate));
+        await db.update(users).set(updateFields).where(and(eq(users.email, emailToUpdate), eq(users.tenantId, requireTenantId(tenantId))));
       }
     }
 
@@ -2479,7 +2491,7 @@ export class MaintenanceService {
           shiftCode: input.shift || existingStaff[0].shiftCode || "Shift A",
           designation: input.role || existingStaff[0].designation || "Maintenance Technician",
           certifications: certsPayload,
-        }).where(eq(staff.id, existingStaff[0].id));
+        }).where(and(eq(staff.id, existingStaff[0].id), eq(staff.tenantId, requireTenantId(tenantId))));
       } else if (isValidUuid(tenantId)) {
         const pId = await resolvePlantId(tenantId);
         await db.insert(staff).values({
@@ -2559,10 +2571,15 @@ export class MaintenanceService {
   }
 
   async deleteFailureCode(tenantId: string, id: string) {
-    const condition = isValidUuid(id)
-      ? and(eq(failureCodes.tenantId, tenantId), eq(failureCodes.id, id))
-      : and(eq(failureCodes.tenantId, tenantId), eq(failureCodes.code, id));
-    await db.delete(failureCodes).where(condition);
+    const deleted = await db
+      .delete(failureCodes)
+      .where(
+        isValidUuid(id)
+          ? and(eq(failureCodes.tenantId, tenantId), eq(failureCodes.id, id))
+          : and(eq(failureCodes.tenantId, tenantId), eq(failureCodes.code, id))
+      )
+      .returning();
+    if (deleted.length === 0) throw new NotFoundError(`Failure code ${id} not found.`);
     return { id, deleted: true };
   }
 
@@ -3050,7 +3067,7 @@ export class MaintenanceService {
         if (absQty > net) throw new ValidationError(`Cannot return ${absQty} of ${part.partNumber}: only ${net} issued to ${wo.woNumber}.`);
       }
       const newStock = isReturn ? part.currentStock + absQty : part.currentStock - absQty;
-      await tx.update(spareParts).set({ currentStock: newStock }).where(eq(spareParts.id, part.id));
+      await tx.update(spareParts).set({ currentStock: newStock }).where(and(eq(spareParts.id, part.id), eq(spareParts.tenantId, tenantId)));
       const [consumption] = await tx
         .insert(spareConsumption)
         .values({
@@ -3236,10 +3253,7 @@ export class MaintenanceService {
   }
 
   async updateReport(tenantId: string | undefined, id: string, input: any) {
-    const condition = isValidUuid(id)
-      ? eq(maintenanceReports.id, id)
-      : eq(maintenanceReports.reportCode, id);
-
+    const tId = requireTenantId(tenantId);
     const [updated] = await db
       .update(maintenanceReports)
       .set({
@@ -3252,25 +3266,36 @@ export class MaintenanceService {
         ...(input.status ? { status: input.status.trim() } : {}),
         updatedAt: new Date(),
       })
-      .where(condition)
+      .where(
+        isValidUuid(id)
+          ? and(eq(maintenanceReports.tenantId, tId), eq(maintenanceReports.id, id))
+          : and(eq(maintenanceReports.tenantId, tId), eq(maintenanceReports.reportCode, id))
+      )
       .returning();
 
+    if (!updated) throw new NotFoundError("Maintenance Report not found");
     return updated;
   }
 
   async deleteReport(tenantId: string | undefined, id: string) {
-    const condition = isValidUuid(id)
-      ? eq(maintenanceReports.id, id)
-      : eq(maintenanceReports.reportCode, id);
-
-    await db.delete(maintenanceReports).where(condition);
+    const tId = requireTenantId(tenantId);
+    const deleted = await db
+      .delete(maintenanceReports)
+      .where(
+        isValidUuid(id)
+          ? and(eq(maintenanceReports.tenantId, tId), eq(maintenanceReports.id, id))
+          : and(eq(maintenanceReports.tenantId, tId), eq(maintenanceReports.reportCode, id))
+      )
+      .returning();
+    if (deleted.length === 0) throw new NotFoundError("Maintenance Report not found");
     return { success: true, id };
   }
 
   async generateReport(tenantId: string | undefined, id: string, format: string = "CSV") {
+    const tId = requireTenantId(tenantId);
     const condition = isValidUuid(id)
-      ? eq(maintenanceReports.id, id)
-      : eq(maintenanceReports.reportCode, id);
+      ? and(eq(maintenanceReports.tenantId, tId), eq(maintenanceReports.id, id))
+      : and(eq(maintenanceReports.tenantId, tId), eq(maintenanceReports.reportCode, id));
 
     const [report] = await db.select().from(maintenanceReports).where(condition).limit(1);
     if (!report) {
@@ -3285,7 +3310,7 @@ export class MaintenanceService {
         lastExportFormat: format,
         updatedAt: new Date(),
       })
-      .where(eq(maintenanceReports.id, report.id));
+      .where(and(eq(maintenanceReports.id, report.id), eq(maintenanceReports.tenantId, tId)));
 
     const target = report.targetModule || "assets";
     let headers: string[] = [];

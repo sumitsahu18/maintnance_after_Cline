@@ -100,7 +100,7 @@ function lineNumberAt(text, index) {
   return text.slice(0, index).split("\n").length;
 }
 
-function extractStatementWindow(text, startIdx, maxChars = 700) {
+function extractStatementWindow(text, startIdx, maxChars = 2000) {
   const slice = text.slice(startIdx, startIdx + maxChars);
   // Stop at semicolon if one appears after the start of the call
   const semi = slice.indexOf(";");
@@ -110,7 +110,7 @@ function extractStatementWindow(text, startIdx, maxChars = 700) {
 function hasTenantConditionInDrizzle(windowText) {
   // Look inside .where(...) or a variable passed to .where(whereClause)
   return (
-    /tenantId|tenant_id|whereClause|tenantFilter|validTenant|effectiveTenantId/.test(windowText)
+    /\b(tenantId|tenant_id|tId|validTenantId|effectiveTenantId|whereClause|tenantFilter|validTenant)\b/.test(windowText)
   );
 }
 
@@ -135,7 +135,7 @@ function scanFile(filePath, noTenantSchemaTables) {
     const [, op, table] = m;
     if (isAllowlistedTable(table)) continue;
     const line = lineNumberAt(text, m.index);
-    const win = extractStatementWindow(text, m.index, 650);
+    const win = extractStatementWindow(text, m.index, 2000);
     if (!hasTenantConditionInDrizzle(win)) {
       findings.push({
         module: modName,

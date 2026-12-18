@@ -164,7 +164,8 @@ export class MaintenanceController {
   }
 
   async markNotificationRead(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
-    const data = await maintenanceService.markNotificationRead(request.params.id);
+    const tenantId = (request as any).user?.tenantId;
+    const data = await maintenanceService.markNotificationRead(request.params.id, tenantId);
     return reply.send(formatSuccess(data, "Notification marked as read"));
   }
 

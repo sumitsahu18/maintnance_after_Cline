@@ -2,16 +2,16 @@
 export const RELIABILITY_METRICS = {
   plantOverall: {
     mtbfHours: 0,
-    mtbfTargetHours: 420.0,
+    mtbfTargetHours: null,
     mttrHours: 0,
-    mttrTargetHours: 1.20,
-    overallAvailability: 100,
-    availabilityTarget: 95.0,
-    pmComplianceRate: 100,
+    mttrTargetHours: null,
+    overallAvailability: null,
+    availabilityTarget: null,
+    pmComplianceRate: null,
     unplannedDowntimeHoursMonth: 0,
     repeatFailureRate: 0,
     totalMaintenanceCostMonth: 0,
-    budgetCostMonth: 38000
+    budgetCostMonth: null
   },
   assetRanking: [],
   failurePareto: [],

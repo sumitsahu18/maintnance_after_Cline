@@ -423,7 +423,7 @@ export class AdminController {
 
   async saveSecurityPolicies(request: FastifyRequest, reply: FastifyReply) {
     const user = (request as any).user;
-    const result = await adminService.saveSecurityPolicies(user?.tenantId, request.body);
+    const result = await adminService.saveSecurityPolicies({ tenantId: user?.tenantId, userId: user?.userId || user?.id, isMasterAdmin: user?.isMasterAdmin === true, ipAddress: request.ip }, request.body);
     return reply.status(200).send(result);
   }
 
@@ -436,7 +436,7 @@ export class AdminController {
 
   async saveSystemConfig(request: FastifyRequest, reply: FastifyReply) {
     const user = (request as any).user;
-    const result = await adminService.saveSystemConfig(user?.tenantId, request.body);
+    const result = await adminService.saveSystemConfig({ tenantId: user?.tenantId, userId: user?.userId || user?.id, isMasterAdmin: user?.isMasterAdmin === true, ipAddress: request.ip }, request.body);
     return reply.status(200).send(result);
   }
 

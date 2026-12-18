@@ -2264,137 +2264,106 @@ export class AdminService {
   // ==========================================
   // 8. Security Policies
   // ==========================================
-  async getSecurityPolicies(tenantId?: string) {
-    let savedSettings: any = null;
-    try {
-      const pRes = await db.execute(sql`SELECT security_policies FROM public.platform_settings WHERE id = 'global' LIMIT 1`);
-      if (pRes?.rows?.[0]?.security_policies) {
-        savedSettings = { securityPolicies: pRes.rows[0].security_policies };
-      } else {
-        const [demoTenant] = await db.select().from(tenants).orderBy(sql`${tenants.createdAt} ASC`).limit(1);
-        savedSettings = demoTenant?.settings;
-      }
-    } catch (e: any) {
-      console.warn("getSecurityPolicies DB error:", e.message);
+  // Settings are layered: platform defaults (Master Admin only) < the caller's own company settings.
+  // A company admin never changes another company's or the platform's settings.
+  private async readLayeredSettings(column: "security_policies" | "system_config", key: "securityPolicies" | "systemConfig", tenantId?: string) {
+    const pRes = await db.execute(sql`SELECT security_policies, system_config FROM public.platform_settings WHERE id = 'global' LIMIT 1`);
+    const platform = (pRes?.rows?.[0] as any)?.[column] || {};
+    let own: any = {};
+    if (isUuidString(tenantId)) {
+      const [t] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId as string)).limit(1);
+      own = ((t?.settings as any) || {})[key] || {};
     }
+    return { ...platform, ...own };
+  }
 
+  private async writeLayeredSettings(
+    column: "security_policies" | "system_config",
+    key: "securityPolicies" | "systemConfig",
+    action: string,
+    entityType: string,
+    actor: { tenantId?: string; userId?: string; isMasterAdmin?: boolean; ipAddress?: string },
+    values: any
+  ) {
+    if (!values || typeof values !== "object" || Array.isArray(values)) throw new ValidationError("Settings must be an object.");
+    if (actor.isMasterAdmin) {
+      if (column === "security_policies") {
+        await db.execute(sql`
+          UPDATE public.platform_settings
+          SET security_policies = ${values},
+              require_2fa = ${Boolean(values?.enforceMFA)},
+              enforce_strong_passwords = ${Boolean(Number(values?.passwordMinLength || 0) >= 12)},
+              updated_at = NOW()
+          WHERE id = 'global'
+        `);
+      } else {
+        await db.execute(sql`
+          UPDATE public.platform_settings
+          SET system_config = ${values},
+              platform_name = COALESCE(${values?.systemName || null}, platform_name),
+              updated_at = NOW()
+          WHERE id = 'global'
+        `);
+      }
+    }
+    if (isUuidString(actor.tenantId)) {
+      const tenantId = actor.tenantId as string;
+      const [t] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      if (!t) throw new NotFoundError("Company");
+      await db.update(tenants)
+        .set({ settings: { ...((t.settings as any) || {}), [key]: values }, updatedAt: new Date() })
+        .where(eq(tenants.id, tenantId));
+      await db.insert(auditLogs).values({
+        tenantId,
+        userId: isUuidString(actor.userId) ? actor.userId : null,
+        action,
+        entityType,
+        entityId: key,
+        newValues: values,
+        ipAddress: actor.ipAddress || null,
+      } as any);
+    } else if (!actor.isMasterAdmin) {
+      throw new ForbiddenError("No company is assigned to this account.");
+    }
+    return { success: true, data: values };
+  }
+
+  async getSecurityPolicies(tenantId?: string) {
+    const saved = await this.readLayeredSettings("security_policies", "securityPolicies", tenantId);
+    // Defaults describe what is actually enforced; SSO/MFA/IP allow-listing are off until configured.
     const defaultPolicies = {
-      enforceMFA: true,
-      ssoEnabled: true,
-      ssoProvider: "Okta SAML 2.0",
+      enforceMFA: false,
+      ssoEnabled: false,
+      ssoProvider: "",
       sessionTimeoutMins: 30,
       passwordMinLength: 12,
       requireSpecialChar: true,
-      ipWhitelist: "192.168.1.0/24, 10.0.0.0/16",
+      ipWhitelist: "",
     };
-
-    return {
-      ...defaultPolicies,
-      ...(savedSettings?.securityPolicies || {}),
-    };
+    return { ...defaultPolicies, ...saved };
   }
 
-  async saveSecurityPolicies(tenantId?: string, policies?: any) {
-    try {
-      await db.execute(sql`
-        UPDATE public.platform_settings
-        SET 
-          security_policies = ${policies},
-          require_2fa = ${Boolean(policies?.enforceMFA)},
-          enforce_strong_passwords = ${Boolean(Number(policies?.passwordMinLength || 12) >= 12)},
-          updated_at = NOW()
-        WHERE id = 'global'
-      `);
-
-      const [demoTenant] = await db.select().from(tenants).orderBy(sql`${tenants.createdAt} ASC`).limit(1);
-      if (demoTenant?.id) {
-        const currentSettings = (demoTenant?.settings as any) || {};
-        await db.update(tenants).set({
-          settings: { ...currentSettings, securityPolicies: policies },
-          updatedAt: new Date(),
-        }).where(eq(tenants.id, demoTenant.id));
-
-        await db.insert(auditLogs).values({
-          tenantId: demoTenant.id,
-          action: "UPDATE_SECURITY_POLICIES",
-          entityType: "SecurityPolicy",
-          entityId: "SEC-POLICIES",
-          newValues: policies,
-          ipAddress: "192.168.1.10",
-        });
-      }
-    } catch (e: any) {
-      console.warn("saveSecurityPolicies DB error:", e.message);
-    }
-    return { success: true, data: policies };
+  async saveSecurityPolicies(actor: { tenantId?: string; userId?: string; isMasterAdmin?: boolean; ipAddress?: string }, policies?: any) {
+    return this.writeLayeredSettings("security_policies", "securityPolicies", "UPDATE_SECURITY_POLICIES", "SecurityPolicy", actor, policies);
   }
 
-  // ==========================================
-  // 9. System Configuration
-  // ==========================================
   async getSystemConfig(tenantId?: string) {
-    let savedSettings: any = null;
-    try {
-      const pRes = await db.execute(sql`SELECT system_config FROM public.platform_settings WHERE id = 'global' LIMIT 1`);
-      if (pRes?.rows?.[0]?.system_config) {
-        savedSettings = { systemConfig: pRes.rows[0].system_config };
-      } else {
-        const [demoTenant] = await db.select().from(tenants).orderBy(sql`${tenants.createdAt} ASC`).limit(1);
-        savedSettings = demoTenant?.settings;
-      }
-    } catch (e: any) {
-      console.warn("getSystemConfig DB error:", e.message);
-    }
-
+    const saved = await this.readLayeredSettings("system_config", "systemConfig", tenantId);
     const defaultConfig = {
       systemName: "MaintenX-OS Manufacturing Cloud",
-      timezone: "America/Chicago (Central Time)",
+      timezone: "",
       dateFormat: "YYYY-MM-DD",
-      shiftAStart: "06:00",
-      shiftBStart: "14:30",
-      shiftCStart: "23:00",
-      enableEdgeAIPredictions: true,
+      shiftAStart: "",
+      shiftBStart: "",
+      shiftCStart: "",
+      enableEdgeAIPredictions: false,
       telemetryPollSeconds: 2,
     };
-
-    return {
-      ...defaultConfig,
-      ...(savedSettings?.systemConfig || {}),
-    };
+    return { ...defaultConfig, ...saved };
   }
 
-  async saveSystemConfig(tenantId?: string, config?: any) {
-    try {
-      await db.execute(sql`
-        UPDATE public.platform_settings
-        SET 
-          system_config = ${config},
-          platform_name = COALESCE(${config?.systemName || null}, platform_name),
-          updated_at = NOW()
-        WHERE id = 'global'
-      `);
-
-      const [demoTenant] = await db.select().from(tenants).orderBy(sql`${tenants.createdAt} ASC`).limit(1);
-      if (demoTenant?.id) {
-        const currentSettings = (demoTenant?.settings as any) || {};
-        await db.update(tenants).set({
-          settings: { ...currentSettings, systemConfig: config },
-          updatedAt: new Date(),
-        }).where(eq(tenants.id, demoTenant.id));
-
-        await db.insert(auditLogs).values({
-          tenantId: demoTenant.id,
-          action: "UPDATE_GLOBAL_CONFIG",
-          entityType: "SystemConfiguration",
-          entityId: "SYS-CONFIG",
-          newValues: config,
-          ipAddress: "192.168.1.10",
-        });
-      }
-    } catch (e: any) {
-      console.warn("saveSystemConfig DB error:", e.message);
-    }
-    return { success: true, data: config };
+  async saveSystemConfig(actor: { tenantId?: string; userId?: string; isMasterAdmin?: boolean; ipAddress?: string }, config?: any) {
+    return this.writeLayeredSettings("system_config", "systemConfig", "UPDATE_SYSTEM_CONFIG", "SystemConfiguration", actor, config);
   }
 
   // ==========================================

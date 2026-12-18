@@ -326,13 +326,16 @@ export class BillingService {
     } else if (eventType === "payment.failed" && entity) {
       const orderId = entity.order_id;
       if (orderId) {
-        await db
-          .update(payments)
-          .set({
-            status: "FAILED",
-            updatedAt: new Date(),
-          })
-          .where(eq(payments.orderId, orderId));
+        const [failedPayment] = await db.select().from(payments).where(eq(payments.orderId, orderId)).limit(1);
+        if (failedPayment) {
+          await db
+            .update(payments)
+            .set({
+              status: "FAILED",
+              updatedAt: new Date(),
+            })
+            .where(and(eq(payments.id, failedPayment.id), eq(payments.tenantId, failedPayment.tenantId)));
+        }
       }
     }
 

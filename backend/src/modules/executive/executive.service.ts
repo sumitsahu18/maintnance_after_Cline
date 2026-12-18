@@ -1138,8 +1138,8 @@ export class ExecutiveService {
     if (!project) throw new NotFoundError(`CI project '${input.projectId}' not found for this company`);
     if (!(num(project.realized_savings_ytd) > 0)) throw new ValidationError("Record realised savings for this project before verifying them.");
     await pool.query(
-      `UPDATE ci_projects SET benefit_status = 'Verified & Locked', locked_by = $2, locked_at = NOW() WHERE id = $1`,
-      [project.id, userId && isValidUuid(userId) ? userId : null]
+      `UPDATE ci_projects SET benefit_status = 'Verified & Locked', locked_by = $2, locked_at = NOW() WHERE id = $1 AND tenant_id = $3::uuid`,
+      [project.id, userId && isValidUuid(userId) ? userId : null, tId]
     );
     await this.writeAudit(tId, userId, "CI_SAVINGS_VERIFIED", "ci_project", null, { projectId: project.id, realized: num(project.realized_savings_ytd) });
     const refreshed = await this.getCiSavings(tId);
@@ -1412,7 +1412,7 @@ export class ExecutiveService {
     const project = (await this.tenantCiProjects(tId)).find((p) => p.id === input.opportunityId);
     if (!project) throw new NotFoundError(`Opportunity '${input.opportunityId}' not found for this company`);
     if (String(project.status || "").toUpperCase() === "COMPLETED") throw new ValidationError("This project is already completed.");
-    await pool.query(`UPDATE ci_projects SET status = 'Approved' WHERE id = $1`, [project.id]);
+    await pool.query(`UPDATE ci_projects SET status = 'Approved' WHERE id = $1 AND tenant_id = $2::uuid`, [project.id, tId]);
     await this.writeAudit(tId, userId, "CI_OPPORTUNITY_APPROVED", "ci_project", null, { projectId: project.id, name: project.name });
     return { success: true, opportunityId: project.id, approvedAt: new Date().toISOString(), message: `Approved ${project.name}.` };
   }

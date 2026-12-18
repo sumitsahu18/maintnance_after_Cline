@@ -9,6 +9,8 @@ import { ciService } from "../src/modules/ci/ci.service.js";
 import { masterDataService } from "../src/modules/master-data/masterData.service.js";
 import { productionService } from "../src/modules/production/production.service.js";
 import { planningService } from "../src/modules/planning/planning.service.js";
+import { exceptionsService } from "../src/modules/exceptions/exceptions.service.js";
+import { executiveService } from "../src/modules/executive/executive.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -144,6 +146,22 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       planningService.updateShipmentStatus(TENANT_A, "SHP-TENANT-B", "Dispatched")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("exceptions & executive: Tenant A cannot mutate Tenant B's exception or CI project (404)", async () => {
+    vi.spyOn(pool, "connect").mockResolvedValue({
+      query: async () => ({ rows: [], rowCount: 0 }),
+      release: () => {},
+    } as any);
+    vi.spyOn(pool, "query").mockResolvedValue({ rows: [], rowCount: 0 } as any);
+
+    await expect(
+      exceptionsService.assignException("EXC-TENANT-B", { owner: "user-a" }, TENANT_A)
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      executiveService.approveOpportunity(TENANT_A, { opportunityId: "PROJ-TENANT-B" }, "user-a")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

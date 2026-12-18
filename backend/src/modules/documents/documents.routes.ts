@@ -68,11 +68,11 @@ export async function documentsRoutes(fastify: FastifyInstance) {
       if (body.status !== undefined) updates.status = body.status;
       if (body.fileUrl !== undefined) updates.fileUrl = body.fileUrl;
 
-      const condition = user?.tenantId
-        ? and(eq(documents.id, id), eq(documents.tenantId, user.tenantId))
-        : eq(documents.id, id);
-
-      const [updated] = await db.update(documents).set(updates).where(condition).returning();
+      const [updated] = await db
+        .update(documents)
+        .set(updates)
+        .where(user?.tenantId ? and(eq(documents.id, id), eq(documents.tenantId, user.tenantId)) : eq(documents.id, id))
+        .returning();
       if (!updated) {
         return reply.status(404).send({ success: false, message: "Document not found" });
       }
@@ -86,10 +86,10 @@ export async function documentsRoutes(fastify: FastifyInstance) {
     async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
       const user = (request as any).user;
       const { id } = request.params;
-      const condition = user?.tenantId
-        ? and(eq(documents.id, id), eq(documents.tenantId, user.tenantId))
-        : eq(documents.id, id);
-      const [deleted] = await db.delete(documents).where(condition).returning();
+      const [deleted] = await db
+        .delete(documents)
+        .where(user?.tenantId ? and(eq(documents.id, id), eq(documents.tenantId, user.tenantId)) : eq(documents.id, id))
+        .returning();
       if (!deleted) {
         return reply.status(404).send({ success: false, message: "Document not found" });
       }

@@ -34,15 +34,17 @@ export class ExceptionsController {
 
   async assignException(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await exceptionsService.assignException(request.params.id, body);
+    const tenantId = (request as any).user?.tenantId;
+    const data = await exceptionsService.assignException(request.params.id, body, tenantId);
     return reply.send(formatSuccess(data, "Exception assigned & escalated"));
   }
 
   async resolveException(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const body = request.body as any;
+    const tenantId = (request as any).user?.tenantId;
     const data = await exceptionsService.resolveException(request.params.id, {
       resolutionNotes: body.resolutionNotes || body.notes || "Resolved successfully by Plant Manager",
-    });
+    }, tenantId);
     return reply.send(formatSuccess(data, "Exception marked as resolved"));
   }
 }

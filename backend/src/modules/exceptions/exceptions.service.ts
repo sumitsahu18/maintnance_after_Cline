@@ -1,4 +1,5 @@
 import { pool } from "../../config/database.js";
+import { NotFoundError } from "../../shared/errors/AppError.js";
 
 const isValidUuid = (id: any): boolean =>
   typeof id === "string" &&
@@ -128,7 +129,7 @@ export class ExceptionsService {
     }
   }
 
-  async assignException(id: string, input: { owner?: string; escalationLevel?: string }) {
+  async assignException(id: string, input: { owner?: string; escalationLevel?: string }, tenantId?: string) {
     const client = await pool.connect();
     try {
       const res = await client.query(`
@@ -137,16 +138,17 @@ export class ExceptionsService {
             escalation_level = COALESCE($3, escalation_level),
             status = CASE WHEN status = 'Active' THEN 'In Review' ELSE status END,
             updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND ($4::uuid IS NULL OR tenant_id = $4::uuid)
         RETURNING id, owner, escalation_level as "escalationLevel", status;
-      `, [id, input.owner, input.escalationLevel]);
+      `, [id, input.owner, input.escalationLevel, tenantId || null]);
+      if (res.rows.length === 0) throw new NotFoundError(`Exception ${id} not found.`);
       return res.rows[0];
     } finally {
       client.release();
     }
   }
 
-  async resolveException(id: string, input: { resolutionNotes: string }) {
+  async resolveException(id: string, input: { resolutionNotes: string }, tenantId?: string) {
     const client = await pool.connect();
     try {
       const res = await client.query(`
@@ -155,9 +157,10 @@ export class ExceptionsService {
             resolution_notes = $2,
             resolved_at = NOW(),
             updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND ($3::uuid IS NULL OR tenant_id = $3::uuid)
         RETURNING id, status, resolution_notes as "resolutionNotes", resolved_at as "resolvedAt";
-      `, [id, input.resolutionNotes]);
+      `, [id, input.resolutionNotes, tenantId || null]);
+      if (res.rows.length === 0) throw new NotFoundError(`Exception ${id} not found.`);
       return res.rows[0];
     } finally {
       client.release();

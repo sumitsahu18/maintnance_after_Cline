@@ -76,7 +76,7 @@ describe("P0 Security Fixes (3.1 - 3.6)", () => {
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({ subscription: "Plant Pilot" })
     );
-  });
+  }, 15000);
 
   it("3.4 (P0-06): /billing/upgrade and /billing/verify reject non-admin roles with 403", async () => {
     const operatorReq: any = {

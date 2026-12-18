@@ -116,7 +116,15 @@ export class NotificationsController {
   }
 
   async markAsRead(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
-    try { await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, request.params.id)); } catch { /* ignore */ }
+    const tenantId = requireTenantId(request.user.tenantId);
+    const updated = await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(and(eq(notifications.id, request.params.id), eq(notifications.tenantId, tenantId)))
+      .returning();
+    if (updated.length === 0) {
+      return reply.status(404).send({ success: false, message: "Notification not found" });
+    }
     return reply.send(formatSuccess({ markedRead: true, id: request.params.id }));
   }
 
@@ -127,7 +135,14 @@ export class NotificationsController {
   }
 
   async deleteNotification(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
-    try { await db.delete(notifications).where(eq(notifications.id, request.params.id)); } catch { /* ignore */ }
+    const tenantId = requireTenantId(request.user.tenantId);
+    const deleted = await db
+      .delete(notifications)
+      .where(and(eq(notifications.id, request.params.id), eq(notifications.tenantId, tenantId)))
+      .returning();
+    if (deleted.length === 0) {
+      return reply.status(404).send({ success: false, message: "Notification not found" });
+    }
     return reply.send(formatSuccess({ deleted: true, id: request.params.id }));
   }
 

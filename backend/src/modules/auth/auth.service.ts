@@ -222,7 +222,7 @@ export class AuthService {
     const passwordOk = user.passwordHash ? await bcrypt.compare(String(currentPassword || ""), user.passwordHash) : false;
     if (!passwordOk) throw new UnauthorizedError("Current password is incorrect.", "INVALID_PASSWORD");
     const pinHash = await bcrypt.hash(String(pin), 10);
-    await db.update(users).set({ digitalSignaturePinHash: pinHash, updatedAt: new Date() }).where(eq(users.id, userId));
+    await db.update(users).set({ digitalSignaturePinHash: pinHash, updatedAt: new Date() }).where(and(eq(users.id, userId), eq(users.tenantId, tenantId)));
   }
 
   async verifyDigitalSignaturePin(userId: string, pin: string): Promise<boolean> {

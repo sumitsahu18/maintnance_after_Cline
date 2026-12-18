@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { adminService } from "./admin.service.js";
+import { authService } from "../auth/auth.service.js";
 import {
   provisionUserSchema,
   updateUserStatusSchema,
@@ -58,6 +59,13 @@ export class AdminController {
     return reply.status(200).send(updated);
   }
 
+  async resetUserPin(request: FastifyRequest, reply: FastifyReply) {
+    const user = (request as any).user;
+    const { id } = request.params as { id: string };
+    const result = await authService.adminSendPinReset(user?.tenantId, id);
+    return reply.status(200).send(result);
+  }
+
   async deleteUser(request: FastifyRequest, reply: FastifyReply) {
     const user = (request as any).user;
     const { id } = request.params as { id: string };
@@ -68,7 +76,7 @@ export class AdminController {
   async bulkUpdateUserStatus(request: FastifyRequest, reply: FastifyReply) {
     const user = (request as any).user;
     const input = bulkUpdateUserStatusSchema.parse(request.body);
-    const result = await adminService.bulkUpdateUserStatus(user?.tenantId, input.action);
+    const result = await adminService.bulkUpdateUserStatus(user?.tenantId, input.action, user?.userId);
     return reply.status(200).send(result);
   }
 

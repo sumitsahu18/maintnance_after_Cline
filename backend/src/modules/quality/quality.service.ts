@@ -6,8 +6,10 @@ import { batches, productionOrders } from "../../db/schema/production.js";
 import { users } from "../../db/schema/users.js";
 import { eq, and, or, desc, asc, isNull, sql } from "drizzle-orm";
 import { RecordCcpCheckInput, QaBatchReleaseInput, CreateQualityHoldInput } from "./quality.schema.js";
-import { NotFoundError, UnauthorizedError, BusinessRuleError, ValidationError } from "../../shared/errors/AppError.js";
+import { NotFoundError, UnauthorizedError, BusinessRuleError, ValidationError, ForbiddenError } from "../../shared/errors/AppError.js";
 import { authService } from "../auth/auth.service.js";
+import { verifySignature } from "../../shared/services/signature.service.js";
+import { evaluateCcpAgainstTenantSpecs } from "../../shared/services/ccpEvaluator.service.js";
 import { logAuditTrail } from "../../middleware/auditContext.js";
 
 import { productionLines, assets } from "../../db/schema/masterData.js";
@@ -437,26 +439,45 @@ export class QualityService {
   }
 
   async recordCcpCheck(tenantId: string, plantId: string, input: any, userId: string) {
-    let status = "PASS";
-    const actual = Number(input.actualValue);
-    if (input.criticalLimitMin !== undefined && actual < Number(input.criticalLimitMin)) {
-      status = "FAIL";
-    }
-    if (input.criticalLimitMax !== undefined && actual > Number(input.criticalLimitMax)) {
-      status = "FAIL";
-    }
-    if (input.ccpName?.includes("Pasteurizer") && actual < 83.1) {
-      status = "FAIL";
-    }
-
     const client = await pool.connect();
     try {
       const lineId = input.lineId && isValidUuid(input.lineId) ? input.lineId : null;
-      const batchId = input.batchId && isValidUuid(input.batchId) ? input.batchId : null;
+      let batchId = input.batchId && isValidUuid(input.batchId) ? input.batchId : null;
+      let batchNumber = input.batchNumber || input.batchNo || "";
+      let skuId: string | null = input.skuId && isValidUuid(input.skuId) ? input.skuId : null;
+
+      if (batchId || batchNumber) {
+        const bRes = await client.query(
+          `SELECT id, batch_number, sku_id
+             FROM public.batches
+            WHERE tenant_id = $1 AND ($2::uuid IS NOT NULL AND id = $2::uuid OR $3 <> '' AND batch_number = $3)
+            LIMIT 1`,
+          [tenantId, batchId, batchNumber]
+        );
+        if (bRes.rows[0]) {
+          batchId = bRes.rows[0].id;
+          batchNumber = bRes.rows[0].batch_number || batchNumber;
+          skuId = bRes.rows[0].sku_id || skuId;
+        }
+      }
+
+      // Single CCP evaluator: reads limits strictly from quality_specs for this tenant (Rule D7).
+      // Client-supplied criticalLimitMin / criticalLimitMax / targetValue are ignored.
+      const evalResult = await evaluateCcpAgainstTenantSpecs(client, {
+        tenantId,
+        skuId,
+        specId: input.specId || null,
+        ccpCode: input.ccpCode || null,
+        ccpName: input.ccpName || null,
+        actualValue: input.actualValue,
+      });
+
+      const status = evalResult.status;
+      const actual = evalResult.actualValue;
       const operatorId = userId && isValidUuid(userId) ? userId : null;
-      const batchNumber = input.batchNumber || input.batchNo || "";
       const lineName = input.lineName || "";
       const operator = input.operator || "";
+      const effectiveUom = evalResult.uom || input.uom || "";
 
       const res = await client.query(`
         INSERT INTO public.ccp_checks (
@@ -467,7 +488,8 @@ export class QualityService {
           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW()
         ) RETURNING 
           id, ccp_code as "ccpCode", ccp_name as "ccpName", target_value as "targetValue",
-          actual_value as "actualValue", uom, status, checked_at as "checkedAt", notes,
+          actual_value as "actualValue", critical_limit_min as "criticalLimitMin",
+          critical_limit_max as "criticalLimitMax", uom, status, checked_at as "checkedAt", notes,
           batch_number as "batchNumber", line_name as "lineName", operator;
       `, [
         tenantId,
@@ -476,11 +498,11 @@ export class QualityService {
         batchId,
         input.ccpCode || "CCP-01",
         input.ccpName || "Critical Control Point Check",
-        input.targetValue ?? null,
-        input.actualValue ?? null,
-        input.criticalLimitMin ?? null,
-        input.criticalLimitMax ?? null,
-        input.uom || "",
+        evalResult.targetValue,
+        actual,
+        evalResult.criticalLimitMin,
+        evalResult.criticalLimitMax,
+        effectiveUom,
         status,
         operatorId,
         batchNumber,
@@ -491,50 +513,53 @@ export class QualityService {
 
       const createdCheck = res.rows[0];
 
-      // Auto-flow on CCP FAIL: Deviation + Quality Hold (if batch present) + QA/Supervisor Notification
+      // Auto-flow on CCP FAIL: Quality Hold on real batch + Deviation record + Notification
       if (status === "FAIL") {
         const refLabel = batchNumber || lineName || input.ccpName || input.ccpCode || "Production Line";
-        const reasonMsg = `CCP Limit Breach on ${input.ccpName || input.ccpCode || "CCP"}: Actual ${actual}${input.uom ? " " + input.uom : ""} (Target ${input.targetValue ?? "—"})`;
+        const reasonMsg = `CCP Limit Breach on ${input.ccpName || input.ccpCode || "CCP"}: Actual ${actual}${effectiveUom ? " " + effectiveUom : ""} (Limits: ${evalResult.criticalLimitMin ?? "—"} to ${evalResult.criticalLimitMax ?? "—"})`;
 
-        try {
-          const holdRes = batchNumber
-            ? await this.createQualityHold(
-                tenantId,
-                plantId,
-                {
-                  lotNumber: `LOT-${batchNumber}`,
-                  batchId: batchNumber,
-                  reason: reasonMsg,
-                  severity: "CRITICAL",
-                } as any,
-                userId
-              ).catch(() => null)
-            : null;
-
-          await this.reportDeviation(
+        let holdRes: any = null;
+        if (batchId || batchNumber) {
+          holdRes = await this.createQualityHold(
             tenantId,
             plantId,
             {
-              title: `CCP Failure: ${input.ccpName || input.ccpCode || "Critical Control Point"}`,
-              description: `${reasonMsg}. Line: ${lineName || "N/A"}. Batch: ${batchNumber || "N/A"}.`,
-              category: "CCP_BREACH",
+              lotNumber: batchNumber || undefined,
+              batchId: batchId || batchNumber,
+              reason: reasonMsg,
               severity: "CRITICAL",
-              holdId: holdRes?.holdId || "None",
-            },
+            } as any,
             userId
-          ).catch(() => null);
-
-          await this.pushQaAlert(tenantId, plantId, {
-            title: `CCP Failure — ${input.ccpCode || "CCP"} (${refLabel})`,
-            msg: reasonMsg,
-            path: "/quality/checks/ccp",
-            severity: "CRITICAL",
-            targetRole: "SUPERVISOR",
-            linkUrl: "/supervisor/holds",
-          });
-        } catch (err: any) {
-          console.warn("CCP FAIL downstream auto-flow warning:", err.message);
+          );
         }
+
+        const devRes = await this.reportDeviation(
+          tenantId,
+          plantId,
+          {
+            title: `CCP Failure: ${input.ccpName || input.ccpCode || "Critical Control Point"}`,
+            description: `${reasonMsg}. Line: ${lineName || "N/A"}. Batch: ${batchNumber || "N/A"}.`,
+            category: "CCP_BREACH",
+            severity: "CRITICAL",
+            holdId: holdRes?.holdId || "None",
+          },
+          userId
+        );
+
+        await this.pushQaAlert(tenantId, plantId, {
+          title: `CCP Failure — ${input.ccpCode || "CCP"} (${refLabel})`,
+          msg: reasonMsg,
+          path: "/quality/checks/ccp",
+          severity: "CRITICAL",
+          targetRole: "SUPERVISOR",
+          linkUrl: "/supervisor/holds",
+        }).catch(() => {});
+
+        return {
+          ...createdCheck,
+          holdId: holdRes?.id || holdRes?.holdId || null,
+          deviationId: devRes?.id || null,
+        };
       }
 
       return createdCheck;
@@ -792,8 +817,14 @@ export class QualityService {
     };
   }
 
-  async authorizeBatchRelease(tenantId: string, plantId: string, input: any, userId: string, ipAddress?: string) {
+  async authorizeBatchRelease(tenantId: string, plantId: string, input: any, userId: string, ipAddress?: string, userRole?: string) {
     if (!isValidUuid(tenantId)) throw new ValidationError("Organization context is required for QA release.");
+    if (userRole) {
+      const normRole = String(userRole).toLowerCase();
+      if (!["quality", "qa_manager", "qa_lead", "qa_analyst"].includes(normRole)) {
+        throw new ForbiddenError("Segregation of duties (D3): only Quality role may authorize batch release or disposition.");
+      }
+    }
     const disposition = String(input.disposition || "").trim().toUpperCase();
     if (!["RELEASED", "REJECTED", "REWORK", "QUARANTINED"].includes(disposition)) {
       throw new ValidationError("Disposition must be RELEASED, REJECTED, REWORK or QUARANTINED.");
@@ -802,7 +833,7 @@ export class QualityService {
     // 1. 21 CFR Part 11 e-signature: the signer's own PIN, always verified. No default / bypass PIN and
     //    no "valid on error" fallback (the previous code accepted "1234" and never enforced the result).
     if (!userId || !isValidUuid(userId)) throw new UnauthorizedError("An authenticated QA user is required to sign a release.");
-    const pinOk = await authService.verifyDigitalSignaturePin(userId, String(input.signaturePin || ""));
+    const pinOk = await verifySignature(userId, tenantId, String(input.signaturePin || ""));
     if (!pinOk) {
       throw new UnauthorizedError(
         "Invalid e-signature PIN. If you have not set a signature PIN yet, set it from your profile before signing.",
@@ -856,8 +887,32 @@ export class QualityService {
           `SELECT count(*)::int AS n FROM public.ccp_checks WHERE tenant_id = $1 AND batch_id = $2 AND UPPER(status) = 'FAIL'`,
           [tenantId, batch.id]
         );
-        if (Number(fails.rows[0]?.n || 0) > 0 && !String(input.comments || "").trim()) {
-          blockers.push("this batch had CCP deviations — document the corrective-action review in the release comments");
+        if (Number(fails.rows[0]?.n || 0) > 0) {
+          const openDevRes = await client.query(
+            `SELECT count(*)::int AS open_n,
+                    count(*) FILTER (WHERE UPPER(status) IN ('CLOSED', 'RESOLVED', 'VERIFIED'))::int AS closed_n
+               FROM public.deviations
+              WHERE tenant_id = $1
+                AND (description ILIKE $2 OR title ILIKE $2)`,
+            [tenantId, `%${batch.batch_number}%`]
+          );
+          const openN = Number(openDevRes.rows[0]?.open_n || 0);
+          const closedN = Number(openDevRes.rows[0]?.closed_n || 0);
+          if (closedN === 0 || openN > closedN) {
+            blockers.push("this batch had failed CCP check(s) without a closed deviation");
+          }
+          if (!String(input.comments || "").trim()) {
+            blockers.push("this batch had CCP deviations — document the corrective-action review in the release comments");
+          }
+        }
+        const lotExpiryRes = await client.query(
+          `SELECT expiry_date FROM public.inventory_lots
+            WHERE tenant_id = $1 AND lot_number = $2 AND expiry_date IS NOT NULL
+            LIMIT 1`,
+          [tenantId, batch.batch_number]
+        );
+        if (lotExpiryRes.rows[0]?.expiry_date && new Date(lotExpiryRes.rows[0].expiry_date).getTime() <= Date.now()) {
+          blockers.push("batch lot is expired and cannot be released");
         }
         const holds = await client.query(
           `SELECT hold_id FROM public.quality_holds
@@ -3951,22 +4006,11 @@ export class QualityService {
     }
   }
 
-  async updateQualityProfile(tenantId: string, input: any, userId: string) {
-    if (input.signaturePin) {
-      await db
-        .update(qaProfiles)
-        .set({
-          signaturePin: input.signaturePin,
-          updatedAt: new Date()
-        })
-        .where(
-          isValidUuid(tenantId) ? eq(qaProfiles.tenantId, tenantId) : sql`false`
-        );
-    }
-
+  async updateQualityProfile(tenantId: string, _input: any, _userId: string) {
+    // P1-08: Do not store plain-text PINs in qa_profiles.signature_pin; PINs are bcrypt-hashed on users.digital_signature_pin_hash via PUT /me/signature-pin.
     return {
       success: true,
-      message: "Quality Lead 21 CFR Part 11 digital signature PIN updated in database"
+      message: "To update your 21 CFR Part 11 e-signature PIN, use the E-Signature PIN card in Profile."
     };
   }
 

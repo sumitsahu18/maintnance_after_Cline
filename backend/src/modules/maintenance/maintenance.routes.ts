@@ -1,4 +1,5 @@
 import { FastifyInstance } from "fastify";
+import { requirePolicyAction } from "../../config/rolePolicy.js";
 import { maintenanceController } from "./maintenance.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { requireModule } from "../../middleware/requireModule.js";
@@ -78,7 +79,7 @@ export async function maintenanceRoutes(fastify: FastifyInstance) {
   fastify.patch("/work-orders/:id/execution", { schema: { tags: ["Maintenance & CMMS"], summary: "Update Work Order Execution Record" } }, maintenanceController.saveWorkOrderExecution.bind(maintenanceController));
   fastify.post("/work-orders/:id/parts", { schema: { tags: ["Maintenance & CMMS"], summary: "Issue Spare Part to Work Order" } }, maintenanceController.issueWorkOrderPart.bind(maintenanceController));
   fastify.post("/spare-parts/issue", { schema: { tags: ["Maintenance & CMMS"], summary: "Issue Spare Part" } }, maintenanceController.issueWorkOrderPart.bind(maintenanceController));
-  fastify.post("/work-orders/:id/sign-off", { schema: { tags: ["Maintenance & CMMS"], summary: "Supervisor Work Order Sign-Off" } }, maintenanceController.signOffWorkOrder.bind(maintenanceController));
+  fastify.post("/work-orders/:id/sign-off", { preHandler: [requirePolicyAction("WO_SIGNOFF")], schema: { tags: ["Maintenance & CMMS"], summary: "Supervisor Work Order Sign-Off" } }, maintenanceController.signOffWorkOrder.bind(maintenanceController));
   fastify.post("/work-orders/:id/comments", { schema: { tags: ["Maintenance & CMMS"], summary: "Add Work Order Comment" } }, maintenanceController.addWorkOrderComment.bind(maintenanceController));
 
   fastify.get("/spare-parts", { schema: { tags: ["Maintenance & CMMS"], summary: "List Spare Parts Inventory" } }, maintenanceController.getSpareParts.bind(maintenanceController));

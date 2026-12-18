@@ -92,6 +92,18 @@ export async function adminRoutes(fastify: FastifyInstance) {
     adminController.editUser.bind(adminController)
   );
 
+  fastify.post(
+    "/users/:id/reset-pin",
+    {
+      preHandler: [requireAdmin],
+      schema: {
+        tags: ["System Administration"],
+        summary: "Send E-Signature PIN Reset Link to User",
+      },
+    },
+    adminController.resetUserPin.bind(adminController)
+  );
+
   fastify.delete(
     "/users/:id",
     {

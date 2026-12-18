@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, boolean, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, boolean, primaryKey, integer } from "drizzle-orm/pg-core";
 import { tenants, plants } from "./tenants";
 
 export const users = pgTable("users", {
@@ -11,6 +11,8 @@ export const users = pgTable("users", {
   phone: varchar("phone", { length: 50 }),
   avatarUrl: text("avatar_url"),
   digitalSignaturePinHash: varchar("digital_signature_pin_hash", { length: 255 }),
+  pinFailedAttempts: integer("pin_failed_attempts").default(0).notNull(),
+  pinLockedUntil: timestamp("pin_locked_until"),
   isMasterAdmin: boolean("is_master_admin").default(false).notNull(),
   department: varchar("department", { length: 255 }),
   departmentId: uuid("department_id"),
@@ -76,11 +78,24 @@ export const userInvitations = pgTable("user_invitations", {
   department: varchar("department", { length: 255 }).default("Quality"),
   departmentId: uuid("department_id"),
   plantId: uuid("plant_id").references(() => plants.id, { onDelete: "set null" }),
-  invitedBy: varchar("invited_by", { length: 255 }).default("Sarah Jenkins"),
+  invitedBy: varchar("invited_by", { length: 255 }),
   sentDate: varchar("sent_date", { length: 20 }).notNull(), // ISO date string YYYY-MM-DD
   status: varchar("status", { length: 50 }).default("Pending").notNull(), // "Pending" | "Accepted" | "Revoked"
+  tokenHash: varchar("token_hash", { length: 128 }),
+  expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const credentialResetTokens = pgTable("credential_reset_tokens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  purpose: varchar("purpose", { length: 40 }).notNull(), // "PASSWORD_RESET" | "PIN_RESET"
+  tokenHash: varchar("token_hash", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const approvalRules = pgTable("approval_rules", {

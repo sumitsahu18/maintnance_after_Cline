@@ -899,7 +899,7 @@ export class WarehouseService {
     const productName = data.productName?.trim() || "500ml Sparkling Citrus Soda";
     const quantityStr = data.quantity?.trim() || "24,000 cans (24 Pallets)";
     const storageLocation = data.storageLocation?.trim() || "Zone C - High Bay Rack H02-B1";
-    const qaStatus = data.qaStatus?.trim() || "QA Released";
+    const qaStatus = data.qaStatus?.trim() || "QA Pending";
     const destination = data.destination?.trim() || "Commercial Logistics Hub";
 
     const resolvedTenantId: string = requireTenantId(tenantId);
@@ -6972,22 +6972,33 @@ export class WarehouseService {
           throw new BusinessRuleError(`Allocated Finished Goods lot '${item.lotNumber || item.lotId || 'N/A'}' not found in database`);
         }
 
-        // Validate QA status
+        // Validate QA status (P1-02 / Rule D6: allow-list RELEASED, no active hold, not expired)
         const statusUpper = (targetLot.status || "").toUpperCase();
         if (statusUpper === "DEPLETED") {
-          throw new BusinessRuleError(`Cannot dispatch lot ${targetLot.lotNumber}: Lot is already DEPLETED`);
+          throw new ConflictError(`Cannot dispatch lot ${targetLot.lotNumber}: Lot is already DEPLETED`);
         }
         if (statusUpper !== "RELEASED") {
-          throw new BusinessRuleError(`Cannot dispatch lot ${targetLot.lotNumber}: status is ${targetLot.status}; only QA RELEASED stock can be dispatched`);
+          throw new ConflictError(`Cannot dispatch lot ${targetLot.lotNumber}: status is ${targetLot.status}; only QA RELEASED stock can be dispatched`);
         }
-        if (targetLot.expiryDate && new Date(targetLot.expiryDate).getTime() < new Date(new Date().toISOString().substring(0, 10)).getTime()) {
-          throw new BusinessRuleError(`Cannot dispatch lot ${targetLot.lotNumber}: lot expired on ${new Date(targetLot.expiryDate).toISOString().substring(0, 10)}`);
+        const activeHoldRes = await tx.execute(sql`
+          SELECT hold_id FROM public.quality_holds
+          WHERE tenant_id = ${tenantId}::uuid
+            AND (lot_number = ${targetLot.lotNumber} OR batch = ${targetLot.lotNumber})
+            AND UPPER(status) NOT IN ('RELEASED', 'DESTROYED', 'CLOSED')
+          LIMIT 1
+        `);
+        const activeHoldRows = (activeHoldRes as any)?.rows || [];
+        if (activeHoldRows.length > 0) {
+          throw new ConflictError(`Cannot dispatch lot ${targetLot.lotNumber}: active quality hold ${activeHoldRows[0].hold_id || ""} blocks shipment`);
+        }
+        if (targetLot.expiryDate && new Date(targetLot.expiryDate).getTime() <= Date.now()) {
+          throw new ConflictError(`Cannot dispatch lot ${targetLot.lotNumber}: lot expired on ${new Date(targetLot.expiryDate).toISOString().substring(0, 10)}`);
         }
 
         // Validate Available Stock Quantity
         const availableQty = parseFloat(targetLot.currentQuantity) || 0;
         if (availableQty < shipQty) {
-          throw new BusinessRuleError(
+          throw new ConflictError(
             `Insufficient inventory for lot ${targetLot.lotNumber}: requested ${shipQty}, available ${availableQty}`
           );
         }
@@ -8361,7 +8372,7 @@ export class WarehouseService {
           status: fg.shipmentStatus || "Staged WH-B",
           shipmentAllocationStatus: fg.shipmentStatus || "Staged WH-B",
           destination: fg.destination || "Standard Distribution Hub",
-          qaStatus: fg.qaStatus || "QA Released",
+          qaStatus: fg.qaStatus || "QA Pending",
           createdAt: fg.createdAt,
         });
       }

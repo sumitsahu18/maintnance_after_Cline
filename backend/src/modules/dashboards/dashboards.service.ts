@@ -16,6 +16,7 @@ import { isValidUuid, requireTenantId, requirePlantRef, resolvePlantId } from ".
 import { notifyHandoff } from "../../shared/utils/notifyHandoff.js";
 import { computeOeeSince, startOfToday } from "../../shared/utils/oeeMetrics.js";
 import { authService } from "../auth/auth.service.js";
+import { verifySignature } from "../../shared/services/signature.service.js";
 import { productionService } from "../production/production.service.js";
 import { recordBatchCcpCheckSchema } from "../production/production.schema.js";
 import { qualityService } from "../quality/quality.service.js";
@@ -5183,6 +5184,11 @@ export class DashboardsService {
       throw new Error("Could not resolve operator user for shift handoff signature.");
     }
 
+    const pinOk = await verifySignature(validUser, validTenant, String(payload.pin || ""));
+    if (!pinOk) {
+      throw new UnauthorizedError("Invalid electronic signature PIN for shift handoff.", "INVALID_SIGNATURE_PIN");
+    }
+
     await db.execute(sql`
       INSERT INTO public.pm_shift_handoffs (id, tenant_id, plant_id, shift_from, shift_to, handed_over_by, received_by, units_produced, scrap_units, notes, signature_status, created_at)
       VALUES (
@@ -7321,19 +7327,15 @@ export class DashboardsService {
 
 
   // ─── Supervisor Cross-Module Helpers ───────────────────────────────────────
-  private async verifySupervisorPin(userId?: string, pin?: string): Promise<void> {
+  private async verifySupervisorPin(tenantId: string, userId?: string, pin?: string): Promise<void> {
     const cleanPin = String(pin || "").trim();
     if (!cleanPin || cleanPin.includes("*") || cleanPin.length < 4) {
-      throw new UnauthorizedError("Valid 4+ character Digital Security PIN is required.");
+      throw new UnauthorizedError("Valid 4-6 digit Digital Security PIN is required.");
     }
     if (!userId || !isValidUuid(userId)) {
       throw new UnauthorizedError("Digital signature PIN not configured. Please set your e-signature PIN in Profile.");
     }
-    const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    if (!user?.digitalSignaturePinHash) {
-      throw new UnauthorizedError("Digital signature PIN not configured. Please set your e-signature PIN in Profile.");
-    }
-    const matched = await authService.verifyDigitalSignaturePin(userId, cleanPin);
+    const matched = await verifySignature(userId, tenantId, cleanPin);
     if (!matched) {
       throw new UnauthorizedError("Invalid Digital Security PIN.");
     }
@@ -7774,7 +7776,7 @@ export class DashboardsService {
   }
 
   async requestSupervisorHoldRework(tenantId: string, id: string, payload: { pin: string; batch?: string; protocol?: string; destination?: string; instructions?: string }, userId?: string) {
-    await this.verifySupervisorPin(userId, payload.pin);
+    await this.verifySupervisorPin(tenantId, userId, payload.pin);
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
 
     if (isValidUuid(id)) {
@@ -7814,7 +7816,7 @@ export class DashboardsService {
   }
 
   async authorizeSupervisorHoldRelease(tenantId: string, id: string, payload: { pin: string; batch?: string }, userId?: string) {
-    await this.verifySupervisorPin(userId, payload.pin);
+    await this.verifySupervisorPin(tenantId, userId, payload.pin);
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
 
     // Rule D5: Supervisor can only REQUEST a hold release; actual release only by role quality.
@@ -8869,7 +8871,7 @@ export class DashboardsService {
     const userId = requireOperatorUser(user);
     const pin = String(payload?.digitalPin || "").trim();
     if (pin.length < 4) throw new ValidationError("Your e-signature PIN (at least 4 characters) is required to sign off a CCP.");
-    const pinOk = await authService.verifyDigitalSignaturePin(userId, pin);
+    const pinOk = await verifySignature(userId, tid, pin);
     if (!pinOk) {
       throw new UnauthorizedError("Invalid e-signature PIN. If you have not set a signature PIN yet, set it from your profile before signing.", "INVALID_SIGNATURE_PIN");
     }

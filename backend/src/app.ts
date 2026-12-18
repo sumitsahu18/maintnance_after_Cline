@@ -33,6 +33,7 @@ import { createDemoRequest } from "./modules/master/demoRequests.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
+    trustProxy: true,
     logger: {
       level: process.env.LOG_LEVEL || "info",
     },
@@ -101,6 +102,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     await app.register(masterRoutes, { prefix: `${prefix}/master` });
     await app.register(documentsRoutes, { prefix: `${prefix}/documents` });
     app.get(`${prefix}/me/entitlements`, { preHandler: [authenticate] }, authController.getEntitlements.bind(authController));
+    app.put(`${prefix}/me/signature-pin`, { preHandler: [authenticate] }, authController.setSignaturePin.bind(authController));
     app.post(`${prefix}/public/demo-requests`, async (request, reply) => {
       const created = await createDemoRequest((request.body as any) || {});
       return reply.status(201).send({ success: true, data: created });

@@ -5,6 +5,7 @@ import { users, roles, userRoles, plants, departments, productionLines, skus, te
 import { eq, sql, inArray, desc, and, or, isNull } from "drizzle-orm";
 import { ValidationError, ConflictError, NotFoundError, ForbiddenError } from "../../shared/errors/AppError.js";
 import { normalizeRoleDisplayName, resolveRoleCodeFromInput, isPrivilegedRole } from "../../shared/utils/roleNormalizer.js";
+import { mailAdapter } from "../../shared/services/mail.adapter.js";
 
 const isUuidString = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim());
@@ -713,10 +714,20 @@ export class AdminService {
       await db.delete(userRoles).where(eq(userRoles.userId, targetUser.id)).catch(() => {});
       await db.execute(sql`DELETE FROM user_roles WHERE "userId" = ${targetUser.id} OR user_id = ${targetUser.id}`).catch(() => {});
 
-      // 2. Preserve 21 CFR Part 11 digital signatures and audit logs (never erase compliance history)
+      // 2. Preserve 21 CFR Part 11 digital signatures and audit logs: deactivate instead of hard delete
       const sigCheck = await db.execute(sql`SELECT 1 FROM digital_signatures WHERE user_id = ${targetUser.id} LIMIT 1`).catch(() => ({ rows: [] as any[] }));
-      if ((sigCheck as any).rows?.length > 0) {
-        throw new ValidationError("User has signed 21 CFR Part 11 records and cannot be hard-deleted. Deactivate the user instead.");
+      const auditCheck = await db.execute(sql`SELECT 1 FROM audit_logs WHERE user_id = ${targetUser.id} LIMIT 1`).catch(() => ({ rows: [] as any[] }));
+      if (((sigCheck as any).rows?.length || 0) > 0 || ((auditCheck as any).rows?.length || 0) > 0) {
+        await db
+          .update(users)
+          .set({ status: "INACTIVE", updatedAt: new Date() })
+          .where(and(eq(users.id, targetUser.id), eq(users.tenantId, tenantId)));
+        return {
+          success: true,
+          deleted: false,
+          deactivated: true,
+          message: "User has compliance/audit history and was deactivated (INACTIVE) instead of hard-deleted.",
+        };
       }
       await db.execute(sql`DELETE FROM notifications WHERE user_id = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
       await db.execute(sql`UPDATE qa_releases SET disposition_by = NULL WHERE disposition_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
@@ -756,19 +767,32 @@ export class AdminService {
     };
   }
 
-  async bulkUpdateUserStatus(tenantId: string | undefined, action: string) {
+  async bulkUpdateUserStatus(tenantId: string | undefined, action: string, callerUserId?: string) {
     if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required to change user statuses.");
     const isActivate = action.toUpperCase().includes("ACTIVATE");
     const targetStatus = isActivate ? "ACTIVE" : "SUSPENDED";
 
-    // Update all non-master admin users
+    // P1-03: Never suspend master admins, tenant admins, or the calling administrator.
+    const adminRoleRows = await db
+      .select({ id: roles.id })
+      .from(roles)
+      .where(sql`LOWER(${roles.code}) IN ('admin', 'company_admin', 'system_admin', 'super_admin', 'master_admin')`);
+    const adminRoleIds = adminRoleRows.map((r) => r.id);
+
     await db
       .update(users)
       .set({
         status: targetStatus,
         updatedAt: new Date(),
       })
-      .where(and(eq(users.tenantId, tenantId), eq(users.isMasterAdmin, false)));
+      .where(
+        and(
+          eq(users.tenantId, tenantId),
+          eq(users.isMasterAdmin, false),
+          callerUserId && isUuidString(callerUserId) ? sql`${users.id} <> ${callerUserId}::uuid` : sql`true`,
+          adminRoleIds.length > 0 ? sql`(${users.roleId} IS NULL OR ${users.roleId} NOT IN (${sql.join(adminRoleIds.map((id) => sql`${id}::uuid`), sql`, `)}))` : sql`true`
+        )
+      );
 
     await db.insert(auditLogs).values({
       tenantId,
@@ -825,6 +849,10 @@ export class AdminService {
 
     const newId = `INV-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const sentDate = new Date().toISOString().substring(0, 10);
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    const inviteLink = `/accept-invite?token=${rawToken}`;
 
     const memInvite: InvitationRecord = {
       id: newId,
@@ -847,16 +875,26 @@ export class AdminService {
           invitedBy: input.invitedBy || "",
           sentDate,
           status: "Pending",
+          tokenHash,
+          expiresAt,
         })
         .returning();
     inMemoryInvitations.unshift(memInvite);
+
+    await mailAdapter.sendMail({
+      to: inserted.email,
+      subject: "MaintenX OS Invitation",
+      text: `You have been invited as ${inserted.role}. Accept within 48 hours: ${inviteLink}`,
+      link: inviteLink,
+      purpose: "USER_INVITATION",
+    });
 
     await db.insert(auditLogs).values({
       tenantId,
       action: "DISPATCH_USER_INVITATION",
       entityType: "Invitation",
       entityId: inserted.id,
-      newValues: { email: inserted.email, role: inserted.role },
+      newValues: { email: inserted.email, role: inserted.role, expiresAt: expiresAt.toISOString() },
     });
 
     return {
@@ -867,6 +905,8 @@ export class AdminService {
       invitedBy: inserted.invitedBy,
       sentDate: inserted.sentDate,
       status: inserted.status,
+      expiresAt: expiresAt.toISOString(),
+      inviteLink,
     };
   }
 

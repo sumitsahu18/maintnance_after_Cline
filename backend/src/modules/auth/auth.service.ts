@@ -1,10 +1,13 @@
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { db } from "../../config/database.js";
-import { users, roles, userRoles, tenants, plants, permissions, rolePermissions, subscriptions, tenantModules } from "../../db/schema/index.js";
+import { users, roles, userRoles, tenants, plants, permissions, rolePermissions, subscriptions, tenantModules, userInvitations, credentialResetTokens } from "../../db/schema/index.js";
 import { and, eq, isNull, or } from "drizzle-orm";
-import { UnauthorizedError, NotFoundError } from "../../shared/errors/AppError.js";
+import { UnauthorizedError, NotFoundError, ValidationError, BusinessRuleError, ConflictError } from "../../shared/errors/AppError.js";
 import { normalizeRoleDisplayName } from "../../shared/utils/roleNormalizer.js";
 import { buildModulesMap, getAllowedModulesForPlan } from "../../config/planModules.js";
+import { verifySignature, validatePinFormat } from "../../shared/services/signature.service.js";
+import { mailAdapter } from "../../shared/services/mail.adapter.js";
 import { LoginInput } from "./auth.schema.js";
 
 export class AuthService {
@@ -214,21 +217,257 @@ export class AuthService {
    * Provisioning stores a random PIN nobody knows, so without this no user could ever sign.
    */
   async setDigitalSignaturePin(userId: string, tenantId: string, currentPassword: string, pin: string): Promise<void> {
-    if (!/^\d{4,8}$/.test(String(pin || ""))) {
-      throw new UnauthorizedError("Signature PIN must be 4 to 8 digits.", "INVALID_PIN_FORMAT");
-    }
+    const cleanPin = validatePinFormat(pin);
     const [user] = await db.select().from(users).where(and(eq(users.id, userId), eq(users.tenantId, tenantId))).limit(1);
     if (!user) throw new NotFoundError("User");
     const passwordOk = user.passwordHash ? await bcrypt.compare(String(currentPassword || ""), user.passwordHash) : false;
     if (!passwordOk) throw new UnauthorizedError("Current password is incorrect.", "INVALID_PASSWORD");
-    const pinHash = await bcrypt.hash(String(pin), 10);
-    await db.update(users).set({ digitalSignaturePinHash: pinHash, updatedAt: new Date() }).where(and(eq(users.id, userId), eq(users.tenantId, tenantId)));
+    const pinHash = await bcrypt.hash(cleanPin, 10);
+    await db
+      .update(users)
+      .set({
+        digitalSignaturePinHash: pinHash,
+        pinFailedAttempts: 0,
+        pinLockedUntil: null,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(users.id, userId), eq(users.tenantId, tenantId)));
   }
 
-  async verifyDigitalSignaturePin(userId: string, pin: string): Promise<boolean> {
-    const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    if (!user || !user.digitalSignaturePinHash) return false;
-    return await bcrypt.compare(pin, user.digitalSignaturePinHash);
+  async verifyDigitalSignaturePin(userId: string, pin: string, tenantId?: string): Promise<boolean> {
+    let tid = tenantId;
+    if (!tid) {
+      const [user] = await db.select({ tenantId: users.tenantId }).from(users).where(eq(users.id, userId)).limit(1);
+      if (!user) return false;
+      tid = user.tenantId;
+    }
+    return verifySignature(userId, tid, pin);
+  }
+
+  async requestPasswordReset(emailRaw: string) {
+    const email = String(emailRaw || "").toLowerCase().trim();
+    if (!email) throw new ValidationError("Email is required.");
+
+    const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (!user) {
+      return { sent: true, message: "If an account exists for that email, a password reset link has been sent." };
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+
+    await db.insert(credentialResetTokens).values({
+      tenantId: user.tenantId,
+      userId: user.id,
+      purpose: "PASSWORD_RESET",
+      tokenHash,
+      expiresAt,
+    });
+
+    const resetLink = `/reset-password?token=${token}`;
+    await mailAdapter.sendMail({
+      to: user.email,
+      subject: "MaintenX OS Password Reset",
+      text: `Use this link to reset your password (expires in 2 hours): ${resetLink}`,
+      link: resetLink,
+      purpose: "PASSWORD_RESET",
+    });
+
+    return { sent: true, message: "If an account exists for that email, a password reset link has been sent." };
+  }
+
+  async resetPasswordWithToken(tokenRaw: string, newPassword: string) {
+    const token = String(tokenRaw || "").trim();
+    if (!token || token.length < 32) throw new ValidationError("Invalid or malformed reset token.");
+    if (!newPassword || String(newPassword).length < 8) {
+      throw new ValidationError("New password must be at least 8 characters.");
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const [row] = await db
+      .select()
+      .from(credentialResetTokens)
+      .where(and(eq(credentialResetTokens.tokenHash, tokenHash), eq(credentialResetTokens.purpose, "PASSWORD_RESET")))
+      .limit(1);
+
+    if (!row || row.usedAt) {
+      throw new ValidationError("Password reset token is invalid or has already been used.");
+    }
+    if (new Date(row.expiresAt).getTime() < Date.now()) {
+      const err = new BusinessRuleError("Password reset token has expired.");
+      (err as any).statusCode = 410;
+      throw err;
+    }
+
+    const passwordHash = await bcrypt.hash(String(newPassword), 10);
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(and(eq(users.id, row.userId), row.tenantId ? eq(users.tenantId, row.tenantId) : eq(users.id, row.userId)));
+      await tx
+        .update(credentialResetTokens)
+        .set({ usedAt: new Date() })
+        .where(and(eq(credentialResetTokens.id, row.id), row.tenantId ? eq(credentialResetTokens.tenantId, row.tenantId) : eq(credentialResetTokens.id, row.id)));
+    });
+
+    return { reset: true, message: "Password updated successfully." };
+  }
+
+  async adminSendPinReset(tenantId: string, targetUserId: string) {
+    const [user] = await db
+      .select({ id: users.id, email: users.email, tenantId: users.tenantId })
+      .from(users)
+      .where(and(eq(users.id, targetUserId), eq(users.tenantId, tenantId)))
+      .limit(1);
+
+    if (!user) throw new NotFoundError("User");
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await db.insert(credentialResetTokens).values({
+      tenantId,
+      userId: user.id,
+      purpose: "PIN_RESET",
+      tokenHash,
+      expiresAt,
+    });
+
+    const resetLink = `/reset-pin?token=${token}`;
+    await mailAdapter.sendMail({
+      to: user.email,
+      subject: "MaintenX OS E-Signature PIN Reset",
+      text: `An administrator initiated an e-signature PIN reset. Use this link within 24 hours: ${resetLink}`,
+      link: resetLink,
+      purpose: "PIN_RESET",
+    });
+
+    return { userId: user.id, email: user.email, resetLink, expiresAt: expiresAt.toISOString() };
+  }
+
+  async resetPinWithToken(tokenRaw: string, newPin: string) {
+    const token = String(tokenRaw || "").trim();
+    if (!token || token.length < 32) throw new ValidationError("Invalid or malformed PIN reset token.");
+    const cleanPin = validatePinFormat(newPin);
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const [row] = await db
+      .select()
+      .from(credentialResetTokens)
+      .where(and(eq(credentialResetTokens.tokenHash, tokenHash), eq(credentialResetTokens.purpose, "PIN_RESET")))
+      .limit(1);
+
+    if (!row || row.usedAt) {
+      throw new ValidationError("PIN reset token is invalid or has already been used.");
+    }
+    if (new Date(row.expiresAt).getTime() < Date.now()) {
+      const err = new BusinessRuleError("PIN reset token has expired.");
+      (err as any).statusCode = 410;
+      throw err;
+    }
+
+    const pinHash = await bcrypt.hash(cleanPin, 10);
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          digitalSignaturePinHash: pinHash,
+          pinFailedAttempts: 0,
+          pinLockedUntil: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(users.id, row.userId), row.tenantId ? eq(users.tenantId, row.tenantId) : eq(users.id, row.userId)));
+      await tx
+        .update(credentialResetTokens)
+        .set({ usedAt: new Date() })
+        .where(and(eq(credentialResetTokens.id, row.id), row.tenantId ? eq(credentialResetTokens.tenantId, row.tenantId) : eq(credentialResetTokens.id, row.id)));
+    });
+
+    return { reset: true, message: "Electronic signature PIN has been reset." };
+  }
+
+  async acceptInvitation(input: { token: string; password: string; firstName?: string; lastName?: string }) {
+    const token = String(input?.token || "").trim();
+    if (!token || token.length < 32) throw new ValidationError("Invalid or malformed invitation token.");
+    if (!input?.password || String(input.password).length < 8) {
+      throw new ValidationError("Password must be at least 8 characters.");
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const [inv] = await db
+      .select()
+      .from(userInvitations)
+      .where(eq(userInvitations.tokenHash, tokenHash))
+      .limit(1);
+
+    if (!inv || inv.status !== "Pending") {
+      throw new ValidationError("Invitation is invalid or has already been used.");
+    }
+    if (!inv.expiresAt || new Date(inv.expiresAt).getTime() < Date.now()) {
+      const err = new BusinessRuleError("Invitation link has expired.");
+      (err as any).statusCode = 410;
+      throw err;
+    }
+    if (!inv.tenantId) {
+      throw new ValidationError("Invitation has no organization context.");
+    }
+
+    const email = inv.email.toLowerCase().trim();
+    const [existingUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (existingUser) {
+      throw new ConflictError("An account with this email already exists.");
+    }
+
+    let resolvedRoleId = inv.roleId;
+    if (!resolvedRoleId) {
+      const [roleRow] = await db
+        .select({ id: roles.id })
+        .from(roles)
+        .where(or(eq(roles.name, inv.role), eq(roles.code, inv.role.toLowerCase().replace(/\s+/g, "_"))))
+        .limit(1);
+      resolvedRoleId = roleRow?.id || null;
+    }
+
+    const passwordHash = await bcrypt.hash(String(input.password), 10);
+    const firstName = String(input.firstName || email.split("@")[0] || "User").trim();
+    const lastName = String(input.lastName || "").trim();
+
+    const createdUser = await db.transaction(async (tx) => {
+      const [newUser] = await tx
+        .insert(users)
+        .values({
+          tenantId: inv.tenantId!,
+          email,
+          passwordHash,
+          firstName,
+          lastName,
+          department: inv.department || null,
+          departmentId: inv.departmentId || null,
+          plantId: inv.plantId || null,
+          roleId: resolvedRoleId,
+          status: "ACTIVE",
+        })
+        .returning({ id: users.id, email: users.email, tenantId: users.tenantId });
+
+      if (resolvedRoleId) {
+        await tx
+          .insert(userRoles)
+          .values({ userId: newUser.id, roleId: resolvedRoleId, plantId: inv.plantId || null })
+          .onConflictDoNothing();
+      }
+
+      await tx
+        .update(userInvitations)
+        .set({ status: "Accepted", updatedAt: new Date() })
+        .where(and(eq(userInvitations.id, inv.id), eq(userInvitations.tenantId, inv.tenantId!)));
+
+      return newUser;
+    });
+
+    return { accepted: true, userId: createdUser.id, email: createdUser.email, tenantId: createdUser.tenantId };
   }
 }
 

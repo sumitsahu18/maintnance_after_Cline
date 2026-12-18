@@ -186,7 +186,7 @@ export class AuthController {
     const input = digitalSignOffSchema.parse(request.body);
     const user = request.user;
 
-    const isValid = await authService.verifyDigitalSignaturePin(user.userId, input.pin);
+    const isValid = await authService.verifyDigitalSignaturePin(user.userId, input.pin, user.tenantId);
     if (!isValid) {
       throw new UnauthorizedError("Invalid 21 CFR Part 11 Digital Signature PIN");
     }
@@ -209,6 +209,30 @@ export class AuthController {
         signedBy: user.email,
       }, "Electronic signature verified and recorded (21 CFR Part 11)")
     );
+  }
+
+  async forgotPassword(request: FastifyRequest, reply: FastifyReply) {
+    const body = (request.body as any) || {};
+    const result = await authService.requestPasswordReset(body.email);
+    return reply.send(formatSuccess(result, result.message));
+  }
+
+  async resetPassword(request: FastifyRequest, reply: FastifyReply) {
+    const body = (request.body as any) || {};
+    const result = await authService.resetPasswordWithToken(body.token, body.password || body.newPassword);
+    return reply.send(formatSuccess(result, result.message));
+  }
+
+  async resetPin(request: FastifyRequest, reply: FastifyReply) {
+    const body = (request.body as any) || {};
+    const result = await authService.resetPinWithToken(body.token, body.pin || body.newPin);
+    return reply.send(formatSuccess(result, result.message));
+  }
+
+  async acceptInvite(request: FastifyRequest, reply: FastifyReply) {
+    const body = (request.body as any) || {};
+    const result = await authService.acceptInvitation(body);
+    return reply.status(201).send(formatSuccess(result, "Invitation accepted and account activated."));
   }
 
   async logout(request: FastifyRequest, reply: FastifyReply) {

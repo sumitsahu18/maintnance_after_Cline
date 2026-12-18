@@ -2,6 +2,7 @@ import { FastifyInstance } from "fastify";
 import { warehouseController } from "./warehouse.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorizeRoles } from "../../middleware/authorize.js";
+import { requirePolicyAction } from "../../config/rolePolicy.js";
 import { requireModule } from "../../middleware/requireModule.js";
 
 export async function warehouseRoutes(fastify: FastifyInstance) {
@@ -81,7 +82,7 @@ export async function warehouseRoutes(fastify: FastifyInstance) {
   fastify.post("/wms/dock-checkin", { schema: { tags: ["Warehouse & WMS"], summary: "Inbound Trailer Dock Check-In" } }, warehouseController.dockCheckIn.bind(warehouseController));
   fastify.put("/wms/receiving/:id", { schema: { tags: ["Warehouse & WMS"], summary: "Update Inbound Receiving Record" } }, warehouseController.updateWmsReceiving.bind(warehouseController));
   fastify.delete("/wms/receiving/:id", { schema: { tags: ["Warehouse & WMS"], summary: "Delete Inbound Receiving Record" } }, warehouseController.deleteWmsReceiving.bind(warehouseController));
-  fastify.post("/wms/inspect-accept", { schema: { tags: ["Warehouse & WMS"], summary: "Inbound Material Inspection & Acceptance" } }, warehouseController.inspectAndAccept.bind(warehouseController));
+  fastify.post("/wms/inspect-accept", { preHandler: [requirePolicyAction("RECEIVING_INSPECT_ACCEPT")], schema: { tags: ["Warehouse & WMS"], summary: "Inbound Material Inspection & Acceptance" } }, warehouseController.inspectAndAccept.bind(warehouseController));
   fastify.post("/wms/putaway/complete", { schema: { tags: ["Warehouse & WMS"], summary: "Complete Put-Away to Target Bin" } }, warehouseController.completePutAway.bind(warehouseController));
   fastify.post("/wms/movement", { schema: { tags: ["Warehouse & WMS"], summary: "Record Internal Stock Movement" } }, warehouseController.recordStockMovementTask.bind(warehouseController));
   fastify.post("/wms/transfers", { schema: { tags: ["Warehouse & WMS"], summary: "Create Inter-Facility Transfer" } }, warehouseController.createTransfer.bind(warehouseController));

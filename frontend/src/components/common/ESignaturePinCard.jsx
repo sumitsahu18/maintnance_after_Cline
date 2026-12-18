@@ -21,8 +21,8 @@ export function ESignaturePinCard() {
       addToast("Please enter your current account password.", "warning");
       return;
     }
-    if (!/^\d{4,8}$/.test(pin)) {
-      addToast("E-Signature PIN must be 4 to 8 digits (numbers only).", "warning");
+    if (!/^\d{4,6}$/.test(pin)) {
+      addToast("E-Signature PIN must be 4 to 6 digits (numbers only).", "warning");
       return;
     }
     if (pin !== confirmPin) {
@@ -50,7 +50,7 @@ export function ESignaturePinCard() {
   return (
     <Card
       title="21 CFR Part 11 E-Signature PIN"
-      subtitle="Set or update your personal 4–8 digit digital signature PIN for QA batch releases, CCP sign-offs, and supervisor approvals."
+      subtitle="Set or update your personal 4–6 digit digital signature PIN for QA batch releases, CCP sign-offs, and supervisor approvals."
       action={
         <Badge variant="amber" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
           <ShieldCheck size={12} /> Compliance Required
@@ -95,13 +95,13 @@ export function ESignaturePinCard() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
           <div>
             <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", marginBottom: "6px" }}>
-              New Signature PIN (4–8 Digits) *
+              New Signature PIN (4–6 Digits) *
             </label>
             <div style={{ position: "relative" }}>
               <input
                 type={showPin ? "text" : "password"}
                 inputMode="numeric"
-                maxLength={8}
+                maxLength={6}
                 required
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}

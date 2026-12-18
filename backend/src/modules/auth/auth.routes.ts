@@ -86,6 +86,63 @@ export async function authRoutes(fastify: FastifyInstance) {
     authController.setSignaturePin.bind(authController)
   );
 
+  fastify.put(
+    "/me/signature-pin",
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ["Authentication"],
+        summary: "Set or change own e-signature PIN (requires current password)",
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    authController.setSignaturePin.bind(authController)
+  );
+
+  fastify.post(
+    "/forgot-password",
+    {
+      schema: {
+        tags: ["Authentication"],
+        summary: "Request password reset link via mail adapter",
+      },
+    },
+    authController.forgotPassword.bind(authController)
+  );
+
+  fastify.post(
+    "/reset-password",
+    {
+      schema: {
+        tags: ["Authentication"],
+        summary: "Complete password reset with single-use token",
+      },
+    },
+    authController.resetPassword.bind(authController)
+  );
+
+  fastify.post(
+    "/reset-pin",
+    {
+      schema: {
+        tags: ["Authentication"],
+        summary: "Complete e-signature PIN reset with single-use token",
+      },
+    },
+    authController.resetPin.bind(authController)
+  );
+
+  fastify.post(
+    "/accept-invite",
+    {
+      schema: {
+        tags: ["Authentication"],
+        summary: "Accept user invitation with expiring token and set password",
+      },
+    },
+    authController.acceptInvite.bind(authController)
+  );
+
   fastify.post(
     "/logout",
     {

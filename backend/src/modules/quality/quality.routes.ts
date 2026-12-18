@@ -3,6 +3,7 @@ import { qualityController } from "./quality.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorizeRoles } from "../../middleware/authorize.js";
 import { requireModule } from "../../middleware/requireModule.js";
+import { requirePolicyAction, ROLE_POLICY_MATRIX } from "../../config/rolePolicy.js";
 import { ForbiddenError } from "../../shared/errors/AppError.js";
 
 export async function qualityRoutes(fastify: FastifyInstance) {
@@ -13,23 +14,22 @@ export async function qualityRoutes(fastify: FastifyInstance) {
     "admin", "company_admin", "system_admin", "super_admin", "master_admin",
   ]));
 
-  // QA decisions (release / reject / disposition / hold release / specification changes) belong to Quality.
-  // Floor roles keep read access and can still record CCP checks and raise holds.
-  const qaDecisionRoles = ["quality", "admin", "company_admin", "system_admin", "super_admin", "master_admin"];
+  // QA decisions (release / reject / disposition / hold release) belong exclusively to Quality (Rules D3, D5).
+  // Segregation of duties: admins cannot release batches or lift holds.
+  const qaReleaseRoles = ROLE_POLICY_MATRIX.BATCH_QA_RELEASE;
   const qaDecisionRoutes: RegExp[] = [
     /\/release\/authorize$/,
     /\/release\/(approved|blocked)\/toggle$/,
     /\/holds\/(release|review)$/,
     /\/disposition\/(release|authorize)$/,
-    /\/specs(\/toggle-ccp)?$/,
   ];
   fastify.addHook("preHandler", async (request) => {
     if (request.method === "GET") return;
     const url = request.url.split("?")[0];
     if (!qaDecisionRoutes.some((rx) => rx.test(url))) return;
     const role = String((request as any).user?.role || "").toLowerCase();
-    if (!qaDecisionRoles.includes(role)) {
-      throw new ForbiddenError(`Access denied for role [${role}]: this is a Quality decision.`);
+    if (!qaReleaseRoles.includes(role)) {
+      throw new ForbiddenError(`Segregation of duties: role [${role}] cannot perform Quality release/disposition.`);
     }
   });
 
@@ -37,7 +37,7 @@ export async function qualityRoutes(fastify: FastifyInstance) {
   fastify.get("/dashboard", { schema: { tags: ["Quality & QMS"], summary: "Quality Control Dashboard KPI Summary (Alias)" } }, qualityController.getQualitySummary.bind(qualityController));
 
   fastify.get("/ccp", { schema: { tags: ["Quality & QMS"], summary: "List Critical Control Point Checks" } }, qualityController.getCcpChecks.bind(qualityController));
-  fastify.post("/ccp", { schema: { tags: ["Quality & QMS"], summary: "Record In-Process CCP Check (Auto PASS/FAIL)" } }, qualityController.recordCcpCheck.bind(qualityController));
+  fastify.post("/ccp", { preHandler: [requirePolicyAction("RECORD_CCP_CHECK")], schema: { tags: ["Quality & QMS"], summary: "Record In-Process CCP Check (Auto PASS/FAIL)" } }, qualityController.recordCcpCheck.bind(qualityController));
   fastify.post("/ccp/export", { schema: { tags: ["Quality & QMS"], summary: "Export Critical Control Point Checks Report" } }, qualityController.exportCcpChecks.bind(qualityController));
   fastify.delete("/ccp/:id", { schema: { tags: ["Quality & QMS"], summary: "Delete Critical Control Point Check Record" } }, qualityController.deleteCcpCheck.bind(qualityController));
 
@@ -45,7 +45,7 @@ export async function qualityRoutes(fastify: FastifyInstance) {
   fastify.get("/release/metrics", { schema: { tags: ["Quality & QMS"], summary: "Get QA Release Queue KPI Metrics from DB" } }, qualityController.getQaReleaseMetrics.bind(qualityController));
   fastify.get("/release/review/:batchId", { schema: { tags: ["Quality & QMS"], summary: "Get Batch Quality Release Review Dossier" } }, qualityController.getBatchReleaseDossier.bind(qualityController));
   fastify.get("/queue", { schema: { tags: ["Quality & QMS"], summary: "List Batches Pending QA Release" } }, qualityController.getQaReleaseQueue.bind(qualityController));
-  fastify.post("/release/authorize", { schema: { tags: ["Quality & QMS"], summary: "21 CFR Part 11 QA Digital Batch Release Authorization" } }, qualityController.authorizeBatchRelease.bind(qualityController));
+  fastify.post("/release/authorize", { preHandler: [requirePolicyAction("BATCH_QA_RELEASE")], schema: { tags: ["Quality & QMS"], summary: "21 CFR Part 11 QA Digital Batch Release Authorization" } }, qualityController.authorizeBatchRelease.bind(qualityController));
   fastify.post("/release/export", { schema: { tags: ["Quality & QMS"], summary: "Export QA Release Queue Report" } }, qualityController.exportReleaseQueue.bind(qualityController));
 
   fastify.get("/holds", { schema: { tags: ["Quality & QMS"], summary: "List Quarantined / Lot Holds" } }, qualityController.getQualityHolds.bind(qualityController));
@@ -77,7 +77,7 @@ export async function qualityRoutes(fastify: FastifyInstance) {
   fastify.post("/ncr/export", { schema: { tags: ["Quality & QMS"], summary: "Export Non-Conformance Reports" } }, qualityController.exportNcrReports.bind(qualityController));
 
   fastify.post("/holds/review", { schema: { tags: ["Quality & QMS"], summary: "Review Quality Hold" } }, qualityController.reviewQualityHold.bind(qualityController));
-  fastify.post("/holds/release", { schema: { tags: ["Quality & QMS"], summary: "Release Lot from Quality Hold" } }, qualityController.releaseQualityHold.bind(qualityController));
+  fastify.post("/holds/release", { preHandler: [requirePolicyAction("LIFT_HOLD")], schema: { tags: ["Quality & QMS"], summary: "Release Lot from Quality Hold" } }, qualityController.releaseQualityHold.bind(qualityController));
 
   fastify.get("/release/approved", { schema: { tags: ["Quality & QMS"], summary: "List Approved QA Releases" } }, qualityController.getApprovedReleases.bind(qualityController));
   fastify.post("/release/approved/toggle", { schema: { tags: ["Quality & QMS"], summary: "Toggle Approved QA Release Status" } }, qualityController.toggleApprovedRelease.bind(qualityController));

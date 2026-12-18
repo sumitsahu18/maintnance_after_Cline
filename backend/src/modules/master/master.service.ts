@@ -739,18 +739,18 @@ export class MasterAdminService {
 
     await this.writeAudit({
       actor,
-      action: "COMPANY_DELETED",
+      action: "COMPANY_ARCHIVED",
       entityType: "Tenant",
       entityId: id,
       tenantId: id,
       oldValues: { name: company.name, slug: company.slug, status: company.status },
-      newValues: { deleted: true },
+      newValues: { status: "ARCHIVED" },
     });
 
-    // Delete company from PostgreSQL (cascades to plants, users, modules, subscriptions, etc.)
-    await db.delete(tenants).where(eq(tenants.id, id));
+    // P1-09: Archive company (soft delete) so audit_logs and compliance records are preserved
+    await db.update(tenants).set({ status: "ARCHIVED", updatedAt: new Date() }).where(eq(tenants.id, id));
 
-    return { success: true, message: `Company '${company.name}' deleted successfully.` };
+    return { success: true, archived: true, message: `Company '${company.name}' archived successfully.` };
   }
 
   // =========================================================================

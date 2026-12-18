@@ -63,7 +63,8 @@ export class QualityController {
       plantId,
       input,
       request.user.userId,
-      request.ip
+      request.ip,
+      request.user.role
     );
     return reply.send(formatSuccess(data, "Batch disposition digitally signed & QA Release approved (21 CFR Part 11)"));
   }

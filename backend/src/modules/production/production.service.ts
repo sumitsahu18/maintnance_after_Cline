@@ -11070,19 +11070,19 @@ export class ProductionService {
       let criticalLimitMax: number | null = check.critical_limit_max !== null ? Number(check.critical_limit_max) : null;
       let configuredUom: string = check.uom || "";
 
-      // Look up quality_specs if limits are missing on check
+      // Look up tenant-scoped quality_specs if limits are missing on check
       if (criticalLimitMin === null && criticalLimitMax === null) {
         let specRes: any;
         if (check.spec_id) {
           specRes = await client.query(`
-            SELECT * FROM public.quality_specs WHERE id = $1 LIMIT 1;
-          `, [check.spec_id]);
+            SELECT * FROM public.quality_specs WHERE id = $1 AND tenant_id = $2 LIMIT 1;
+          `, [check.spec_id, tenantId]);
         } else if (batch.skuId) {
           specRes = await client.query(`
             SELECT * FROM public.quality_specs 
-            WHERE sku_id = $1 AND (parameter_name ILIKE $2 OR parameter ILIKE $2)
+            WHERE tenant_id = $1 AND sku_id = $2 AND (LOWER(COALESCE(spec_id, '')) = LOWER($3) OR parameter_name ILIKE $4 OR parameter ILIKE $4)
             LIMIT 1;
-          `, [batch.skuId, `%${check.ccp_code}%`]);
+          `, [tenantId, batch.skuId, check.ccp_code, `%${check.ccp_code}%`]);
         }
         if (specRes && specRes.rows.length > 0) {
           const spec = specRes.rows[0];
@@ -11140,10 +11140,10 @@ export class ProductionService {
           throw new ValidationError(`Incompatible UOM: expected "${configuredUom}" but received "${input.uom}"`);
         }
 
-        // Reject if specifications/limits are completely missing
+        // Reject with 422 if specifications/limits are completely missing
         if (criticalLimitMin === null && criticalLimitMax === null && targetValue === null) {
           await client.query("ROLLBACK;");
-          throw new ValidationError(`Missing specifications or limits for CCP check "${check.ccp_code}". Unspecified checks cannot automatically produce PASS.`);
+          throw new BusinessRuleError(`Missing specifications or limits for CCP check "${check.ccp_code}". Unspecified checks cannot automatically produce PASS.`);
         }
 
         // Evaluation against minimum, maximum, and target rules

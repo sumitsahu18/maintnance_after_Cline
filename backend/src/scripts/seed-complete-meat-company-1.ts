@@ -236,7 +236,7 @@ async function seedCompleteMeatCompany() {
         holdId: 'HOLD-2026-02',
         lotNumber: 'LOT-JRK-26FE03',
         batch: 'BAT-MEAT-2026-02',
-        reason: 'GCM Teriyaki Beef Jerky 68g - Metal detector test wand reject audit (22 cases)',
+        reason: 'Teriyaki Beef Jerky 68g - Metal detector test wand reject audit (22 cases)',
         severity: 'CRITICAL',
         status: 'RELEASED',
         heldBy: 'Dr. Rachel Thorne (QA Manager)',

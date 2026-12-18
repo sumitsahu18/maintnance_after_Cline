@@ -55,6 +55,24 @@ export const masterDataService = {
     return apiClient.delete(`/master-data/departments/${enc(id)}`);
   },
 
+  // 3.5 Shifts
+  async getShifts(plantId) {
+    const query = plantId && plantId !== "ALL" ? `?plantId=${enc(plantId)}` : "";
+    return apiClient.get(`/master-data/shifts${query}`);
+  },
+
+  async createShift(shiftData) {
+    return apiClient.post("/master-data/shifts", shiftData);
+  },
+
+  async updateShift(id, shiftData) {
+    return apiClient.put(`/master-data/shifts/${enc(id)}`, shiftData);
+  },
+
+  async deleteShift(id) {
+    return apiClient.delete(`/master-data/shifts/${enc(id)}`);
+  },
+
   // 4. Production Lines
   async getLines(plantId) {
     const query = plantId && plantId !== "ALL" ? `?plantId=${enc(plantId)}` : "";

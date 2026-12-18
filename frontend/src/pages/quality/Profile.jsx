@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { Button } from "../../components/common/Button";
+import { ESignaturePinCard } from "../../components/common/ESignaturePinCard";
 import { useApp } from "../../context/AppContext";
 import qualityService from "../../services/qualityService";
 
@@ -338,6 +339,7 @@ export function Profile() {
         </div>
       </Card>
 
+      <ESignaturePinCard />
       {/* Edit PIN Modal */}
       {isEditingPin && (
         <div style={{

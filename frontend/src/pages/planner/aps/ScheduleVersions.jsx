@@ -68,13 +68,12 @@ export function ScheduleVersions() {
         createScheduleVersion(versionTitle, versionReason);
       }
       addToast(`Version baseline "${versionTitle}" created & synced with API!`, "success");
-    } catch (err) {
-      console.warn("Create schedule version API fallback:", err.message);
-      addToast(`Version baseline created locally.`, "success");
-    } finally {
       setIsModalOpen(false);
       setVersionTitle("");
       setVersionReason("");
+    } catch (err) {
+      console.warn("Create schedule version API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to create schedule version.", "error");
     }
   };
 

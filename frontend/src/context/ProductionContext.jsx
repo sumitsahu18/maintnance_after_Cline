@@ -70,12 +70,9 @@ export function ProductionProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("flowstate_production_orders", JSON.stringify(productionOrders));
-  }, [productionOrders]);
-
-  useEffect(() => {
-    localStorage.setItem("flowstate_batches", JSON.stringify(batches));
-  }, [batches]);
+    localStorage.removeItem("flowstate_production_orders");
+    localStorage.removeItem("flowstate_batches");
+  }, []);
 
   const updateOrderStatus = async (orderId, status) => {
     // 1. Optimistic local update

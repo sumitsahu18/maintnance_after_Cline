@@ -83,7 +83,11 @@ export class WarehouseController {
   async scanBarcode(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const barcode = body.barcode || "";
-    const data = await warehouseService.scanBarcode(request.user.tenantId, barcode, body);
+    const data = await warehouseService.scanBarcode(request.user.tenantId, barcode, body, {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    });
     return reply.send(formatSuccess(data, "Barcode scanned & validated"));
   }
 
@@ -94,7 +98,11 @@ export class WarehouseController {
 
   async toggleInventoryStatus(request: FastifyRequest<{ Params?: { id?: string }; Body?: any }>, reply: FastifyReply) {
     const targetId = request.params?.id || (request.body as any)?.id || (request.body as any)?.sku || "";
-    const data = await warehouseService.toggleInventoryStatus(request.user.tenantId, targetId, request.body || {});
+    const data = await warehouseService.toggleInventoryStatus(request.user.tenantId, targetId, request.body || {}, {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    });
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -218,22 +226,38 @@ export class WarehouseController {
   }
 
   async recordStockMovementTask(request: FastifyRequest, reply: FastifyReply) {
-    const data: any = await warehouseService.recordStockMovementTask(request.user.tenantId, request.body || {});
+    const data: any = await warehouseService.recordStockMovementTask(request.user.tenantId, request.body || {}, {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    });
     return reply.status(201).send(formatSuccess(data, `Stock movement ${data.id || data.transactionId || "MOV"} logged cleanly`));
   }
 
   async createTransfer(request: FastifyRequest, reply: FastifyReply) {
-    const data = await warehouseService.createTransfer(request.user.tenantId, request.body || {});
+    const data = await warehouseService.createTransfer(request.user.tenantId, request.body || {}, {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    });
     return reply.status(201).send(formatSuccess(data, `Inter-facility transfer ${data.id} initiated`));
   }
 
   async confirmPick(request: FastifyRequest, reply: FastifyReply) {
-    const data = await warehouseService.confirmPick(request.user.tenantId, request.body || {});
+    const data = await warehouseService.confirmPick(request.user.tenantId, request.body || {}, {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    });
     return reply.send(formatSuccess(data, `Pick order completed`));
   }
 
   async releaseStaging(request: FastifyRequest, reply: FastifyReply) {
-    const data = await warehouseService.releaseStaging(request.user.tenantId, request.body || {});
+    const data = await warehouseService.releaseStaging(request.user.tenantId, request.body || {}, {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    });
     return reply.send(formatSuccess(data, `Staged materials released to line`));
   }
 
@@ -317,7 +341,16 @@ export class WarehouseController {
 
   async toggleOpsTransferStatus(request: FastifyRequest<{ Params?: { id?: string }; Body?: any }>, reply: FastifyReply) {
     const targetId = request.params?.id || (request.body as any)?.id || "";
-    const data = await warehouseService.toggleOpsTransferStatus(request.user.tenantId, targetId, (request.body as any)?.status);
+    const data = await warehouseService.toggleOpsTransferStatus(
+      request.user.tenantId,
+      targetId,
+      (request.body as any)?.status,
+      {
+        userId: request.user.userId,
+        name: (request.user as any).name,
+        email: request.user.email,
+      }
+    );
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -407,7 +440,7 @@ export class WarehouseController {
   }
 
   async createFinishedGood(request: FastifyRequest<{ Body: any }>, reply: FastifyReply) {
-    const data = await warehouseService.createFinishedGood(request.user?.tenantId, request.body || {});
+    const data = await warehouseService.createFinishedGood(request.user?.tenantId, request.body || {}, request.user?.userId, (request.user as any)?.plantId || null);
     return reply.status(201).send(formatSuccess(data, `Finished Good ${data.sku} created in database`));
   }
 
@@ -431,7 +464,7 @@ export class WarehouseController {
   }
 
   async createShipmentOrder(request: FastifyRequest, reply: FastifyReply) {
-    const data = await warehouseService.createShipmentOrder(request.user.tenantId, request.body || {});
+    const data = await warehouseService.createShipmentOrder(request.user.tenantId, { ...((request.body as any) || {}), userPlantId: (request.user as any).plantId || null });
     return reply.status(201).send(formatSuccess(data, `Shipment ${data.id} created successfully`));
   }
 
@@ -540,7 +573,7 @@ export class WarehouseController {
   }
 
   async createPalletContainer(request: FastifyRequest<{ Body?: any }>, reply: FastifyReply) {
-    const data = await warehouseService.createPalletContainer(request.user.tenantId, request.body || {});
+    const data = await warehouseService.createPalletContainer(request.user.tenantId, request.body || {}, request.user.userId);
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -625,7 +658,7 @@ export class WarehouseController {
   async toggleWarehouseCertification(request: FastifyRequest<{ Params?: { id?: string }; Body?: any }>, reply: FastifyReply) {
     const certId = request.params?.id || (request.body as any)?.id || (request.body as any)?.certId || 1;
     const status = (request.body as any)?.status;
-    const data = await warehouseService.toggleWarehouseCertification(request.user.tenantId, certId, status);
+    const data = await warehouseService.toggleWarehouseCertification(request.user.tenantId, certId, status, request.user.userId);
     return reply.send(formatSuccess(data, data.message));
   }
 

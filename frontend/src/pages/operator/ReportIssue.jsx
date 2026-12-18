@@ -113,20 +113,7 @@ export function ReportIssue() {
       addToast(res?.message || `Critical ${severity} Exception Ticket logged for ${selectedAsset.name}.`, "danger");
       setDescription("");
     } catch (err) {
-      const newException = {
-        severity,
-        category: issueType === "Mechanical breakdown" ? "Downtime" : "Quality Hold",
-        title: `${issueType}: ${selectedAsset.name}`,
-        location: `${selectedAsset.line || "Line 1"} - ${selectedAsset.department || "Packaging"}`,
-        details: description,
-        owner: "Unassigned",
-        escalationLevel: severity === "P1" ? "Immediate Dispatch" : "Monitor Only",
-        workOrder: null
-      };
-
-      addException(newException);
-      addToast(`Critical ${severity} Exception Ticket logged for ${selectedAsset.name}.`, "danger");
-      setDescription("");
+      addToast(err?.response?.data?.message || err?.message || "Failed to log exception ticket.", "error");
     } finally {
       setSubmittingIssue(false);
     }
@@ -141,8 +128,7 @@ export function ReportIssue() {
       addToast(res?.message || `EMERGENCY ALERT: Pager broadcast dispatched to Maintenance Tech Lead & Safety Officer for "${hazardType}".`, "danger");
       setIsEmergencyModalOpen(false);
     } catch (err) {
-      addToast(`EMERGENCY ALERT: Pager broadcast dispatched to Maintenance Tech Lead & Safety Officer for "${hazardType}".`, "danger");
-      setIsEmergencyModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to dispatch emergency alert.", "error");
     } finally {
       setTriggeringEmergency(false);
     }

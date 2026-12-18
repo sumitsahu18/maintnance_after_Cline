@@ -126,40 +126,7 @@ export function BarcodeScan() {
       setScanResult(details);
       addToast(`Successfully parsed barcode: ${code}`, "success");
     } catch (err) {
-      let details = {};
-      if (type === "lot") {
-        details = {
-          type: "Raw Material Lot",
-          id: code,
-          item: "Pork Belly Trim Lot",
-          supplier: "Canadian Prime Meats Ltd.",
-          expiryDate: "2026-12-15",
-          qaStatus: "RELEASED",
-          allergenFree: "Yes"
-        };
-      } else if (type === "pallet") {
-        details = {
-          type: "Finished Goods Pallet",
-          id: code,
-          item: "Smoked Maple Bacon 500g",
-          producedDate: "2026-08-31 08:30",
-          quantity: "1,200 Cases",
-          qaStatus: "RELEASED",
-          storageBin: "BIN-Z2-R14"
-        };
-      } else {
-        details = {
-          type: "Maintenance Asset QR",
-          id: code,
-          item: "Multivac Vacuum Sealer L1",
-          lastPMDate: "2026-08-25",
-          nextPMDueDate: "2026-09-25",
-          safetyTagStatus: "SIGNED OFF",
-          assetHealth: "94%"
-        };
-      }
-      setScanResult(details);
-      addToast(`Successfully parsed barcode: ${code}`, "success");
+      addToast(err?.response?.data?.message || err?.message || `Failed to parse barcode: ${code}`, "error");
     } finally {
       setScanning(false);
     }

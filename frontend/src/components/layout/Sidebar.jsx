@@ -615,6 +615,9 @@ export function Sidebar() {
                       <NavLink to="/organization/work-centers" end style={subNavItemStyle}>
                         <span>Work Centers</span>
                       </NavLink>
+                      <NavLink to="/organization/shifts" end style={subNavItemStyle}>
+                        <span>Shifts</span>
+                      </NavLink>
                     </div>
                   )}
                 </div>

@@ -60,12 +60,9 @@ export function QualityProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("flowstate_quality_checks", JSON.stringify(qualityChecks));
-  }, [qualityChecks]);
-
-  useEffect(() => {
-    localStorage.setItem("flowstate_deviations", JSON.stringify(deviations));
-  }, [deviations]);
+    localStorage.removeItem("flowstate_quality_checks");
+    localStorage.removeItem("flowstate_deviations");
+  }, []);
 
   const addQualityCheck = async (check) => {
     const id = `QC-2026-${Math.floor(1000 + Math.random() * 9000)}`;

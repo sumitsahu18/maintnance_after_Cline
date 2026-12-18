@@ -3,6 +3,7 @@ import planningService from "../services/planningService";
 import { useMasterData } from "./MasterDataContext";
 import { useProduction } from "./ProductionContext";
 import { useApp } from "./AppContext";
+import { useRole } from "./RoleContext";
 
 const PlanningContext = createContext();
 
@@ -13,92 +14,9 @@ const PlanningContext = createContext();
 
 export const INITIAL_DEMAND_ORDERS = [];
 
-export const INITIAL_FORECASTS = [
-  {
-    id: "FC-2026-W36",
-    period: "2026-W36 (Sep 1 - Sep 7)",
-    plantId: "PLT-01",
-    skuId: "SKU-001",
-    productCode: "SKU-5001",
-    productName: "500ml Sparkling Citrus Soda",
-    uom: "Bottles",
-    historicalDemand: 45000,
-    baselineForecast: 50000,
-    overrideQuantity: 5000,
-    finalForecast: 55000,
-    method: "Historical Average + Promo Uplift",
-    reason: "Labor Day Weekend Retail Promotion Campaign",
-    owner: "Sarah Jenkins",
-    status: "Approved",
-    createdDate: "2026-08-25",
-    lastUpdated: "2026-08-30"
-  },
-  {
-    id: "FC-2026-W37",
-    period: "2026-W37 (Sep 8 - Sep 14)",
-    plantId: "PLT-01",
-    skuId: "SKU-002",
-    productCode: "SKU-5002",
-    productName: "1L Tonic Water Natural Quinine",
-    uom: "Bottles",
-    historicalDemand: 22000,
-    baselineForecast: 24000,
-    overrideQuantity: 0,
-    finalForecast: 24000,
-    method: "Moving Average (4-Week)",
-    reason: "Standard seasonal demand baseline",
-    owner: "Sarah Jenkins",
-    status: "Approved",
-    createdDate: "2026-08-26",
-    lastUpdated: "2026-08-28"
-  },
-  {
-    id: "FC-2026-W38",
-    period: "2026-W38 (Sep 15 - Sep 21)",
-    plantId: "PLT-02",
-    skuId: "SKU-003",
-    productCode: "SKU-5003",
-    productName: "330ml Organic Ginger Beer",
-    uom: "Cans",
-    historicalDemand: 31000,
-    baselineForecast: 35000,
-    overrideQuantity: 4000,
-    finalForecast: 39000,
-    method: "Trend Analysis",
-    reason: "Fall seasonal uptick in organic carbonated mixers",
-    owner: "Dr. Rachel Thorne",
-    status: "Submitted",
-    createdDate: "2026-08-29",
-    lastUpdated: "2026-08-30"
-  }
-];
+export const INITIAL_FORECASTS = [];
 
-export const INITIAL_SCHEDULE_VERSIONS = [
-  {
-    versionId: "V4.2",
-    title: "Master Weekly Production Schedule V4.2",
-    createdDate: "2026-08-30 18:30",
-    createdBy: "Alex Morgan (Plant Manager)",
-    reason: "Optimized Line 1 changeovers & scheduled Aseptic CIP rinse.",
-    status: "Published",
-    ordersCount: 4,
-    totalPlannedHours: 78.5,
-    utilizationPercent: 88,
-    changesDescription: "Sequenced 500ml Citrus Soda prior to 1L Tonic Water to eliminate deep allergen purge."
-  },
-  {
-    versionId: "V4.3-DRAFT",
-    title: "Draft Production Schedule Revision V4.3",
-    createdDate: "2026-09-01 10:15",
-    createdBy: "Alex Morgan (Plant Manager)",
-    reason: "Incorporated Oakridge Fresh urgent demand PO-OF-88901 into Line 1.",
-    status: "Validated",
-    ordersCount: 5,
-    totalPlannedHours: 94.0,
-    utilizationPercent: 94,
-    changesDescription: "Added 48,000 units on Line 1 starting Sep 3 06:00."
-  }
-];
+export const INITIAL_SCHEDULE_VERSIONS = [];
 
 export const INITIAL_APS_SCHEDULES = [
   {
@@ -108,7 +26,7 @@ export const INITIAL_APS_SCHEDULES = [
     skuId: "SKU-001",
     productCode: "SKU-5001",
     productName: "500ml Sparkling Citrus Soda",
-    lineId: "LIN-01",
+    lineId: "",
     lineName: "High-Speed Bottling Line 1",
     targetQuantity: 24000,
     runRate: 500, // BPM (30,000 units/hr)
@@ -129,7 +47,7 @@ export const INITIAL_APS_SCHEDULES = [
     skuId: "SKU-002",
     productCode: "SKU-5002",
     productName: "1L Tonic Water Natural Quinine",
-    lineId: "LIN-01",
+    lineId: "",
     lineName: "High-Speed Bottling Line 1",
     targetQuantity: 18000,
     runRate: 400,
@@ -174,6 +92,8 @@ export function PlanningProvider({ children }) {
   const { skus = [], boms = [], lines = [], assets = [], logAudit } = useMasterData();
   const { productionOrders = [], setProductionOrders } = useProduction();
   const { addToast } = useApp();
+  const { currentRole } = useRole() || {};
+  const currentUserName = currentRole?.user?.name || null;
 
   // Local state with LocalStorage persistence
   // Local state without LocalStorage persistence for Demand Orders to ensure single-source-of-truth from DB
@@ -182,24 +102,13 @@ export function PlanningProvider({ children }) {
   // Local state without LocalStorage persistence for Forecasts to ensure single-source-of-truth from DB
   const [forecasts, setForecasts] = useState([]);
 
-  const [scheduleVersions, setScheduleVersions] = useState(() => {
-    if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_planning_versions");
-    return saved ? JSON.parse(saved) : INITIAL_SCHEDULE_VERSIONS;
-  });
+  const [scheduleVersions, setScheduleVersions] = useState(() => (isTenantActive ? [] : INITIAL_SCHEDULE_VERSIONS));
 
-  const [schedules, setSchedules] = useState(() => {
-    if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_planning_schedules");
-    return saved ? JSON.parse(saved) : INITIAL_APS_SCHEDULES;
-  });
+  const [schedules, setSchedules] = useState(() => (isTenantActive ? [] : INITIAL_APS_SCHEDULES));
 
   const [materialReservations, setMaterialReservations] = useState(() => {
     if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_planning_reservations");
-    return saved
-      ? JSON.parse(saved)
-      : [
+    return [
           {
             reservationId: "RES-2026-001",
             productionOrderId: "PO-2026-904",
@@ -245,24 +154,13 @@ export function PlanningProvider({ children }) {
         ];
   });
 
-  // Removed localStorage sync for demandOrders to enforce DB truth
-
-
+  // Removed localStorage sync for planning entities to enforce DB truth
   useEffect(() => {
     localStorage.removeItem("flowstate_planning_forecasts");
+    localStorage.removeItem("flowstate_planning_versions");
+    localStorage.removeItem("flowstate_planning_schedules");
+    localStorage.removeItem("flowstate_planning_reservations");
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem("flowstate_planning_versions", JSON.stringify(scheduleVersions));
-  }, [scheduleVersions]);
-
-  useEffect(() => {
-    localStorage.setItem("flowstate_planning_schedules", JSON.stringify(schedules));
-  }, [schedules]);
-
-  useEffect(() => {
-    localStorage.setItem("flowstate_planning_reservations", JSON.stringify(materialReservations));
-  }, [materialReservations]);
 
   // Synchronize Planning & Demand with Fastify backend on mount
   const refreshDemandOrders = useCallback(async () => {
@@ -338,7 +236,7 @@ export function PlanningProvider({ children }) {
                   mapeAccuracy: Number(f.mapeAccuracy || 94.6),
                   method: f.method || f.modelType || "Exponential Smoothing",
                   status: f.status || "Approved",
-                  owner: f.owner || "Sarah Jenkins",
+                  owner: f.owner || currentUserName,
                   reason: f.reason || f.justification || "",
                   justification: f.justification || f.reason || "",
                   createdDate: f.createdDate || (f.createdAt ? new Date(f.createdAt).toISOString().substring(0, 10) : ""),
@@ -584,7 +482,7 @@ export function PlanningProvider({ children }) {
       finalQty: final,
       method: fcData.method || fcData.modelType || "Historical Moving Average",
       reason: fcData.reason || fcData.justification || "Baseline Forecast generation",
-      owner: fcData.owner || "Sarah Jenkins",
+      owner: fcData.owner || currentUserName,
       status: fcData.status || "Draft",
       createdDate: fcData.createdDate || new Date().toISOString().substring(0, 10),
       lastUpdated: new Date().toISOString().substring(0, 10)
@@ -594,7 +492,7 @@ export function PlanningProvider({ children }) {
     return newRecord;
   };
 
-  const applyForecastOverride = (id, overrideQty, reason, owner = "Sarah Jenkins") => {
+  const applyForecastOverride = (id, overrideQty, reason, owner = currentUserName) => {
     setForecasts((prev) =>
       prev.map((f) => {
         if (f.id === id) {
@@ -828,12 +726,9 @@ export function PlanningProvider({ children }) {
       skuCode: "SKU-5001",
       name: "500ml Sparkling Citrus Soda"
     };
-    const targetLine = lines.find((l) => (l.lineId || l.id) === scheduleData.lineId) || lines[0] || {
-      lineId: "LIN-01",
-      name: "High-Speed Bottling Line 1"
-    };
+    const targetLine = lines.find((l) => (l.lineId || l.id) === scheduleData.lineId) || lines[0] || {};
 
-    const targetLineId = targetLine.lineId || targetLine.id || "LIN-01";
+    const targetLineId = targetLine.lineId || targetLine.id || scheduleData.lineId || undefined;
 
     // Find previous order on line to calculate changeover
     const lineOrders = schedules.filter((s) => (s.lineId || s.id) === targetLineId);
@@ -1001,7 +896,7 @@ export function PlanningProvider({ children }) {
       versionId: nextVer,
       title: title || `Master Production Schedule ${nextVer}`,
       createdDate: new Date().toISOString().substring(0, 16).replace("T", " "),
-      createdBy: "Alex Morgan (Plant Manager)",
+      createdBy: currentUserName,
       reason: reason || "New Schedule Revision Baseline Generated",
       status: "Validated",
       ordersCount: schedules.length,
@@ -1015,7 +910,7 @@ export function PlanningProvider({ children }) {
     return newVersion;
   };
 
-  const publishScheduleVersion = (versionId, publisher = "Sarah Jenkins") => {
+  const publishScheduleVersion = (versionId, publisher = currentUserName) => {
     if (!validateActiveSchedule.isPublishable) {
       addToast("Cannot publish schedule with blocking ERRORS. Resolve capacity/BOM issues first.", "error");
       return false;

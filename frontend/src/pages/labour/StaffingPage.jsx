@@ -557,15 +557,7 @@ export function StaffingPage() {
                     style={{ backgroundColor: "#FFFFFF" }}
                   />
                   <datalist id="supervisors-datalist">
-                    {Array.from(new Set([
-                      ...availableSupervisors,
-                      "Marcus Vance",
-                      "Sarah Jenkins",
-                      "David Kim",
-                      "Dr. Rachel Thorne",
-                      "Carlos Mendez",
-                      "Thomas Sterling"
-                    ])).map((sup, idx) => (
+                    {Array.from(new Set(availableSupervisors)).map((sup, idx) => (
                       <option key={idx} value={sup} />
                     ))}
                   </datalist>

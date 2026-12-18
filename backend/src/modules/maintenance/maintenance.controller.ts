@@ -280,14 +280,14 @@ export class MaintenanceController {
   async signOffWorkOrder(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const tenantId = (request.user as any)?.tenantId;
-    const data = await maintenanceService.signOffWorkOrder(tenantId, id, request.body);
+    const data = await maintenanceService.signOffWorkOrder(tenantId, id, request.body, request.user.userId);
     return reply.send(formatSuccess(data, "Work order verified and signed off successfully"));
   }
 
   async addWorkOrderComment(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const tenantId = (request.user as any)?.tenantId;
-    const data = await maintenanceService.addWorkOrderComment(tenantId, id, request.body);
+    const data = await maintenanceService.addWorkOrderComment(tenantId, id, request.body, (request.user as any)?.email || request.user.userId);
     return reply.status(201).send(formatSuccess(data, "Comment logged to work order activity trail"));
   }
 

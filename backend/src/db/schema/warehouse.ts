@@ -50,6 +50,7 @@ export const inventoryLots = pgTable("inventory_lots", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+
 export const inventoryTransactions = pgTable("inventory_transactions", {
   id: uuid("id").defaultRandom().primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
@@ -73,6 +74,7 @@ export const inventoryTransactions = pgTable("inventory_transactions", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
 
 export const goodsReceipts = pgTable("goods_receipts", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -126,6 +128,7 @@ export const shipmentOrders = pgTable("shipment_orders", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+
 export const suppliers = pgTable("suppliers", {
   id: varchar("id", { length: 64 }).primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
@@ -148,6 +151,7 @@ export const suppliers = pgTable("suppliers", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+
 export const warehouseLocations = pgTable("warehouse_locations", {
   id: varchar("id", { length: 64 }).primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
@@ -168,6 +172,7 @@ export const warehouseLocations = pgTable("warehouse_locations", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+
 export const wmsReceiving = pgTable("wms_receiving", {
   id: varchar("id", { length: 64 }).primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
@@ -184,6 +189,7 @@ export const wmsReceiving = pgTable("wms_receiving", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
 
 export const finishedGoods = pgTable("finished_goods", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -207,6 +213,7 @@ export const finishedGoods = pgTable("finished_goods", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+
 export const rawMaterialAllocations = pgTable("raw_material_allocations", {
   id: uuid("id").defaultRandom().primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
@@ -225,6 +232,7 @@ export const rawMaterialAllocations = pgTable("raw_material_allocations", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
 
 export const rawMaterialReservations = pgTable("raw_material_reservations", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -245,6 +253,7 @@ export const rawMaterialReservations = pgTable("raw_material_reservations", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
 
 export const rawMaterialIngredientSelections = pgTable("raw_material_ingredient_selections", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -268,6 +277,7 @@ export const rawMaterialIngredientSelections = pgTable("raw_material_ingredient_
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+
 export const rawMaterialConsumption = pgTable("raw_material_consumption", {
   id: uuid("id").defaultRandom().primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
@@ -281,6 +291,24 @@ export const rawMaterialConsumption = pgTable("raw_material_consumption", {
   consumedAt: timestamp("consumed_at", { withTimezone: true }).defaultNow().notNull(),
   inventoryDeducted: boolean("inventory_deducted").default(false).notNull(),
   inventoryDeductedAt: timestamp("inventory_deducted_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const warehousePallets = pgTable("warehouse_pallets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  plantId: uuid("plant_id").references(() => plants.id, { onDelete: "set null" }),
+  palletCode: varchar("pallet_code", { length: 100 }).notNull(),
+  location: varchar("location", { length: 255 }),
+  status: varchar("status", { length: 50 }).default("Staged").notNull(),
+  lotIds: jsonb("lot_ids").default([]).notNull(),
+  sku: varchar("sku", { length: 100 }),
+  productName: varchar("product_name", { length: 255 }),
+  quantity: varchar("quantity", { length: 100 }),
+  destination: varchar("destination", { length: 255 }),
+  qaStatus: varchar("qa_status", { length: 50 }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

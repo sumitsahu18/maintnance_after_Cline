@@ -69,7 +69,7 @@ export function LabourStandardsPage() {
   const [editingStandard, setEditingStandard] = useState(null);
   const [viewingStandard, setViewingStandard] = useState(null);
   const [newStandard, setNewStandard] = useState({
-    lineId: lines[0]?.lineId || lines[0]?.id || "LIN-01",
+    lineId: lines[0]?.lineId || lines[0]?.id || "",
     standardCrew: 8,
     stdLaborHoursPer1kUnits: 2.0,
     directCostPerHour: "$25.00"
@@ -96,12 +96,7 @@ export function LabourStandardsPage() {
   const standards = labourStandards;
 
   const availableLines = useMemo(() => {
-    if (Array.isArray(lines) && lines.length > 0) return lines;
-    return [
-      { lineId: "LIN-01", lineCode: "LIN-01", name: "High-Speed Bottling Line 1" },
-      { lineId: "LIN-02", lineCode: "LIN-02", name: "Aseptic Canning Line 2" },
-      { lineId: "LIN-03", lineCode: "LIN-03", name: "Secondary Packaging Line 3" }
-    ];
+    return Array.isArray(lines) ? lines : [];
   }, [lines]);
 
   const avgManningCost = useMemo(() => {
@@ -131,8 +126,8 @@ export function LabourStandardsPage() {
     e.preventDefault();
     const selLine = availableLines.find((l) => l.lineId === newStandard.lineId || l.id === newStandard.lineId);
     const created = {
-      lineId: newStandard.lineId || availableLines[0].lineId,
-      lineName: selLine ? (selLine.name || selLine.lineCode) : "High-Speed Bottling Line 1",
+      lineId: newStandard.lineId || undefined,
+      lineName: selLine ? (selLine.name || selLine.lineCode) : undefined,
       standardCrew: Number(newStandard.standardCrew) || 8,
       stdLaborHoursPer1kUnits: Number(newStandard.stdLaborHoursPer1kUnits) || 2.0,
       directCostPerHour: newStandard.directCostPerHour || "$25.00",
@@ -141,17 +136,17 @@ export function LabourStandardsPage() {
 
     try {
       await addLabourStandard(created);
-      addToast(`Labour standard created for ${created.lineName}!`, "success");
+      addToast(`Labour standard created for ${created.lineName || "selected line"}!`, "success");
       setIsModalOpen(false);
       setNewStandard({
-        lineId: availableLines[0]?.lineId || "LIN-01",
+        lineId: availableLines[0]?.lineId || availableLines[0]?.id || "",
         standardCrew: 8,
         stdLaborHoursPer1kUnits: 2.0,
         directCostPerHour: "$25.00"
       });
       await fetchLiveLabourStandards();
     } catch (err) {
-      addToast("Failed to create labour standard: " + err.message, "error");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to create labour standard", "error");
     }
   };
 

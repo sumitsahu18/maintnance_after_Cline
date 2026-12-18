@@ -79,22 +79,23 @@ export function Notifications() {
   };
 
   const handleDelete = async (id) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-    addToast("Notification deleted.", "info");
     try {
       await notificationsService.deleteNotification(id);
+      setNotifications(prev => prev.filter(n => n.id !== id));
+      addToast("Notification deleted.", "info");
     } catch (err) {
-      console.warn("Delete notification API fallback:", err.message);
+      console.warn("Delete notification API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to delete notification.", "error");
     }
   };
 
   const handleMarkAllRead = async () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    addToast("All notifications marked as read.", "success");
     try {
       await notificationsService.markAllAsRead();
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+      addToast("All notifications marked as read.", "success");
     } catch (err) {
-      console.warn("Mark all read API fallback:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to mark all notifications as read.", "error");
     }
   };
 

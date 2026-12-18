@@ -9,21 +9,18 @@ export function Profile() {
   const { addToast } = useApp();
 
   const [profile, setProfile] = useState({
-    id: "USR-WH-091",
-    name: "Julio Chavez",
-    initials: "JC",
-    role: "Lead Warehouse Receiver",
-    badges: ["Receiving Dock Lead", "LOT Inspector"],
+    id: "",
+    name: "",
+    initials: "—",
+    role: "",
+    badges: [],
     metrics: {
-      cycleCountAccuracy: "99.7%",
-      palletsDispatched: 452
+      cycleCountAccuracy: "—",
+      palletsDispatched: 0
     }
   });
 
-  const [certs, setCerts] = useState([
-    { id: 1, name: "OSHA Forklift Operations License", status: "ACTIVE", activeVariant: "emerald", inactiveVariant: "warning" },
-    { id: 2, name: "Hazardous lot staging handling", status: "CERTIFIED", activeVariant: "emerald", inactiveVariant: "warning" }
-  ]);
+  const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(false);
 
   const fetchProfile = async () => {
@@ -32,7 +29,12 @@ export function Profile() {
       const res = await warehouseService.getWarehouseProfile();
       const data = res.data?.data || res.data;
       if (data?.profile) {
-        setProfile(data.profile);
+        setProfile({
+          ...data.profile,
+          name: data.profile.name || data.profile.email || "—",
+          initials: data.profile.initials || "—",
+          role: data.profile.role || "—",
+        });
         if (Array.isArray(data.profile.certifications)) {
           setCerts(data.profile.certifications);
         }
@@ -54,6 +56,7 @@ export function Profile() {
     
     try {
       await warehouseService.toggleWarehouseCertification(id, nextStatus);
+      setCerts(prev => prev.map(cert => (cert.id === id ? { ...cert, status: nextStatus } : cert)));
       if (isCurrentlyExpired) {
         addToast(`Certification marked as ${nextStatus}.`, "success");
       } else {
@@ -61,19 +64,8 @@ export function Profile() {
       }
     } catch (e) {
       console.warn("toggleWarehouseCertification error:", e);
-      if (isCurrentlyExpired) {
-        addToast(`Certification marked as ${nextStatus}.`, "success");
-      } else {
-        addToast("Certification marked as EXPIRED.", "warning");
-      }
+      addToast(e?.response?.data?.message || e?.message || "Failed to update certification status.", "error");
     }
-
-    setCerts(prev => prev.map(cert => {
-      if (cert.id === id) {
-        return { ...cert, status: nextStatus };
-      }
-      return cert;
-    }));
   };
 
   return (

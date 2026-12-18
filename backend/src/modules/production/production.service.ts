@@ -1,4 +1,6 @@
-import { requireTenantId } from "../../shared/utils/tenantContext.js";
+import { requireTenantId, isValidUuid } from "../../shared/utils/tenantContext.js";
+import { randomUUID } from "node:crypto";
+import { computeOeeSince, startOfToday } from "../../shared/utils/oeeMetrics.js";
 import { db, pool } from "../../config/database.js";
 import { notifyHandoff } from "../../shared/utils/notifyHandoff.js";
 import { productionOrders, batches, batchSteps, downtimeLogs, shiftLogs, batchProcessingTimes, batchYieldRecords, batchScrapLossRecords, batchEquipmentUsageRecords, batchLabourRecords } from "../../db/schema/production.js";
@@ -566,7 +568,7 @@ export class ProductionService {
       let resolvedPlantId = input.plantId || input.plant_id || plantId;
       if (resolvedPlantId && resolvedPlantId !== "PLT-01" && resolvedPlantId !== "all") {
         const plantCheck = await client.query(
-          `SELECT id FROM public.plants WHERE (id::text = $1 OR code = $1) AND (tenant_id = $2 OR tenant_id IS NULL);`,
+          `SELECT id FROM public.plants WHERE (id::text = $1 OR code = $1) AND tenant_id = $2;`,
           [resolvedPlantId, tenantId]
         );
         if (plantCheck.rows.length === 0) {
@@ -621,7 +623,7 @@ export class ProductionService {
         const skuCheck = await client.query(
           `SELECT id, name, sku_code, uom FROM public.skus 
            WHERE (id::text = $1 OR sku_code = $1 OR LOWER(name) = LOWER($1)) 
-             AND (tenant_id = $2 OR tenant_id IS NULL) 
+             AND tenant_id = $2 
            LIMIT 1;`,
           [skuId, tenantId]
         );
@@ -631,12 +633,8 @@ export class ProductionService {
         skuId = skuCheck.rows[0].id;
         resolvedSkuUom = skuCheck.rows[0].uom || "Units";
       } else {
-        const skuRes = await client.query(`SELECT id, uom FROM public.skus WHERE (tenant_id = $1 OR tenant_id IS NULL) LIMIT 1;`, [tenantId]);
-        if (skuRes.rows.length === 0) {
-          throw new ValidationError("No SKU available in system to create production order");
-        }
-        skuId = skuRes.rows[0].id;
-        resolvedSkuUom = skuRes.rows[0].uom || "Units";
+        // An order is always for a specific product: never pick an arbitrary SKU.
+        throw new ValidationError("SKU is required to create a production order");
       }
 
       // 7. Resolve Line (optional, but validate if provided; fallback to APS schedule line)
@@ -1276,7 +1274,7 @@ export class ProductionService {
           `UPDATE public.inventory_lots
            SET current_quantity = current_quantity + $1,
                initial_quantity = initial_quantity + $1,
-               status = 'RELEASED',
+               status = 'QUARANTINED',
                updated_at = NOW()
            WHERE id = $2;`,
           [qtyToReceive, lotId]
@@ -1288,7 +1286,7 @@ export class ProductionService {
              initial_quantity, current_quantity, reserved_quantity, uom, status
            ) VALUES (
              $1, $2, $3, $4, 'FINISHED_GOOD',
-             $5, $5, 0, $6, 'RELEASED'
+             $5, $5, 0, $6, 'QUARANTINED'
            ) RETURNING id;`,
           [tenantId, order.plantId, order.skuId, fgLotNumber, qtyToReceive, canonicalUom]
         );
@@ -1329,7 +1327,7 @@ export class ProductionService {
       if (fgExists.rows.length > 0) {
         await client.query(
           `UPDATE public.finished_goods
-           SET quantity = $1, qa_status = 'QA Released', shipment_status = 'Ready to Ship', updated_at = NOW()
+           SET quantity = $1, qa_status = 'Pending QA Release', shipment_status = 'Hold - Awaiting QA', updated_at = NOW()
            WHERE id = $2;`,
           [`${newQty} ${canonicalUom}`, fgExists.rows[0].id]
         );
@@ -1340,7 +1338,7 @@ export class ProductionService {
              quantity, storage_location, production_date, qa_status, shipment_status, notes
            ) VALUES (
              $1, $2, $3, $4, $5, $6,
-             $7, 'Finished Goods Warehouse', CURRENT_DATE, 'QA Released', 'Ready to Ship', $8
+             $7, 'Finished Goods Warehouse', CURRENT_DATE, 'Pending QA Release', 'Hold - Awaiting QA', $8
            );`,
           [
             tenantId,
@@ -1355,8 +1353,16 @@ export class ProductionService {
         );
       }
 
+      // Production output is never released by production: it waits on an active QA hold.
+      await client.query(
+        `INSERT INTO public.quality_holds (tenant_id, plant_id, lot_number, batch, reason, severity, status, hold_id, held_by_name, date)
+         SELECT $1::uuid, $2::uuid, $3::text, $4::text, $5::text, 'HIGH', 'ACTIVE_HOLD', $6::text, 'Production Output', CURRENT_DATE::text
+          WHERE NOT EXISTS (SELECT 1 FROM public.quality_holds WHERE tenant_id = $1::uuid AND lot_number = $3::text AND status = 'ACTIVE_HOLD');`,
+        [tenantId, order.plantId, fgLotNumber, order.orderNumber, `Finished goods from ${order.orderNumber} awaiting QA release`, `HLD-FG-${randomUUID().slice(0, 8).toUpperCase()}`]
+      );
+
       await client.query("COMMIT;");
-      return { lotId, fgLotNumber, qtyToReceive, newQty, uom: canonicalUom };
+      return { lotId, fgLotNumber, qtyToReceive, newQty, uom: canonicalUom, status: "QUARANTINED" };
     } catch (err) {
       await client.query("ROLLBACK;").catch(() => {});
       throw err;
@@ -1659,176 +1665,306 @@ export class ProductionService {
 
   // --- Plant Manager Specific Services ---
 
-  async listHbLogs(plantId?: string) {
-    const client = await pool.connect();
-    try {
-      const res = await client.query(`
-        SELECT id, pitch_id as "pitchId", hour_window as "hourWindow", target_units as "targetUnits",
-               actual_units as "actualUnits", delta, cumulative_delta as "cumulativeDelta",
-               variance_reason as "varianceReason", corrective_action as "correctiveAction",
-               shift_code as "shiftCode", logged_date as "loggedDate"
-        FROM pm_hb_logs
-        WHERE plant_id = $1 OR $1 IS NULL
-        ORDER BY id ASC;
-      `, [plantId || 'PLT-01']);
-      return res.rows;
-    } finally {
-      client.release();
-    }
+  // ─── Plant Manager production views: company-scoped, measured from recorded data ────────────
+  private async pmPlantScope(tenantId: string, plantId?: string | null): Promise<string | null> {
+    const tid = requireTenantId(tenantId);
+    if (!plantId || !isValidUuid(String(plantId))) return null;
+    const r = await pool.query(`SELECT id FROM plants WHERE id = $1 AND tenant_id = $2`, [plantId, tid]);
+    if (!r.rowCount) throw new ValidationError("Selected plant does not belong to your organization.");
+    return String(plantId);
   }
 
-  async createHbLog(input: any) {
+  async listHbLogs(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const res = await pool.query(
+      `SELECT id, pitch_id as "pitchId", hour_window as "hourWindow", target_units as "targetUnits",
+              actual_units as "actualUnits", delta, cumulative_delta as "cumulativeDelta",
+              variance_reason as "varianceReason", corrective_action as "correctiveAction",
+              shift_code as "shiftCode", logged_date as "loggedDate"
+         FROM pm_hb_logs
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id = $2::text)
+        ORDER BY created_at ASC NULLS FIRST, id ASC`,
+      [tid, scope]
+    );
+    return res.rows;
+  }
+
+  async createHbLog(tenantId: string, plantId: string | null | undefined, input: any) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, input?.plantId || plantId);
+    if (!scope) throw new ValidationError("A plant is required to log an hour-by-hour pitch.");
+    const num = (v: any, label: string) => {
+      const n = Number(v);
+      if (v === undefined || v === null || v === "" || !Number.isFinite(n) || n < 0) throw new ValidationError(`${label} is required and must be 0 or more.`);
+      return n;
+    };
+    const target = num(input?.targetUnits ?? input?.target, "Target units");
+    const actual = num(input?.actualUnits ?? input?.actual, "Actual units");
+    const hourWindow = String(input?.hourWindow || "").trim();
+    if (!hourWindow) throw new ValidationError("Hour window is required.");
+    const delta = actual - target;
+    const reason = String(input?.reason || input?.varianceReason || "").trim() || null;
+    if (delta < 0 && !reason) throw new ValidationError("A variance reason is required when actual is below target.");
+
     const client = await pool.connect();
     try {
-      const countRes = await client.query(`SELECT count(*) FROM pm_hb_logs;`);
-      const newId = `HB-0${Number(countRes.rows[0].count) + 1}`;
-      const pitchId = `PITCH-0${Number(countRes.rows[0].count) + 1}`;
-      const target = Number(input.targetUnits || input.target || 3000);
-      const actual = Number(input.actualUnits || input.actual || 3000);
-      const delta = actual - target;
-
-      const lastCumRes = await client.query(`SELECT cumulative_delta FROM pm_hb_logs ORDER BY id DESC LIMIT 1;`);
-      const prevCum = Number(lastCumRes.rows[0]?.cumulative_delta || 0);
-      const cumulativeDelta = prevCum + delta;
-
-      const res = await client.query(`
-        INSERT INTO pm_hb_logs (id, plant_id, pitch_id, hour_window, target_units, actual_units, delta, cumulative_delta, variance_reason, corrective_action, shift_code, logged_date)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_DATE::text)
-        RETURNING id, pitch_id as "pitchId", hour_window as "hourWindow", target_units as "targetUnits", actual_units as "actualUnits", delta, cumulative_delta as "cumulativeDelta";
-      `, [newId, input.plantId || 'PLT-01', pitchId, input.hourWindow || '14:00 - 15:00', target, actual, delta, cumulativeDelta, input.reason || input.varianceReason, input.action || input.correctiveAction, input.shift || 'Shift A']);
+      await client.query("BEGIN");
+      const last = await client.query(
+        `SELECT cumulative_delta FROM pm_hb_logs
+          WHERE tenant_id = $1 AND plant_id = $2 AND logged_date = CURRENT_DATE::text
+          ORDER BY created_at DESC NULLS LAST LIMIT 1 FOR UPDATE`,
+        [tid, scope]
+      );
+      const cumulativeDelta = Number(last.rows[0]?.cumulative_delta || 0) + delta;
+      const short = randomUUID().slice(0, 8).toUpperCase();
+      const res = await client.query(
+        `INSERT INTO pm_hb_logs (id, tenant_id, plant_id, pitch_id, hour_window, target_units, actual_units, delta, cumulative_delta,
+                variance_reason, corrective_action, shift_code, logged_date, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CURRENT_DATE::text, NOW(), NOW())
+         RETURNING id, pitch_id as "pitchId", hour_window as "hourWindow", target_units as "targetUnits", actual_units as "actualUnits",
+                   delta, cumulative_delta as "cumulativeDelta", variance_reason as "varianceReason", shift_code as "shiftCode"`,
+        [`HB-${short}`, tid, scope, `PITCH-${short}`, hourWindow, target, actual, delta, cumulativeDelta, reason,
+         String(input?.action || input?.correctiveAction || "").trim() || null, String(input?.shift || input?.shiftCode || "").trim() || null]
+      );
+      await client.query("COMMIT");
       return res.rows[0];
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
     } finally {
       client.release();
     }
   }
 
-  async getOEEAnalytics(plantId?: string, period: string = "daily", tenantId?: string) {
+  async getOEEAnalytics(tenantId: string, plantId?: string | null, period: string = "daily") {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const p = String(period || "daily").toLowerCase();
+    const since = startOfToday();
+    if (p === "weekly") since.setDate(since.getDate() - 6);
+    else if (p === "monthly") since.setDate(since.getDate() - 29);
+    const { total, lines } = await computeOeeSince(tid, scope, since);
+
+    // Losses = recorded downtime in the period, by reason (real minutes, no fixed "six big losses" split).
+    const losses = (await pool.query(
+      `SELECT COALESCE(NULLIF(category, ''), reason_code, 'Unclassified') AS reason,
+              ROUND(SUM(COALESCE(duration_minutes,
+                EXTRACT(EPOCH FROM (COALESCE(end_time, NOW()) - start_time)) / 60.0))::numeric, 1) AS minutes,
+              COUNT(*)::int AS events
+         FROM downtime_logs
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id::text = $2::text) AND COALESCE(end_time, NOW()) >= $3
+        GROUP BY 1 ORDER BY 2 DESC`,
+      [tid, scope, since]
+    )).rows.map((r: any) => ({ reason: r.reason, minutes: Number(r.minutes) || 0, events: r.events }));
+    const hourly = (await pool.query(
+      `SELECT to_char(date_trunc('hour', logged_at), 'HH24:00') AS hour,
+              SUM(good_units_produced)::int AS good, SUM(scrap_units_produced)::int AS scrap
+         FROM shift_logs
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id::text = $2::text) AND logged_at >= $3
+        GROUP BY 1 ORDER BY 1`,
+      [tid, scope, startOfToday()]
+    )).rows.map((r: any) => ({ hour: r.hour, good: r.good, scrap: r.scrap }));
+
     return {
-      plantCode: plantId || "",
-      period,
-      overallOEE: 0,
-      availability: 0,
-      performance: 0,
-      qualityRate: 0,
-      sixBigLosses: [],
-      hourlyTrend: [],
-      lineMatrix: []
+      plantCode: scope || "",
+      period: p,
+      since: since.toISOString(),
+      overallOEE: total.oee,
+      availability: total.availability,
+      performance: total.performance,
+      qualityRate: total.quality,
+      runMinutes: total.runMinutes,
+      downtimeMinutes: total.downtimeMinutes,
+      sixBigLosses: losses,
+      hourlyTrend: hourly,
+      lineMatrix: lines.map((l) => ({
+        lineId: l.lineId,
+        lineName: l.lineName,
+        oee: l.oee,
+        availability: l.availability,
+        performance: l.performance,
+        quality: l.quality,
+        produced: l.produced,
+        scrap: l.scrap,
+      })),
+      note: total.oee === null ? "OEE needs order start/end times, a rated line speed and recorded output." : null,
     };
   }
 
-  async getProductionPerformance(plantId?: string) {
+  async getProductionPerformance(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const since = startOfToday();
+    since.setDate(since.getDate() - 6);
+    const { total } = await computeOeeSince(tid, scope, since);
+    const rated = (await pool.query(
+      `SELECT ROUND(AVG(NULLIF(rated_speed_bph, 0))::numeric, 0) AS bph FROM production_lines
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id::text = $2::text)`,
+      [tid, scope]
+    )).rows[0];
+    const changeovers = (await pool.query(
+      `SELECT d.id, pl.name AS line, d.start_time, ROUND(COALESCE(d.duration_minutes,
+              EXTRACT(EPOCH FROM (COALESCE(d.end_time, NOW()) - d.start_time)) / 60.0)::numeric, 1) AS minutes
+         FROM downtime_logs d LEFT JOIN production_lines pl ON pl.id = d.line_id
+        WHERE d.tenant_id = $1 AND ($2::text IS NULL OR d.plant_id::text = $2::text) AND d.start_time >= $3
+          AND (d.reason_code ILIKE '%changeover%' OR d.category ILIKE '%changeover%')
+        ORDER BY d.start_time DESC LIMIT 20`,
+      [tid, scope, since]
+    )).rows;
+    const microStops = (await pool.query(
+      `SELECT d.id, pl.name AS line, d.reason_code AS reason, d.start_time, ROUND(COALESCE(d.duration_minutes,
+              EXTRACT(EPOCH FROM (d.end_time - d.start_time)) / 60.0)::numeric, 1) AS minutes
+         FROM downtime_logs d LEFT JOIN production_lines pl ON pl.id = d.line_id
+        WHERE d.tenant_id = $1 AND ($2::text IS NULL OR d.plant_id::text = $2::text) AND d.start_time >= $3
+          AND d.end_time IS NOT NULL AND COALESCE(d.duration_minutes, EXTRACT(EPOCH FROM (d.end_time - d.start_time)) / 60.0) < 5
+        ORDER BY d.start_time DESC LIMIT 20`,
+      [tid, scope, since]
+    )).rows;
+    const avgChangeover = changeovers.length
+      ? Number((changeovers.reduce((s: number, c: any) => s + Number(c.minutes || 0), 0) / changeovers.length).toFixed(1))
+      : null;
     return {
-      plantCode: plantId || "",
-      speedCompliance: "0%",
-      ratedSpeed: "0 BPH",
-      avgChangeoverMins: 0,
-      changeoverData: [],
-      microStops: []
+      plantCode: scope || "",
+      periodDays: 7,
+      speedCompliance: total.performance === null ? "N/A" : `${total.performance}%`,
+      ratedSpeed: rated?.bph ? `${Number(rated.bph).toLocaleString()} BPH` : "Not set",
+      avgChangeoverMins: avgChangeover,
+      changeoverData: changeovers.map((c: any) => ({ id: c.id, line: c.line, startTime: c.start_time, minutes: Number(c.minutes) })),
+      microStops: microStops.map((m: any) => ({ id: m.id, line: m.line, reason: m.reason, startTime: m.start_time, minutes: Number(m.minutes) })),
     };
   }
 
-  async listMachines(plantId?: string) {
-    const client = await pool.connect();
-    try {
-      const res = await client.query(`
-        SELECT id, machine_code as "machineCode", name, line_id as "lineId", status,
-               speed_bph as "speedBph", rated_speed_bph as "ratedSpeedBph", target_count as "targetCount",
-               produced_count as "producedCount", scrap_count as "scrapCount", runtime_hours as "runtimeHours",
-               downtime_minutes as "downtimeMinutes", efficiency_percent as "efficiencyPercent",
-               current_order as "currentOrder", operator
-        FROM pm_machine_telemetry
-        WHERE plant_id = $1 OR $1 IS NULL
-        ORDER BY id ASC;
-      `, [plantId || 'PLT-01']);
-      return res.rows;
-    } finally {
-      client.release();
-    }
+  async listMachines(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const res = await pool.query(
+      `SELECT id, machine_code as "machineCode", name, line_id as "lineId", status,
+              speed_bph as "speedBph", rated_speed_bph as "ratedSpeedBph", target_count as "targetCount",
+              produced_count as "producedCount", scrap_count as "scrapCount", runtime_hours as "runtimeHours",
+              downtime_minutes as "downtimeMinutes", efficiency_percent as "efficiencyPercent",
+              current_order as "currentOrder", operator
+         FROM pm_machine_telemetry
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id = $2::text)
+        ORDER BY id ASC`,
+      [tid, scope]
+    );
+    return res.rows;
   }
 
-  async updateMachineStatus(id: string, newStatus: string) {
-    const client = await pool.connect();
-    try {
-      const res = await client.query(`
-        UPDATE pm_machine_telemetry
-        SET status = $2, updated_at = NOW()
-        WHERE id = $1 OR machine_code = $1
-        RETURNING id, machine_code as "machineCode", name, status;
-      `, [id, newStatus]);
-      return res.rows[0] || { id, status: newStatus };
-    } finally {
-      client.release();
-    }
+  async updateMachineStatus(tenantId: string, id: string, newStatus: string) {
+    const tid = requireTenantId(tenantId);
+    const status = String(newStatus || "").trim().toUpperCase();
+    const allowed = ["RUNNING", "IDLE", "STOPPED", "DOWN", "MAINTENANCE", "CHANGEOVER", "STARVED", "BLOCKED"];
+    if (!allowed.includes(status)) throw new ValidationError(`Status must be one of: ${allowed.join(", ")}.`);
+    const res = await pool.query(
+      `UPDATE pm_machine_telemetry SET status = $3, updated_at = NOW()
+        WHERE tenant_id = $1 AND (id::text = $2 OR machine_code = $2)
+        RETURNING id, machine_code as "machineCode", name, status`,
+      [tid, String(id || ""), status]
+    );
+    if (!res.rows[0]) throw new NotFoundError(`Machine "${id}"`);
+    return res.rows[0];
   }
 
-  async listShiftHandoffs(plantId?: string, tenantId?: string) {
-    const client = await pool.connect();
-    try {
-      const res = await client.query(`
-        SELECT id, shift_from as "shiftFrom", shift_to as "shiftTo", 
-               handed_over_by as "handedOverBy", received_by as "receivedBy",
-               units_produced as "unitsProduced", scrap_units as "scrapUnits",
-               notes, signature_status as "signatureStatus", created_at as "createdAt"
-        FROM pm_shift_handoffs
-        WHERE plant_id = $1 OR $1 IS NULL
-        ORDER BY created_at DESC;
-      `, [plantId || 'PLT-01']);
-      return res.rows;
-    } finally {
-      client.release();
-    }
+  async listShiftHandoffs(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const res = await pool.query(
+      `SELECT id, shift_from as "shiftFrom", shift_to as "shiftTo",
+              handed_over_by as "handedOverBy", received_by as "receivedBy",
+              units_produced as "unitsProduced", scrap_units as "scrapUnits",
+              notes, signature_status as "signatureStatus", created_at as "createdAt"
+         FROM pm_shift_handoffs
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id = $2::text)
+        ORDER BY created_at DESC`,
+      [tid, scope]
+    );
+    return res.rows;
   }
 
-  async createShiftHandoff(input: any, tenantId?: string, plantId?: string) {
-    const client = await pool.connect();
-    try {
-      const countRes = await client.query(`SELECT count(*) FROM pm_shift_handoffs;`);
-      const newId = `SHF-2026-0${Number(countRes.rows[0].count) + 1}`;
-      const res = await client.query(`
-        INSERT INTO pm_shift_handoffs (id, plant_id, shift_from, shift_to, handed_over_by, received_by, units_produced, scrap_units, notes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        RETURNING id, shift_from as "shiftFrom", shift_to as "shiftTo", handed_over_by as "handedOverBy", received_by as "receivedBy", units_produced as "unitsProduced", notes;
-      `, [
-        newId,
-        input.plantId || 'PLT-01',
-        input.shiftFrom || 'Shift A',
-        input.shiftTo || 'Shift B',
-        input.handedOverBy || input.supervisor || 'David Miller',
-        input.receivedBy || 'Next Shift Lead',
-        Number(input.unitsProduced || 48200),
-        Number(input.scrapUnits || 380),
-        input.notes || 'Shift handover completed'
-      ]);
-      return res.rows[0];
-    } finally {
-      client.release();
+  async createShiftHandoff(tenantId: string, plantId: string | null | undefined, input: any, user?: { userId?: string; email?: string; name?: string }) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, input?.plantId || plantId);
+    if (!scope) throw new ValidationError("A plant is required to record a shift handoff.");
+    const shiftFrom = String(input?.shiftFrom || "").trim();
+    const shiftTo = String(input?.shiftTo || "").trim();
+    const receivedBy = String(input?.receivedBy || "").trim();
+    if (!shiftFrom || !shiftTo) throw new ValidationError("Outgoing and incoming shifts are required.");
+    if (!receivedBy) throw new ValidationError("The receiving shift lead is required.");
+    const handedOverBy = String(input?.handedOverBy || user?.name || user?.email || "").trim();
+    if (!handedOverBy) throw new ValidationError("The handing-over supervisor is required.");
+
+    // Output defaults to what was actually logged on this plant today when not entered.
+    let units = input?.unitsProduced;
+    let scrap = input?.scrapUnits;
+    if (units === undefined || units === null || units === "" || scrap === undefined || scrap === null || scrap === "") {
+      const t = (await pool.query(
+        `SELECT COALESCE(SUM(good_units_produced), 0)::int AS good, COALESCE(SUM(scrap_units_produced), 0)::int AS scrap
+           FROM shift_logs WHERE tenant_id = $1 AND plant_id::text = $2 AND logged_at >= $3`,
+        [tid, scope, startOfToday()]
+      )).rows[0];
+      if (units === undefined || units === null || units === "") units = t.good;
+      if (scrap === undefined || scrap === null || scrap === "") scrap = t.scrap;
     }
+    if (!Number.isFinite(Number(units)) || Number(units) < 0 || !Number.isFinite(Number(scrap)) || Number(scrap) < 0) {
+      throw new ValidationError("Units produced and scrap must be 0 or more.");
+    }
+    const res = await pool.query(
+      `INSERT INTO pm_shift_handoffs (id, tenant_id, plant_id, shift_from, shift_to, handed_over_by, received_by, units_produced, scrap_units, notes, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+       RETURNING id, shift_from as "shiftFrom", shift_to as "shiftTo", handed_over_by as "handedOverBy", received_by as "receivedBy",
+                 units_produced as "unitsProduced", scrap_units as "scrapUnits", notes`,
+      [`SHF-${randomUUID().slice(0, 8).toUpperCase()}`, tid, scope, shiftFrom, shiftTo, handedOverBy, receivedBy,
+       Number(units), Number(scrap), String(input?.notes || "").trim() || null]
+    );
+    return res.rows[0];
   }
 
-  async getShiftPerformance(plantId?: string) {
-    return {
-      plantCode: plantId || "PLT-01",
-      shiftA: { output: "48,200 units", scrap: "380 units", oee: "88.4%", supervisor: "Thomas Sterling" },
-      shiftB: { output: "46,800 units", scrap: "410 units", oee: "86.1%", supervisor: "Chloe Dupuis" },
-      shiftC: { output: "44,500 units", scrap: "520 units", oee: "84.2%", supervisor: "Carlos Mendez" }
+  async getShiftPerformance(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const rows = (await pool.query(
+      `SELECT shift_code, SUM(good_units_produced)::int AS good, SUM(scrap_units_produced)::int AS scrap
+         FROM shift_logs
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id::text = $2::text) AND logged_at >= $3
+        GROUP BY shift_code`,
+      [tid, scope, startOfToday()]
+    )).rows;
+    const pick = (letter: string) => {
+      const matched = rows.filter((r: any) => new RegExp(`shift\\s*${letter}\\b`, "i").test(String(r.shift_code || "")));
+      const good = matched.reduce((s: number, r: any) => s + (Number(r.good) || 0), 0);
+      const scrap = matched.reduce((s: number, r: any) => s + (Number(r.scrap) || 0), 0);
+      return {
+        output: matched.length ? `${good.toLocaleString()} units` : "No output logged",
+        scrap: matched.length ? `${scrap.toLocaleString()} units` : "—",
+        oee: "N/A",
+        supervisor: null,
+      };
     };
+    return { plantCode: scope || "", date: startOfToday().toLocaleDateString("en-CA"), shiftA: pick("A"), shiftB: pick("B"), shiftC: pick("C") };
   }
 
-  async listDowntime(plantId?: string) {
-    const client = await pool.connect();
-    try {
-      const res = await client.query(`
-        SELECT id, reason_code as "reason", duration_minutes as "durationMins", 
-               (duration_minutes * 58.33)::int as "costUSD",
-               'Resolved' as status, created_at as "createdAt"
-        FROM downtime_logs
-        ORDER BY created_at DESC
-        LIMIT 20;
-      `);
-      return res.rows;
-    } finally {
-      client.release();
-    }
+  async listDowntime(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await this.pmPlantScope(tid, plantId);
+    const res = await pool.query(
+      `SELECT d.id, d.reason_code AS "reason", d.category,
+              ROUND(COALESCE(d.duration_minutes, EXTRACT(EPOCH FROM (COALESCE(d.end_time, NOW()) - d.start_time)) / 60.0)::numeric, 1) AS "durationMins",
+              CASE WHEN wc.hourly_rate IS NULL THEN NULL
+                   ELSE ROUND((COALESCE(d.duration_minutes, EXTRACT(EPOCH FROM (COALESCE(d.end_time, NOW()) - d.start_time)) / 60.0) / 60.0 * wc.hourly_rate)::numeric, 2)
+              END AS "costUSD",
+              CASE WHEN d.end_time IS NULL THEN 'Open' ELSE 'Resolved' END AS status,
+              pl.name AS "lineName", d.start_time AS "startTime", d.created_at AS "createdAt"
+         FROM downtime_logs d
+         LEFT JOIN production_lines pl ON pl.id = d.line_id
+         LEFT JOIN work_centers wc ON wc.id = pl.work_center_id
+        WHERE d.tenant_id = $1 AND ($2::text IS NULL OR d.plant_id::text = $2::text)
+        ORDER BY d.created_at DESC
+        LIMIT 20`,
+      [tid, scope]
+    );
+    return res.rows.map((r: any) => ({ ...r, durationMins: Number(r.durationMins), costUSD: r.costUSD === null ? null : Number(r.costUSD) }));
   }
 
   private async validateRecipeBomLinkage(
@@ -1868,7 +2004,7 @@ export class ProductionService {
           `SELECT b.id, b.bom_number, b.name, b.version, b.status, b.tenant_id, s.plant_id 
            FROM public.boms b
            LEFT JOIN public.skus s ON b.sku_id = s.id
-           WHERE b.sku_id = $1 AND (b.tenant_id = $2 OR b.tenant_id IS NULL) 
+           WHERE b.sku_id = $1 AND b.tenant_id = $2 
            ORDER BY b.is_default DESC, b.created_at DESC LIMIT 1;`,
           [skuId, tenantId]
         );
@@ -2004,7 +2140,7 @@ export class ProductionService {
         const defRtgRes = await client.query(
           `SELECT r.id, r.routing_code, r.status, r.tenant_id, r.plant_id 
            FROM public.routings r 
-           WHERE r.sku_id = $1 AND (r.tenant_id = $2 OR r.tenant_id IS NULL) 
+           WHERE r.sku_id = $1 AND r.tenant_id = $2 
            ORDER BY r.created_at DESC LIMIT 1;`,
           [skuId, tenantId]
         );
@@ -10867,7 +11003,7 @@ export class ProductionService {
           po.company_id as "companyId"
         FROM public.batches b
         LEFT JOIN public.production_orders po ON po.id = b.production_order_id
-        WHERE (b.id::text = $1 OR b.batch_number = $1) AND (b.tenant_id = $2 OR b.tenant_id IS NULL)
+        WHERE (b.id::text = $1 OR b.batch_number = $1) AND b.tenant_id = $2
         LIMIT 1;
       `, [batchId, tenantId]);
 
@@ -10881,7 +11017,7 @@ export class ProductionService {
       const checkRes = await client.query(`
         SELECT *
         FROM public.ccp_checks
-        WHERE id::text = $1 AND (tenant_id = $2 OR tenant_id IS NULL)
+        WHERE id::text = $1 AND tenant_id = $2
         FOR UPDATE;
       `, [checkId, tenantId]);
 
@@ -11203,7 +11339,7 @@ export class ProductionService {
           po.company_id as "companyId"
         FROM public.batches b
         LEFT JOIN public.production_orders po ON po.id = b.production_order_id
-        WHERE (b.id::text = $1 OR b.batch_number = $1) AND (b.tenant_id = $2 OR b.tenant_id IS NULL)
+        WHERE (b.id::text = $1 OR b.batch_number = $1) AND b.tenant_id = $2
         LIMIT 1;
       `, [batchId, tenantId]);
 
@@ -11224,12 +11360,12 @@ export class ProductionService {
       //    recording user are ignored: an operator must not be able to define the limits they are judged by.
       const specRes = input.specId
         ? await client.query(
-            `SELECT * FROM public.quality_specs WHERE id::text = $1 AND (tenant_id = $2 OR tenant_id IS NULL) LIMIT 1;`,
+            `SELECT * FROM public.quality_specs WHERE id::text = $1 AND tenant_id = $2 LIMIT 1;`,
             [input.specId, tenantId]
           )
         : await client.query(
             `SELECT * FROM public.quality_specs
-              WHERE sku_id = $1 AND (tenant_id = $2 OR tenant_id IS NULL)
+              WHERE sku_id = $1 AND tenant_id = $2
                 AND (LOWER(COALESCE(spec_id, '')) = LOWER($3) OR parameter_name ILIKE $4 OR parameter ILIKE $4)
               ORDER BY is_ccp DESC, updated_at DESC NULLS LAST LIMIT 1;`,
             [batch.skuId, tenantId, input.ccpCode, `%${input.ccpName || input.ccpCode}%`]

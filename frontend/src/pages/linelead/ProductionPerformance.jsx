@@ -61,6 +61,10 @@ export function ProductionPerformance() {
   // ─── Apply Target Override -> POST /api/v1/dashboards/linelead/performance/target-override
   const handleConfirmOverride = async (e) => {
     e.preventDefault();
+    if (!String(overrideReason || "").trim()) {
+      addToast("Please provide a reason for the target override.", "warning");
+      return;
+    }
     setApplyingOverride(true);
 
     try {
@@ -68,7 +72,7 @@ export function ProductionPerformance() {
         orderNumber: activeOrder.orderNumber,
         overrideTarget: Number(overrideTarget),
         calculatedRecoveryBPM,
-        reason: overrideReason
+        reason: String(overrideReason).trim()
       });
 
       setProductionOrders((prev) =>
@@ -88,22 +92,7 @@ export function ProductionPerformance() {
       addToast(res?.message || `Target override of ${overrideTarget.toLocaleString()} ${activeOrder.unit} applied to ${activeOrder.orderNumber}! New recovery speed: ${calculatedRecoveryBPM} BPM.`, "success");
       setIsOverrideModalOpen(false);
     } catch (err) {
-      setProductionOrders((prev) =>
-        prev.map((o) => {
-          if (o.id === activeOrder.id) {
-            return {
-              ...o,
-              targetQuantity: Number(overrideTarget),
-              targetSpeedBPM: calculatedRecoveryBPM > 0 ? calculatedRecoveryBPM : o.targetSpeedBPM
-            };
-          }
-          return o;
-        })
-      );
-
-      setIsOverrideActive(true);
-      addToast(`Target override of ${overrideTarget.toLocaleString()} ${activeOrder.unit} applied to ${activeOrder.orderNumber}! New recovery speed: ${calculatedRecoveryBPM} BPM.`, "success");
-      setIsOverrideModalOpen(false);
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to apply target override.", "error");
     } finally {
       setApplyingOverride(false);
     }
@@ -112,39 +101,28 @@ export function ProductionPerformance() {
   // ─── Reset Target Override -> POST /api/v1/dashboards/linelead/performance/reset-target-override
   const handleResetOverride = async () => {
     setResettingOverride(true);
-    const originalTarget = 24000;
 
     try {
       const res = await dashboardService.resetTargetOverride({ orderNumber: activeOrder.orderNumber });
-      setOverrideTarget(originalTarget);
-      setProductionOrders((prev) =>
-        prev.map((o) => {
-          if (o.id === activeOrder.id) {
-            return {
-              ...o,
-              targetQuantity: originalTarget
-            };
-          }
-          return o;
-        })
-      );
+      const resetTarget = Number(res?.targetQuantity ?? res?.data?.targetQuantity);
+      if (Number.isFinite(resetTarget)) {
+        setOverrideTarget(resetTarget);
+        setProductionOrders((prev) =>
+          prev.map((o) => {
+            if (o.id === activeOrder.id) {
+              return {
+                ...o,
+                targetQuantity: resetTarget
+              };
+            }
+            return o;
+          })
+        );
+      }
       setIsOverrideActive(false);
       addToast(res?.message || "Target override reset to standard master schedule target.", "info");
     } catch (err) {
-      setOverrideTarget(originalTarget);
-      setProductionOrders((prev) =>
-        prev.map((o) => {
-          if (o.id === activeOrder.id) {
-            return {
-              ...o,
-              targetQuantity: originalTarget
-            };
-          }
-          return o;
-        })
-      );
-      setIsOverrideActive(false);
-      addToast("Target override reset to standard master schedule target.", "info");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to reset target override.", "error");
     } finally {
       setResettingOverride(false);
     }

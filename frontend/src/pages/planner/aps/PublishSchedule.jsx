@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { usePlanning } from "../../../context/PlanningContext";
 import { useMasterData } from "../../../context/MasterDataContext";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import { Card } from "../../../components/common/Card";
 import { Badge } from "../../../components/common/Badge";
 import { Button } from "../../../components/common/Button";
@@ -25,8 +26,10 @@ import planningService from "../../../services/planningService";
 export function PublishSchedule() {
   const { scheduleVersions: ctxVersions = [], publishScheduleVersion, schedules = [] } = usePlanning();
   const { lines = [] } = useMasterData();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
   const navigate = useNavigate();
+  const currentUserName = currentRole?.user?.name || null;
 
   const [scheduleVersions, setScheduleVersions] = useState(ctxVersions);
   const [selectedVersion, setSelectedVersion] = useState(
@@ -111,7 +114,7 @@ export function PublishSchedule() {
     try {
       const res = await planningService.publishSchedule({
         versionId: selectedVersion,
-        publishedBy: "Alex Morgan (Plant Manager)"
+        publishedBy: currentUserName
       });
       
       setScheduleVersions((prev) =>
@@ -119,16 +122,13 @@ export function PublishSchedule() {
       );
 
       if (publishScheduleVersion) {
-        publishScheduleVersion(selectedVersion, "Alex Morgan (Plant Manager)");
+        publishScheduleVersion(selectedVersion, currentUserName);
       }
 
       addToast(res?.message || `Master Schedule ${selectedVersion} published and dispatched to plant floor!`, "success");
     } catch (err) {
-      console.warn("Publish schedule API fallback:", err.message);
-      setScheduleVersions((prev) =>
-        prev.map((v) => (v.versionId === selectedVersion ? { ...v, status: "Published" } : v))
-      );
-      addToast(`Master Schedule ${selectedVersion} published!`, "success");
+      console.warn("Publish schedule API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to publish master schedule.", "error");
     } finally {
       setIsPublishing(false);
     }

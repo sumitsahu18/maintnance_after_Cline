@@ -27,12 +27,15 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { useNavigate } from "react-router-dom";
 
 export function PMPlans() {
   const { pmPlans = [], addPMPlan, assets = [] } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
   const navigate = useNavigate();
+  const currentUserName = currentRole?.user?.name || "";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFrequency, setSelectedFrequency] = useState("All");
@@ -48,7 +51,7 @@ export function PMPlans() {
     name: "",
     targetAssetType: "Packaging & Bottling",
     linkedAssetId: "FM-001",
-    leadTechnician: "Marcus Vance",
+    leadTechnician: currentUserName,
     frequency: "Weekly / Monthly",
     description: "",
     estimatedLaborHoursPerMonth: 8.0,
@@ -96,7 +99,7 @@ export function PMPlans() {
       name: "",
       targetAssetType: "Packaging & Bottling",
       linkedAssetId: "FM-001",
-      leadTechnician: "Marcus Vance",
+      leadTechnician: currentUserName,
       frequency: "Weekly / Monthly",
       description: "",
       estimatedLaborHoursPerMonth: 8.0,
@@ -390,7 +393,7 @@ export function PMPlans() {
                 <div>
                   <span style={{ color: "var(--text-muted)", fontSize: "10px", fontWeight: 700, textTransform: "uppercase" }}>Lead Tech:</span>
                   <div style={{ fontWeight: 700, color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: "12px" }}>
-                    {plan.leadTechnician || "Marcus Vance"}
+                    {plan.leadTechnician || "—"}
                   </div>
                 </div>
 

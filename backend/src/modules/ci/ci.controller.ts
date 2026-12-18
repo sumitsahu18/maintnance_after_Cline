@@ -34,7 +34,7 @@ export class CIController {
   }
 
   async getInvestigation(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
-    const data = await ciService.getInvestigation(request.params.id);
+    const data = await ciService.getInvestigation(request.params.id, (request.user as any)?.tenantId);
     if (!data) {
       return reply.status(404).send({ success: false, message: "Investigation not found" });
     }
@@ -81,7 +81,7 @@ export class CIController {
   // ============================================================================
   async getEvidence(request: FastifyRequest<{ Querystring: { rcaId?: string } }>, reply: FastifyReply) {
     const rcaId = request.query?.rcaId;
-    const data = await ciService.listEvidence(rcaId);
+    const data = await ciService.listEvidence(rcaId, (request.user as any)?.tenantId);
     return reply.send(formatSuccess(data));
   }
 
@@ -140,7 +140,7 @@ export class CIController {
   // ============================================================================
   async getHypotheses(request: FastifyRequest<{ Querystring: { rcaId?: string } }>, reply: FastifyReply) {
     const rcaId = request.query?.rcaId;
-    const data = await ciService.listHypotheses(rcaId);
+    const data = await ciService.listHypotheses(rcaId, (request.user as any)?.tenantId);
     return reply.send(formatSuccess(data));
   }
 
@@ -277,7 +277,7 @@ export class CIController {
   }
 
   async getProject(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
-    const data = await ciService.getProject(request.params.id);
+    const data = await ciService.getProject(request.params.id, (request.user as any)?.tenantId);
     if (!data) {
       return reply.status(404).send({ success: false, message: "Project not found" });
     }

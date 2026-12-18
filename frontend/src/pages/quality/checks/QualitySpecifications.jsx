@@ -96,15 +96,14 @@ export function QualitySpecifications() {
       } else {
         await fetchSpecs();
       }
+      setShowModal(false);
+      setParamName("");
+      setRangeVal("");
+      addToast(`New product specification limit created for ${paramName}.`, "success");
     } catch (err) {
       console.warn("Create spec error:", err);
-      await fetchSpecs();
+      addToast(err?.response?.data?.message || err?.message || "Failed to create product specification limit.", "error");
     }
-
-    setShowModal(false);
-    setParamName("");
-    setRangeVal("");
-    addToast(`New product specification limit created for ${paramName}.`, "success");
   };
 
   const handleExportCSV = async () => {

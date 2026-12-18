@@ -5,77 +5,77 @@ import { formatSuccess } from "../../shared/utils/responseFormatter.js";
 export class DashboardsController {
   // Line Lead Dashboard
   async getLineLeadDashboard(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getLineLeadDashboard(request.user.tenantId);
+    const data = await dashboardsService.getLineLeadDashboard(request.user.tenantId, (request.query as any)?.plantId || (request.user as any).plantId);
     return reply.send(formatSuccess(data));
   }
 
   async getMaterialLog(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getMaterialLog(request.user.tenantId);
+    const data = await dashboardsService.getMaterialLog(request.user.tenantId, (request.user as any).plantId);
     return reply.send(formatSuccess(data));
   }
 
   async getQualityLog(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getQualityLog(request.user.tenantId);
+    const data = await dashboardsService.getQualityLog(request.user.tenantId, (request.user as any).plantId);
     return reply.send(formatSuccess(data));
   }
 
   async logQaSampleCheck(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.logQaSampleCheck(request.user.tenantId, body || {});
+    const data = await dashboardsService.logQaSampleCheck(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, "QA sample check logged successfully."));
   }
 
   async acknowledgeMicroStop(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.acknowledgeMicroStop(request.user.tenantId, body || {});
+    const data = await dashboardsService.acknowledgeMicroStop(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, "Micro-stop acknowledged & logged."));
   }
 
   async requestStockReplenishment(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.requestStockReplenishment(request.user.tenantId, body);
+    const data = await dashboardsService.requestStockReplenishment(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, "Stock replenishment request sent to Warehouse."));
   }
 
   async proposeLineSpeedUp(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.proposeLineSpeedUp(request.user.tenantId, body);
+    const data = await dashboardsService.proposeLineSpeedUp(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, "Line speed proposal submitted to Supervisor."));
   }
 
   async logBatchWeighing(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.logBatchIngredientWeighing(request.user.tenantId, body || {});
+    const data = await dashboardsService.logBatchIngredientWeighing(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async advanceRecipeStep(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.advanceRecipeStep(request.user.tenantId, body || {});
+    const data = await dashboardsService.advanceRecipeStep(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async logCcpCheck(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.logCcpCheck(request.user.tenantId, body || {});
+    const data = await dashboardsService.logCcpCheck(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async saveLineClearance(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.saveLineClearance(request.user.tenantId, body || {});
+    const data = await dashboardsService.saveLineClearance(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async saveSealVerification(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.saveSealVerification(request.user.tenantId, body || {});
+    const data = await dashboardsService.saveSealVerification(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async logWipConsumption(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.logWipConsumption(request.user.tenantId, body || {});
+    const data = await dashboardsService.logWipConsumption(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -86,19 +86,19 @@ export class DashboardsController {
   }
 
   async getKPIs(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getExecutiveKPIs((request.query as any)?.plantId || request.user.plantId);
+    const data = await dashboardsService.getExecutiveKPIs(request.user.tenantId, (request.query as any)?.plantId || request.user.plantId);
     return reply.send(formatSuccess(data));
   }
 
   // ─── H/B Management ─────────────────────────────────────────────────────────
   async getHbLogs(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getHbLogs(request.user.tenantId);
+    const data = await dashboardsService.getHbLogs(request.user.tenantId, (request.user as any).plantId);
     return reply.send(formatSuccess(data));
   }
 
   async saveHbRecord(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.saveHbRecord(request.user.tenantId, body);
+    const data = await dashboardsService.saveHbRecord(request.user.tenantId, body || {}, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -123,7 +123,7 @@ export class DashboardsController {
 
   async bulkReconcileShift(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.bulkReconcileShift(request.user.tenantId, body);
+    const data = await dashboardsService.bulkReconcileShift(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -166,25 +166,51 @@ export class DashboardsController {
 
   // ─── Changeover Control ───────────────────────────────────────────────────────
   async getChangeoverStatus(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getChangeoverStatus(request.user.tenantId);
+    const query = (request.query as any) || {};
+    const data = await dashboardsService.getChangeoverStatus(request.user.tenantId, {
+      lineId: query.lineId,
+      targetSkuId: query.targetSkuId,
+    });
     return reply.send(formatSuccess(data));
   }
 
   async startChangeover(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.startChangeover(request.user.tenantId, body);
+    const actor = {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    };
+    const data = await dashboardsService.startChangeover(request.user.tenantId, body, actor);
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async completeChangeoverStep(request: FastifyRequest, reply: FastifyReply) {
     const { stepId } = request.params as { stepId: string };
-    const data = await dashboardsService.completeChangeoverStep(request.user.tenantId, stepId);
+    const body = (request.body as any) || {};
+    const query = (request.query as any) || {};
+    const actor = {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    };
+    const data = await dashboardsService.completeChangeoverStep(
+      request.user.tenantId,
+      stepId,
+      { lineId: body.lineId || query.lineId },
+      actor
+    );
     return reply.send(formatSuccess(data, data.message));
   }
 
   async finishChangeover(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.finishChangeover(request.user.tenantId, body);
+    const actor = {
+      userId: request.user.userId,
+      name: (request.user as any).name,
+      email: request.user.email,
+    };
+    const data = await dashboardsService.finishChangeover(request.user.tenantId, body, actor);
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -214,27 +240,31 @@ export class DashboardsController {
 
   async swapStaffingStations(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.swapStaffingStations(request.user.tenantId, body);
+    const actor = { userId: request.user.userId, name: (request.user as any).name, email: request.user.email };
+    const data = await dashboardsService.swapStaffingStations(request.user.tenantId, body, actor);
     return reply.send(formatSuccess(data, data.message));
   }
 
   async requestReliefOperator(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.requestReliefOperator(request.user.tenantId, body);
+    const actor = { userId: request.user.userId, name: (request.user as any).name, email: request.user.email };
+    const data = await dashboardsService.requestReliefOperator(request.user.tenantId, body, actor);
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async reassignOperatorStation(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const body = (request.body as any) || {};
-    const data = await dashboardsService.reassignOperatorStation(request.user.tenantId, id, body);
+    const actor = { userId: request.user.userId, name: (request.user as any).name, email: request.user.email };
+    const data = await dashboardsService.reassignOperatorStation(request.user.tenantId, id, body, actor);
     return reply.send(formatSuccess(data, data.message));
   }
 
   async requestOperatorReplacement(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const body = (request.body as any) || {};
-    const data = await dashboardsService.requestOperatorReplacement(request.user.tenantId, id, body);
+    const actor = { userId: request.user.userId, name: (request.user as any).name, email: request.user.email };
+    const data = await dashboardsService.requestOperatorReplacement(request.user.tenantId, id, body, actor);
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -252,32 +282,32 @@ export class DashboardsController {
 
   async applyTargetOverride(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.applyTargetOverride(request.user.tenantId, body);
+    const data = await dashboardsService.applyTargetOverride(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async resetTargetOverride(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.resetTargetOverride(request.user.tenantId, body);
+    const data = await dashboardsService.resetTargetOverride(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   // ─── Schedule Recovery Management ──────────────────────────────────────────
   async getRecoveryStatus(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getRecoveryStatus(request.user.tenantId);
+    const data = await dashboardsService.getRecoveryStatus(request.user.tenantId, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data));
   }
 
   async activateCountermeasure(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const body = (request.body as any) || {};
-    const data = await dashboardsService.activateCountermeasure(request.user.tenantId, id, body);
+    const data = await dashboardsService.activateCountermeasure(request.user.tenantId, id, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async submitRecoveryProposal(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.submitRecoveryProposal(request.user.tenantId, body);
+    const data = await dashboardsService.submitRecoveryProposal(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -296,7 +326,8 @@ export class DashboardsController {
   async attachEscalationEvidence(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const body = (request.body as any) || {};
-    const data = await dashboardsService.attachEscalationEvidence(request.user.tenantId, id, body);
+    const actor = { userId: request.user.userId, name: (request.user as any).name, email: request.user.email };
+    const data = await dashboardsService.attachEscalationEvidence(request.user.tenantId, id, body, actor);
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -336,13 +367,13 @@ export class DashboardsController {
 
   // ─── Profile ───────────────────────────────────────────────────────────────
   async getUserProfile(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getUserProfile(request.user.tenantId);
+    const data = await dashboardsService.getUserProfile(request.user.tenantId, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data));
   }
 
   async updateUserProfile(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.updateUserProfile(request.user.tenantId, body);
+    const data = await dashboardsService.updateUserProfile(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -354,7 +385,7 @@ export class DashboardsController {
 
   async logOperatorMicroStop(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.logOperatorMicroStop(request.user.tenantId, body);
+    const data = await dashboardsService.logOperatorMicroStop(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -409,13 +440,13 @@ export class DashboardsController {
 
   async submitProductionLog(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.submitProductionLog(request.user.tenantId, body);
+    const data = await dashboardsService.submitProductionLog(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async logScrapDefect(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.logScrapDefect(request.user.tenantId, body);
+    const data = await dashboardsService.logScrapDefect(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -433,7 +464,7 @@ export class DashboardsController {
 
   async logOperatorDowntimeMicroStop(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.logOperatorDowntimeMicroStop(request.user.tenantId, body);
+    const data = await dashboardsService.logOperatorDowntimeMicroStop(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -445,13 +476,13 @@ export class DashboardsController {
 
   async submitQualityChecklist(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.submitQualityChecklist(request.user.tenantId, body);
+    const data = await dashboardsService.submitQualityChecklist(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async triggerQualityHold(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.triggerQualityHold(request.user.tenantId, body);
+    const data = await dashboardsService.triggerQualityHold(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -463,13 +494,13 @@ export class DashboardsController {
 
   async callWarehouseRunner(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.callWarehouseRunner(request.user.tenantId, body);
+    const data = await dashboardsService.callWarehouseRunner(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
   async submitMaterialRequisition(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.submitMaterialRequisition(request.user.tenantId, body);
+    const data = await dashboardsService.submitMaterialRequisition(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.code(201).send(formatSuccess(data, data.message));
   }
 
@@ -575,13 +606,13 @@ export class DashboardsController {
 
   // ─── Operator Profile ────────────────────────────────────────────────────────
   async getOperatorProfile(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getOperatorProfile(request.user.tenantId, request.user);
+    const data = await dashboardsService.getOperatorProfile(request.user.tenantId, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data));
   }
 
   async updateOperatorProfile(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.updateOperatorProfile(request.user.tenantId, body);
+    const data = await dashboardsService.updateOperatorProfile(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -799,7 +830,7 @@ export class DashboardsController {
   // ─── Operations Supervisor Production Performance ──────────────────────────
   async setSupervisorProductionSpeedLimit(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.setSupervisorProductionSpeedLimit(request.user.tenantId, body);
+    const data = await dashboardsService.setSupervisorProductionSpeedLimit(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -810,7 +841,7 @@ export class DashboardsController {
 
   async updateSupervisorProductionRun(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.updateSupervisorProductionRun(request.user.tenantId, body);
+    const data = await dashboardsService.updateSupervisorProductionRun(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -861,24 +892,24 @@ export class DashboardsController {
 
   async authorizeSupervisorRecoveryCountermeasure(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const data = await dashboardsService.authorizeSupervisorRecoveryCountermeasure(request.user.tenantId, id);
+    const data = await dashboardsService.authorizeSupervisorRecoveryCountermeasure(request.user.tenantId, id, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async authorizeAllSupervisorRecoveryCountermeasures(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.authorizeAllSupervisorRecoveryCountermeasures(request.user.tenantId);
+    const data = await dashboardsService.authorizeAllSupervisorRecoveryCountermeasures(request.user.tenantId, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async createSupervisorRecoveryCountermeasure(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await dashboardsService.createSupervisorRecoveryCountermeasure(request.user.tenantId, body);
+    const data = await dashboardsService.createSupervisorRecoveryCountermeasure(request.user.tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.status(201).send(formatSuccess(data.data, data.message));
   }
 
   async deleteSupervisorRecoveryCountermeasure(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const data = await dashboardsService.deleteSupervisorRecoveryCountermeasure(request.user.tenantId, id);
+    const data = await dashboardsService.deleteSupervisorRecoveryCountermeasure(request.user.tenantId, id, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -982,13 +1013,13 @@ export class DashboardsController {
 
   // ─── Operations Supervisor Profile ───────────────────────────────────────
   async getSupervisorProfile(request: FastifyRequest, reply: FastifyReply) {
-    const data = await dashboardsService.getSupervisorProfile(request.user.tenantId, request.user.userId);
+    const data = await dashboardsService.getSupervisorProfile(request.user.tenantId, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data));
   }
 
   async updateSupervisorProfile(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
-    const data = await dashboardsService.updateSupervisorProfile(request.user?.tenantId, request.user?.userId, body);
+    const data = await dashboardsService.updateSupervisorProfile(request.user.tenantId, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name }, body);
     return reply.send(formatSuccess(data, data.message));
   }
 
@@ -1023,35 +1054,35 @@ export class DashboardsController {
   async advanceProcessingRecipeStep(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.advanceProcessingRecipeStep(tenantId, body);
+    const data = await dashboardsService.advanceProcessingRecipeStep(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async weighProcessingIngredient(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.weighProcessingIngredient(tenantId, body);
+    const data = await dashboardsService.weighProcessingIngredient(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async logProcessingParameters(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.logProcessingParameters(tenantId, body);
+    const data = await dashboardsService.logProcessingParameters(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async signoffCcp(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.signoffCcp(tenantId, body);
+    const data = await dashboardsService.signoffCcp(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async completeBatchAndCreateWip(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.completeBatchAndCreateWip(tenantId, body);
+    const data = await dashboardsService.completeBatchAndCreateWip(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.status(201).send(formatSuccess(data, data.message));
   }
 
@@ -1059,35 +1090,35 @@ export class DashboardsController {
   async selectWipLotForPackaging(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.selectWipLotForPackaging(tenantId, body);
+    const data = await dashboardsService.selectWipLotForPackaging(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async consumePackagingMaterials(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.consumePackagingMaterials(tenantId, body);
+    const data = await dashboardsService.consumePackagingMaterials(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async logPackagingOutputCases(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.logPackagingOutputCases(tenantId, body);
+    const data = await dashboardsService.logPackagingOutputCases(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async verifySealAndLabel(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.verifySealAndLabel(tenantId, body);
+    const data = await dashboardsService.verifySealAndLabel(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.send(formatSuccess(data, data.message));
   }
 
   async finishRunAndCreateFgPallet(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body as any) || {};
     const tenantId = (request as any).user?.tenantId || (request as any).user?.tenant_id || "";
-    const data = await dashboardsService.finishRunAndCreateFgPallet(tenantId, body);
+    const data = await dashboardsService.finishRunAndCreateFgPallet(tenantId, body, { userId: request.user.userId, role: request.user.role, plantId: (request.user as any).plantId || null, email: (request.user as any).email, name: (request.user as any).name });
     return reply.status(201).send(formatSuccess(data, data.message));
   }
 }

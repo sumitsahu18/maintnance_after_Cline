@@ -62,9 +62,8 @@ export function AllergenChecks() {
       await fetchAudits();
       addToast(`Allergen clean audit cleared & approved in database for: ${name}`, "success");
     } catch (err) {
-      console.warn("Allergen API sync fallback:", err.message);
-      await fetchAudits();
-      addToast(`Allergen clean audit cleared & approved for: ${name}`, "success");
+      console.warn("Allergen API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || `Failed to clear allergen audit for ${name}.`, "error");
     } finally {
       setIsProcessing(false);
     }

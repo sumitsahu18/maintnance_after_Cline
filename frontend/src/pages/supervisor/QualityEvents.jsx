@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useQuality } from "../../context/QualityContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { Card } from "../../components/common/Card";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
@@ -19,7 +20,9 @@ import {
 
 export function QualityEvents() {
   const { qualityChecks, addQualityCheck, deviations } = useQuality();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "—";
 
   const [activeTab, setActiveTab] = useState("logs"); // "logs" | "holds" | "log-new"
   
@@ -43,7 +46,7 @@ export function QualityEvents() {
       checkType,
       samplePoint,
       status,
-      inspector: "Supervisor Sarah Jenkins",
+      inspector: currentUserName,
       parameters: [
         { name: "Brix Sugar Content", target: "11.8 ± 0.3 °Bx", actual: `${brix} °Bx`, status: status === "PASS" ? "PASS" : "FAIL" },
         { name: "pH Value", target: "3.65 - 3.85 pH", actual: `${pH} pH`, status: status === "PASS" ? "PASS" : "FAIL" },

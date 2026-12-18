@@ -19,10 +19,13 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 
 export function PartsRequestsPage() {
   const { partsRequests = [], updatePartsRequestStatus, spareParts = [], assets = [], requestSparePart } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -34,7 +37,7 @@ export function PartsRequestsPage() {
     assetId: "FM-001",
     workOrderId: "WO-2026-8891",
     urgency: "High",
-    requestedBy: "Marcus Vance"
+    requestedBy: currentUserName
   });
 
   const pendingCount = partsRequests.filter((r) => r.status === "Pending").length;

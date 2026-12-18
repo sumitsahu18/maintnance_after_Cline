@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { pool } from "../../config/database.js";
+import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { requireTenantId, resolvePlantId } from "../../shared/utils/tenantContext.js";
 import { notifyHandoff } from "../../shared/utils/notifyHandoff.js";
 
 export interface UserContext {
@@ -236,6 +238,31 @@ export interface CIReliabilityRecordEntity {
 const isUuid = (str?: string | null): boolean =>
   typeof str === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 
+// Ownership of a CI record by the caller's company (child records through their investigation).
+const CI_OWNER_SQL: Record<string, string> = {
+  rca: "SELECT 1 FROM ci_rca_investigations WHERE id::text = $1 AND tenant_id = $2::uuid",
+  evidence: "SELECT 1 FROM ci_rca_evidence e JOIN ci_rca_investigations r ON r.id::text = e.rca_id::text WHERE e.id::text = $1 AND r.tenant_id = $2::uuid",
+  hypothesis: "SELECT 1 FROM ci_rca_hypotheses h JOIN ci_rca_investigations r ON r.id::text = h.rca_id::text WHERE h.id::text = $1 AND r.tenant_id = $2::uuid",
+  capa: "SELECT 1 FROM ci_capa_actions WHERE id::text = $1 AND tenant_id = $2::uuid",
+  loss: "SELECT 1 FROM ci_losses WHERE id::text = $1 AND tenant_id = $2::uuid",
+  project: "SELECT 1 FROM ci_projects WHERE id::text = $1 AND tenant_id = $2::uuid",
+  standard: "SELECT 1 FROM ci_standards WHERE id::text = $1 AND tenant_id = $2::uuid",
+  solution: "SELECT 1 FROM ci_verified_solutions WHERE id::text = $1 AND tenant_id = $2::uuid",
+  capex: "SELECT 1 FROM ci_capex_projects WHERE id::text = $1 AND tenant_id = $2::uuid",
+};
+const CI_LABEL: Record<string, string> = {
+  rca: "RCA investigation", evidence: "Evidence", hypothesis: "Hypothesis", capa: "CAPA action", loss: "Loss record",
+  project: "CI project", standard: "Standard", solution: "Verified solution", capex: "CapEx project",
+};
+async function assertCiOwned(kind: string, id: any, tenantId?: string | null): Promise<string> {
+  const tid = requireTenantId(tenantId);
+  const ref = String(id ?? "").trim();
+  if (!ref) throw new ValidationError(`${CI_LABEL[kind]} id is required.`);
+  const r = await pool.query(CI_OWNER_SQL[kind], [ref, tid]);
+  if (!r.rowCount) throw new NotFoundError(CI_LABEL[kind], `${CI_LABEL[kind]} "${ref}" was not found for this company`);
+  return tid;
+}
+
 export class CIService {
   // ============================================================================
   // AUDIT LOG HELPER
@@ -285,6 +312,8 @@ export class CIService {
     if (validTenant) {
       whereConditions.push(`tenant_id = $${idx++}::uuid`);
       params.push(validTenant);
+    } else {
+      whereConditions.push("false");
     }
     if (isPlantFilter) {
       whereConditions.push(`plant_id = $${idx++}`);
@@ -308,7 +337,7 @@ export class CIService {
       stageLossClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(" AND ")} AND ${stageCond}` : `WHERE ${stageCond}`;
     }
 
-    const tenantOnlyClause = validTenant ? `WHERE tenant_id = $1::uuid` : "";
+    const tenantOnlyClause = validTenant ? `WHERE tenant_id = $1::uuid` : "WHERE false";
     const tenantOnlyParams = validTenant ? [validTenant] : [];
 
     // Projects savings
@@ -524,6 +553,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
       query += ` AND plant_id = $${idx++}`;
@@ -538,13 +569,15 @@ export class CIService {
     return res.rows.map(this.mapInvestigation);
   }
 
-  async getInvestigation(id: string): Promise<RCAInvestigationEntity | undefined> {
-    const res = await pool.query("SELECT * FROM ci_rca_investigations WHERE id = $1", [id]);
+  async getInvestigation(id: string, tenantId?: string | null): Promise<RCAInvestigationEntity | undefined> {
+    if (!isUuid(tenantId)) return undefined;
+    const res = await pool.query("SELECT * FROM ci_rca_investigations WHERE id = $1 AND tenant_id = $2::uuid", [id, tenantId]);
     if (res.rows.length === 0) return undefined;
     return this.mapInvestigation(res.rows[0]);
   }
 
   async createInvestigation(data: Partial<RCAInvestigationEntity>, userContext?: UserContext): Promise<RCAInvestigationEntity> {
+    if (!String(data?.title || "").trim()) throw new ValidationError("Investigation title is required.");
     const year = new Date().getFullYear();
     const seqRes = await pool.query(
       `SELECT COALESCE(MAX(CAST(substring(id FROM '^RCA-[0-9]{4}-([0-9]+)$') AS INTEGER)), 0) AS max_seq
@@ -555,7 +588,7 @@ export class CIService {
     const nextSeq = Number(seqRes.rows[0]?.max_seq || 0) + 1;
     const newId = data.id || `RCA-${year}-${String(nextSeq).padStart(3, "0")}`;
     const userName = userContext?.userName || "Lead CI Engineer";
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
 
     const res = await pool.query(
       `INSERT INTO ci_rca_investigations (
@@ -567,7 +600,7 @@ export class CIService {
       RETURNING *`,
       [
         newId,
-        data.plantId || userContext?.plantId || "PLT-01",
+        data.plantId || userContext?.plantId || (await resolvePlantId(tId)),
         data.title || "Investigation",
         data.stage || "PACKAGING",
         data.assetId || "",
@@ -604,6 +637,7 @@ export class CIService {
   }
 
   async updateInvestigation(id: string, data: Partial<RCAInvestigationEntity>, userContext?: UserContext): Promise<RCAInvestigationEntity> {
+    await assertCiOwned("rca", id, userContext?.tenantId);
     const current = await this.getInvestigation(id);
     if (!current) throw new Error(`RCA Investigation ${id} not found`);
 
@@ -656,6 +690,7 @@ export class CIService {
   }
 
   async advanceInvestigationPhase(id: string, nextPhase: string, userContext?: UserContext): Promise<RCAInvestigationEntity> {
+    await assertCiOwned("rca", id, userContext?.tenantId);
     let newStatus: string | undefined;
     if (nextPhase === "Occurrence Cause" || nextPhase === "Escape Cause") {
       newStatus = "Root Cause Validated";
@@ -690,6 +725,7 @@ export class CIService {
   }
 
   async deleteInvestigation(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("rca", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     const client = await pool.connect();
     try {
@@ -705,8 +741,8 @@ export class CIService {
       await client.query("DELETE FROM ci_rca_hypotheses WHERE rca_id = $1", [id]);
       await client.query("UPDATE ci_capa_actions SET rca_id = NULL WHERE rca_id = $1", [id]);
       await client.query(
-        tenantId ? "DELETE FROM ci_rca_investigations WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_rca_investigations WHERE id = $1",
-        tenantId ? [id, tenantId] : [id]
+        "DELETE FROM ci_rca_investigations WHERE id = $1 AND tenant_id = $2",
+        [id, tenantId]
       );
       await client.query("COMMIT");
     } catch (e) {
@@ -835,12 +871,13 @@ export class CIService {
     };
   }
 
-  async listEvidence(rcaId?: string): Promise<RcaEvidenceEntity[]> {
+  async listEvidence(rcaId?: string, tenantId?: string | null): Promise<RcaEvidenceEntity[]> {
     await this.ensureEvidenceColumns();
-    let query = "SELECT * FROM ci_rca_evidence";
-    const params: any[] = [];
+    if (!isUuid(tenantId)) return [];
+    let query = "SELECT e.* FROM ci_rca_evidence e JOIN ci_rca_investigations r ON r.id::text = e.rca_id::text AND r.tenant_id = $1::uuid";
+    const params: any[] = [tenantId];
     if (rcaId && rcaId !== "ALL") {
-      query += " WHERE rca_id = $1";
+      query += " WHERE e.rca_id = $2";
       params.push(rcaId);
     }
     query += " ORDER BY created_at DESC";
@@ -851,8 +888,9 @@ export class CIService {
   async createEvidence(data: Partial<RcaEvidenceEntity>, userContext?: UserContext): Promise<RcaEvidenceEntity> {
     await this.ensureEvidenceColumns();
     if (!data.rcaId) {
-      throw new Error("Related Investigation (rcaId) is required");
+      throw new ValidationError("Related Investigation (rcaId) is required");
     }
+    await assertCiOwned("rca", data.rcaId, userContext?.tenantId);
     const seq = await pool.query(
       `SELECT COALESCE(MAX(CAST(substring(id FROM '^EVD-([0-9]+)$') AS INTEGER)), 0) AS max_seq FROM ci_rca_evidence`
     );
@@ -902,6 +940,7 @@ export class CIService {
   }
 
   async updateEvidence(id: string, data: Partial<RcaEvidenceEntity>, userContext?: UserContext): Promise<RcaEvidenceEntity> {
+    await assertCiOwned("evidence", id, userContext?.tenantId);
     await this.ensureEvidenceColumns();
     const existingRes = await pool.query("SELECT * FROM ci_rca_evidence WHERE id = $1", [id]);
     if (existingRes.rows.length === 0) {
@@ -973,12 +1012,11 @@ export class CIService {
   }
 
   async deleteEvidence(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("evidence", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId
-        ? "DELETE FROM ci_rca_evidence e USING ci_rca_investigations r WHERE e.id = $1 AND e.rca_id = r.id AND r.tenant_id = $2"
-        : "DELETE FROM ci_rca_evidence WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_rca_evidence e USING ci_rca_investigations r WHERE e.id = $1 AND e.rca_id = r.id AND r.tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1008,19 +1046,23 @@ export class CIService {
     };
   }
 
-  async listHypotheses(rcaId?: string): Promise<RcaHypothesisEntity[]> {
-    let query = "SELECT * FROM ci_rca_hypotheses";
-    const params: any[] = [];
+  async listHypotheses(rcaId?: string, tenantId?: string | null): Promise<RcaHypothesisEntity[]> {
+    if (!isUuid(tenantId)) return [];
+    let query = "SELECT h.* FROM ci_rca_hypotheses h JOIN ci_rca_investigations r ON r.id::text = h.rca_id::text AND r.tenant_id = $1::uuid";
+    const params: any[] = [tenantId];
     if (rcaId && rcaId !== "ALL") {
-      query += " WHERE rca_id = $1";
+      query += " WHERE h.rca_id = $2";
       params.push(rcaId);
     }
-    query += " ORDER BY created_at ASC";
+    query += " ORDER BY h.created_at ASC";
     const res = await pool.query(query, params);
     return res.rows.map(this.mapHypothesis);
   }
 
   async createHypothesis(data: Partial<RcaHypothesisEntity>, userContext?: UserContext): Promise<RcaHypothesisEntity> {
+    if (!String(data?.statement || "").trim()) throw new ValidationError("Hypothesis statement is required.");
+    if (!data.rcaId) throw new ValidationError("Related Investigation (rcaId) is required");
+    await assertCiOwned("rca", data.rcaId, userContext?.tenantId);
     const seq = await pool.query("SELECT COUNT(*) FROM ci_rca_hypotheses");
     const count = Number(seq.rows[0].count) + 1;
     const newId = data.id || `HYP-${String(count).padStart(2, "0")}`;
@@ -1060,6 +1102,7 @@ export class CIService {
     evidenceResult?: string,
     userContext?: UserContext
   ): Promise<RcaHypothesisEntity> {
+    await assertCiOwned("hypothesis", id, userContext?.tenantId);
     const timestamp = new Date().toISOString().substring(0, 16).replace("T", " ");
     const userName = userContext?.userName || "Lead CI Engineer";
 
@@ -1098,12 +1141,11 @@ export class CIService {
   }
 
   async deleteHypothesis(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("hypothesis", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId
-        ? "DELETE FROM ci_rca_hypotheses h USING ci_rca_investigations r WHERE h.id = $1 AND h.rca_id = r.id AND r.tenant_id = $2"
-        : "DELETE FROM ci_rca_hypotheses WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_rca_hypotheses h USING ci_rca_investigations r WHERE h.id = $1 AND h.rca_id = r.id AND r.tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1171,6 +1213,8 @@ export class CIService {
     if (isUuid(filters?.tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(filters!.tenantId);
+    } else {
+      query += " AND false";
     }
     if (filters?.rcaId && filters.rcaId !== "ALL") {
       query += ` AND rca_id = $${idx++}`;
@@ -1199,6 +1243,8 @@ export class CIService {
   }
 
   async createCapaAction(data: Partial<CapaActionEntity>, userContext?: UserContext): Promise<CapaActionEntity> {
+    if (!String(data?.description || "").trim()) throw new ValidationError("CAPA description is required.");
+    if (data.rcaId) await assertCiOwned("rca", data.rcaId, userContext?.tenantId);
     await this.ensureCapaColumns();
     const year = new Date().getFullYear();
     const seq = await pool.query(
@@ -1209,7 +1255,7 @@ export class CIService {
     );
     const nextSeq = Number(seq.rows[0]?.max_seq || 0) + 1;
     const newId = data.id || `CAPA-${year}-${String(nextSeq).padStart(3, "0")}`;
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
     const creator = data.createdBy || userContext?.userName || "Lead CI Engineer";
 
     const res = await pool.query(
@@ -1270,6 +1316,7 @@ export class CIService {
     data: Partial<CapaActionEntity>,
     userContext?: UserContext
   ): Promise<CapaActionEntity> {
+    await assertCiOwned("capa", id, userContext?.tenantId);
     await this.ensureCapaColumns();
     const existingRes = await pool.query("SELECT * FROM ci_capa_actions WHERE id = $1", [id]);
     if (existingRes.rows.length === 0) throw new Error(`CAPA Action ${id} not found`);
@@ -1356,6 +1403,7 @@ export class CIService {
     evidenceNotes?: string,
     userContext?: UserContext
   ): Promise<CapaActionEntity> {
+    await assertCiOwned("capa", id, userContext?.tenantId);
     await this.ensureCapaColumns();
     const existingRes = await pool.query("SELECT * FROM ci_capa_actions WHERE id = $1", [id]);
     if (existingRes.rows.length === 0) throw new Error(`CAPA Action ${id} not found`);
@@ -1408,6 +1456,7 @@ export class CIService {
     verificationNotes?: string,
     returnStatus?: string
   ): Promise<CapaActionEntity> {
+    await assertCiOwned("capa", id, userContext?.tenantId);
     await this.ensureCapaColumns();
     const timestamp = new Date().toISOString().substring(0, 16).replace("T", " ");
     const userName = userContext?.userName || "Lead CI Engineer";
@@ -1442,10 +1491,11 @@ export class CIService {
   }
 
   async deleteCapaAction(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("capa", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId ? "DELETE FROM ci_capa_actions WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_capa_actions WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_capa_actions WHERE id = $1 AND tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1526,6 +1576,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
       query += ` AND plant_id = $${idx++}`;
@@ -1546,13 +1598,14 @@ export class CIService {
   }
 
   async createLoss(data: Partial<CILossEntity>, userContext?: UserContext): Promise<CILossEntity> {
+    if (!String(data?.eventName || "").trim()) throw new ValidationError("Loss event description is required.");
     await this.ensureLossColumns();
     const seq = await pool.query(
       `SELECT COALESCE(MAX(CAST(SUBSTRING(id FROM 'LOSS-([0-9]+)') AS INTEGER)), 0) AS max_num FROM ci_losses WHERE id ~ '^LOSS-[0-9]+$'`
     );
     const nextNum = Number(seq.rows[0]?.max_num || 0) + 1;
     const newId = data.id || `LOSS-${String(nextNum).padStart(2, "0")}`;
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
     const reportedBy = data.reportedBy || userContext?.userName || null;
 
     const res = await pool.query(
@@ -1573,7 +1626,7 @@ export class CIService {
       [
         newId,
         data.category || "Downtime Loss",
-        data.plantId || userContext?.plantId || "PLT-01",
+        data.plantId || userContext?.plantId || (await resolvePlantId(tId)),
         data.lineId || "",
         data.lineName || null,
         data.assetId || "",
@@ -1616,10 +1669,11 @@ export class CIService {
   }
 
   async deleteLoss(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("loss", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId ? "DELETE FROM ci_losses WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_losses WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_losses WHERE id = $1 AND tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1698,6 +1752,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (plantId && plantId !== "ALL") {
       query += ` AND plant_id = $${idx++}`;
@@ -1708,17 +1764,19 @@ export class CIService {
     return res.rows.map(this.mapProject);
   }
 
-  async getProject(id: string): Promise<CIProjectEntity | undefined> {
-    const res = await pool.query("SELECT * FROM ci_projects WHERE id = $1", [id]);
+  async getProject(id: string, tenantId?: string | null): Promise<CIProjectEntity | undefined> {
+    if (!isUuid(tenantId)) return undefined;
+    const res = await pool.query("SELECT * FROM ci_projects WHERE id = $1 AND tenant_id = $2::uuid", [id, tenantId]);
     if (res.rows.length === 0) return undefined;
     return this.mapProject(res.rows[0]);
   }
 
   async createProject(input: Partial<CIProjectEntity>, userContext?: UserContext): Promise<CIProjectEntity> {
+    if (!String(input?.name || "").trim()) throw new ValidationError("Project title is required.");
     const seq = await pool.query("SELECT COUNT(*) FROM ci_projects");
     const count = Number(seq.rows[0].count) + 1;
     const newId = input.id || `PRJ-CI-${String(count).padStart(3, "0")}`;
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
 
     const res = await pool.query(
       `INSERT INTO ci_projects (
@@ -1733,20 +1791,20 @@ export class CIService {
         newId,
         input.name || "Continuous Improvement Kaizen Event",
         input.type || "Kaizen Event",
-        input.plantId || userContext?.plantId || "PLT-01",
-        input.lineId || "LIN-01",
+        input.plantId || userContext?.plantId || (await resolvePlantId(tId)),
+        input.lineId || "",
         input.assetId || null,
         input.linkedRcaId || null,
-        input.sponsor || "Operations Director",
+        input.sponsor || "",
         input.owner || userContext?.userName || "Lead CI Engineer",
         input.startDate || new Date().toISOString().substring(0, 10),
         input.targetDate || new Date(Date.now() + 60 * 86400000).toISOString().substring(0, 10),
         input.status || "In Progress",
-        Number(input.progress) || 10,
+        Number(input.progress) || 0,
         input.baselineMetric || "Baseline TBD",
         input.targetMetric || "Target TBD",
         input.currentMetric || input.baselineMetric || "Initial",
-        Number(input.projectedSavingsAnnual) || 15000,
+        Number(input.projectedSavingsAnnual) || 0,
         Number(input.realizedSavingsYTD) || 0,
         input.benefitStatus || "Draft",
         input.lockedBy || null,
@@ -1769,6 +1827,7 @@ export class CIService {
   }
 
   async updateProject(id: string, input: Partial<CIProjectEntity>, userContext?: UserContext): Promise<CIProjectEntity> {
+    await assertCiOwned("project", id, userContext?.tenantId);
     const current = await this.getProject(id);
     if (!current) throw new Error(`Project ${id} not found`);
 
@@ -1820,10 +1879,11 @@ export class CIService {
   }
 
   async deleteProject(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("project", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId ? "DELETE FROM ci_projects WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_projects WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_projects WHERE id = $1 AND tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -1837,6 +1897,7 @@ export class CIService {
   }
 
   async verifyAndLockBenefit(id: string, userContext?: UserContext): Promise<CIProjectEntity> {
+    await assertCiOwned("project", id, userContext?.tenantId);
     const timestamp = new Date().toISOString().substring(0, 16).replace("T", " ");
     const userName = userContext?.userName || "Plant Director";
 
@@ -1866,6 +1927,7 @@ export class CIService {
   }
 
   async unlockBenefit(id: string, justification: string, userContext?: UserContext): Promise<CIProjectEntity> {
+    await assertCiOwned("project", id, userContext?.tenantId);
     const userName = userContext?.userName || "Lead CI";
 
     const res = await pool.query(
@@ -1942,6 +2004,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (plantId && plantId !== "ALL") {
       query += ` AND plant_id = $${idx++}`;
@@ -1961,7 +2025,7 @@ export class CIService {
     const seq = await pool.query("SELECT COUNT(*) FROM ci_standards");
     const count = Number(seq.rows[0].count) + 1;
     const newId = data.id || `STD-SOP-${String(count).padStart(3, "0")}`;
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
 
     const res = await pool.query(
       `INSERT INTO ci_standards (
@@ -1975,8 +2039,8 @@ export class CIService {
         data.title || "Controlled Operating Procedure",
         data.type || "Controlled SOP",
         data.version || "v1.0",
-        data.plantId || userContext?.plantId || "PLT-01",
-        data.lineId || "LIN-01",
+        data.plantId || userContext?.plantId || (await resolvePlantId(tId)),
+        data.lineId || null,
         data.assetId || null,
         data.sourceProjectId || null,
         data.sourceRcaId || null,
@@ -2003,6 +2067,7 @@ export class CIService {
   }
 
   async updateStandard(id: string, data: Partial<CIStandardEntity>, userContext?: UserContext): Promise<CIStandardEntity> {
+    await assertCiOwned("standard", id, userContext?.tenantId);
     const currentRes = await pool.query("SELECT * FROM ci_standards WHERE id = $1", [id]);
     if (currentRes.rows.length === 0) throw new Error(`Standard ${id} not found`);
     const current = this.mapStandard(currentRes.rows[0]);
@@ -2035,10 +2100,11 @@ export class CIService {
   }
 
   async deleteStandard(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("standard", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId ? "DELETE FROM ci_standards WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_standards WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_standards WHERE id = $1 AND tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -2080,6 +2146,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (assetId && assetId !== "ALL") {
       query += ` AND asset_id = $${idx++}`;
@@ -2100,7 +2168,7 @@ export class CIService {
     const seq = await pool.query("SELECT COUNT(*) FROM ci_verified_solutions");
     const count = Number(seq.rows[0].count) + 1;
     const newId = data.id || `VS-${String(count).padStart(3, "0")}`;
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
 
     const res = await pool.query(
       `INSERT INTO ci_verified_solutions (
@@ -2140,10 +2208,11 @@ export class CIService {
   }
 
   async deleteSolution(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("solution", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId ? "DELETE FROM ci_verified_solutions WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_verified_solutions WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_verified_solutions WHERE id = $1 AND tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -2189,6 +2258,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (plantId && plantId !== "ALL") {
       query += ` AND plant_id = $${idx++}`;
@@ -2204,7 +2275,7 @@ export class CIService {
     const count = Number(seq.rows[0].count) + 1;
     const year = new Date().getFullYear();
     const newId = data.id || `CPX-${year}-${String(count).padStart(3, "0")}`;
-    const tId = isUuid(userContext?.tenantId) ? userContext!.tenantId : null;
+    const tId = requireTenantId(userContext?.tenantId);
 
     const res = await pool.query(
       `INSERT INTO ci_capex_projects (
@@ -2217,8 +2288,8 @@ export class CIService {
       [
         newId,
         data.name || "Engineering Redesign Capex",
-        data.plantId || userContext?.plantId || "PLT-01",
-        data.lineId || "LIN-01",
+        data.plantId || userContext?.plantId || (await resolvePlantId(tId)),
+        data.lineId || "",
         data.assetId || "AST-001",
         data.linkedRcaId || null,
         data.linkedProjectId || null,
@@ -2249,10 +2320,11 @@ export class CIService {
   }
 
   async deleteCapex(id: string, userContext?: UserContext): Promise<{ id: string; message: string }> {
+    await assertCiOwned("capex", id, userContext?.tenantId);
     const tenantId = userContext?.tenantId;
     await pool.query(
-      tenantId ? "DELETE FROM ci_capex_projects WHERE id = $1 AND tenant_id = $2" : "DELETE FROM ci_capex_projects WHERE id = $1",
-      tenantId ? [id, tenantId] : [id]
+      "DELETE FROM ci_capex_projects WHERE id = $1 AND tenant_id = $2",
+      [id, tenantId]
     );
     await this.logAudit({
       tenantId: userContext?.tenantId,
@@ -2298,6 +2370,8 @@ export class CIService {
     if (isUuid(tenantId)) {
       query += ` AND tenant_id = $${idx++}::uuid`;
       params.push(tenantId);
+    } else {
+      query += " AND false";
     }
     if (plantId && plantId !== "ALL" && plantId !== "PLT-01") {
       query += ` AND plant_id = $${idx++}`;
@@ -2317,31 +2391,25 @@ export class CIService {
   }
 
   async launchRcaFromBadActor(assetId: string, userContext?: UserContext): Promise<RCAInvestigationEntity> {
-    const relRes = await pool.query("SELECT * FROM ci_reliability_records WHERE asset_id = $1 LIMIT 1", [assetId]);
+    const tenantForAsset = requireTenantId(userContext?.tenantId);
+    const relRes = await pool.query("SELECT * FROM ci_reliability_records WHERE asset_id = $1 AND tenant_id = $2::uuid LIMIT 1", [assetId, tenantForAsset]);
     let asset = relRes.rows[0];
 
     if (!asset) {
-      const assetDb = await pool.query("SELECT * FROM assets WHERE id::text = $1 OR asset_code = $1 LIMIT 1", [assetId]);
-      if (assetDb.rows[0]) {
-        const a = assetDb.rows[0];
-        asset = {
-          asset_id: a.asset_code || a.id,
-          asset_name: a.name,
-          line_id: a.line_id || "LIN-01",
-          line_name: "Line 1 — Production",
-          plant_id: a.plant_id || "PLT-01",
-          bad_actor_reason: "High failure rate trigger",
-        };
-      } else {
-        asset = {
-          asset_id: assetId,
-          asset_name: `Asset ${assetId}`,
-          line_id: "LIN-01",
-          line_name: "Line 1 — Bottling",
-          plant_id: userContext?.plantId || "PLT-01",
-          bad_actor_reason: "Repeat breakdown trigger",
-        };
-      }
+      const assetDb = await pool.query("SELECT * FROM assets WHERE (id::text = $1 OR asset_code = $1) AND tenant_id = $2::uuid LIMIT 1", [assetId, tenantForAsset]);
+      const a = assetDb.rows[0];
+      if (!a) throw new NotFoundError("Asset", `Asset "${assetId}" was not found for this company`);
+      const ln = a.line_id
+        ? (await pool.query("SELECT name FROM production_lines WHERE id::text = $1::text AND tenant_id = $2::uuid LIMIT 1", [a.line_id, tenantForAsset])).rows[0]
+        : null;
+      asset = {
+        asset_id: a.asset_code || a.id,
+        asset_name: a.name,
+        line_id: a.line_id || null,
+        line_name: ln?.name || null,
+        plant_id: a.plant_id || userContext?.plantId || null,
+        bad_actor_reason: "Raised from bad-actor list",
+      };
     }
 
     const created = await this.createInvestigation(
@@ -2377,9 +2445,11 @@ export class CIService {
   async getResponsibleUsers(userContext?: UserContext) {
     const params: any[] = [];
     let tenantClause = "";
-    if (userContext?.tenantId) {
-      params.push(userContext.tenantId);
+    if (isUuid(userContext?.tenantId)) {
+      params.push(userContext!.tenantId);
       tenantClause = `AND u.tenant_id = $${params.length}`;
+    } else {
+      tenantClause = "AND false";
     }
 
     const res = await pool.query(

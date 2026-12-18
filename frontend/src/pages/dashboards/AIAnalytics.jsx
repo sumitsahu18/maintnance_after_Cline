@@ -57,17 +57,17 @@ export function AIAnalytics() {
   const [isTyping, setIsTyping] = useState(false);
 
   const handleApproveInsight = async (insightId) => {
-    setInsights((prev) =>
-      prev.map((ins) =>
-        ins.id === insightId ? { ...ins, approvalStatus: "Approved by Operator - Action Dispatched" } : ins
-      )
-    );
     try {
       await aiService.approveInsight(insightId);
-    } catch {
-      // Keep optimistic UI update
+      setInsights((prev) =>
+        prev.map((ins) =>
+          ins.id === insightId ? { ...ins, approvalStatus: "Approved by Operator - Action Dispatched" } : ins
+        )
+      );
+      addToast("AI Recommendation Approved: Action successfully dispatched to Line PLC & CMMS.", "success");
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to approve AI recommendation.", "error");
     }
-    addToast("AI Recommendation Approved: Action successfully dispatched to Line PLC & CMMS.", "success");
   };
 
   const handleRejectInsight = async (insightId) => {

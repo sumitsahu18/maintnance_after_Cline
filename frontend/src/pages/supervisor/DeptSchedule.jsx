@@ -88,41 +88,41 @@ export function DeptSchedule() {
   };
 
   const handleAuthorize = async (id) => {
-    setSchedules(prev =>
-      prev.map(s => (s.id === id || s.orderId === id) ? { ...s, status: "Running" } : s)
-    );
     try {
       const res = await dashboardService.authorizeSupervisorDeptSchedule(id);
+      setSchedules(prev =>
+        prev.map(s => (s.id === id || s.orderId === id) ? { ...s, status: "Running" } : s)
+      );
       addToast(res?.message || `Schedule run authorized for execution.`, "success");
       fetchSchedules();
     } catch (err) {
-      addToast(`Schedule run authorized for execution.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to authorize schedule run.", "error");
     }
   };
 
   const handlePause = async (id) => {
-    setSchedules(prev =>
-      prev.map(s => (s.id === id || s.orderId === id) ? { ...s, status: "Paused" } : s)
-    );
     try {
       const res = await dashboardService.pauseSupervisorDeptSchedule(id);
+      setSchedules(prev =>
+        prev.map(s => (s.id === id || s.orderId === id) ? { ...s, status: "Paused" } : s)
+      );
       addToast(res?.message || `Schedule run paused by Supervisor.`, "warning");
       fetchSchedules();
     } catch (err) {
-      addToast(`Schedule run paused by Supervisor.`, "warning");
+      addToast(err?.response?.data?.message || err?.message || "Failed to pause schedule run.", "error");
     }
   };
 
   const handleResume = async (id) => {
-    setSchedules(prev =>
-      prev.map(s => (s.id === id || s.orderId === id) ? { ...s, status: "Running" } : s)
-    );
     try {
       const res = await dashboardService.resumeSupervisorDeptSchedule(id);
+      setSchedules(prev =>
+        prev.map(s => (s.id === id || s.orderId === id) ? { ...s, status: "Running" } : s)
+      );
       addToast(res?.message || `Schedule run resumed to active state.`, "success");
       fetchSchedules();
     } catch (err) {
-      addToast(`Schedule run resumed to active state.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to resume schedule run.", "error");
     }
   };
 

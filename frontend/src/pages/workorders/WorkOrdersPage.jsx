@@ -24,6 +24,7 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 
 export function WorkOrdersPage() {
   const location = useLocation();
@@ -32,7 +33,9 @@ export function WorkOrdersPage() {
   const viewIdParam = searchParams.get("view");
 
   const { workOrders = [], addWorkOrder, updateWorkOrderStatus, addWorkOrderComment, assets = [], failureCodes = [] } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "";
 
   // Determine active tab based on route
   const getInitialTab = () => {
@@ -75,7 +78,7 @@ export function WorkOrdersPage() {
     type: "Corrective",
     priority: "P2 - High",
     department: "Packaging",
-    assignedTechnician: "Marcus Vance (Maintenance Lead)",
+    assignedTechnician: currentUserName,
     failureCode: "MEC-004",
     symptom: "",
     description: "",
@@ -133,7 +136,7 @@ export function WorkOrdersPage() {
       type: "Corrective",
       priority: "P2 - High",
       department: "Packaging",
-      assignedTechnician: "Marcus Vance (Maintenance Lead)",
+      assignedTechnician: currentUserName,
       failureCode: "MEC-004",
       symptom: "",
       description: "",
@@ -153,7 +156,7 @@ export function WorkOrdersPage() {
       comments: [
         ...(prev.comments || []),
         {
-          user: "Marcus Vance",
+          user: currentUserName || "—",
           time: new Date().toISOString().replace("T", " ").substring(0, 16),
           text: newCommentText
         }

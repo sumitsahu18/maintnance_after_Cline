@@ -188,7 +188,7 @@ export function WarehouseInventoryPage() {
           quantity: Math.abs(newQty - getTotalQty(selectedLotForAdjust)),
           uom: getUOM(selectedLotForAdjust),
           notes: adjustData.reason
-        }).catch(() => null);
+        });
 
         const res = await warehouseService.getLots();
         const list = Array.isArray(res) ? res : (res?.data || []);
@@ -196,13 +196,12 @@ export function WarehouseInventoryPage() {
           setLots(list);
         }
       }
-    } catch {
-      // Offline fallback
+      addToast(`Inventory for ${getName(selectedLotForAdjust)} adjusted to ${newQty.toLocaleString()} ${getUOM(selectedLotForAdjust)}. Reason: ${adjustData.reason}`, "success");
+      setIsAdjustModalOpen(false);
+      setSelectedLotForAdjust(null);
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to adjust inventory.", "error");
     }
-
-    addToast(`Inventory for ${getName(selectedLotForAdjust)} adjusted to ${newQty.toLocaleString()} ${getUOM(selectedLotForAdjust)}. Reason: ${adjustData.reason}`, "success");
-    setIsAdjustModalOpen(false);
-    setSelectedLotForAdjust(null);
   };
 
   const handleAddSubmit = async (e) => {
@@ -260,7 +259,8 @@ export function WarehouseInventoryPage() {
       }
     } catch (apiErr) {
       console.warn("Backend createLot sync:", apiErr);
-      if (setLots) setLots((prev) => [newLot, ...prev]);
+      addToast(apiErr?.response?.data?.message || apiErr?.message || "Failed to add material lot.", "error");
+      return;
     }
 
     addToast(`Material Lot ${lotNumber} added to Warehouse Inventory!`, "success");

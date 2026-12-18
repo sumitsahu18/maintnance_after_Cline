@@ -19,6 +19,7 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 
 export function CalibrationRecordsPage() {
   const [searchParams] = useSearchParams();
@@ -27,6 +28,7 @@ export function CalibrationRecordsPage() {
 
   const { calibrations, recordCalibrationResult, assets } = useCMMS();
   const { addToast } = useApp();
+  const { currentRole } = useRole();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isTestModalOpen, setIsTestModalOpen] = useState(!!calIdParam);
@@ -37,7 +39,7 @@ export function CalibrationRecordsPage() {
     errorVal: "+0.01",
     passed: true,
     certNo: `CERT-NIST-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-    technician: "Marcus Vance",
+    technician: currentRole?.user?.name || currentRole?.user?.email || "",
     standardUsed: "Fluke 754 Documenting Process Calibrator"
   });
 

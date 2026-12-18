@@ -105,15 +105,10 @@ export function HBManagement() {
 
       setRecords((prev) => [record, ...prev]);
       addToast(res.message || `H/B record for ${record.hour} logged for ${record.line}.`, "success");
+      setIsLogModalOpen(false);
     } catch (err) {
-      const record = {
-        id: `HB-0${records.length + 1}`,
-        ...payload
-      };
-      setRecords((prev) => [record, ...prev]);
-      addToast(`H/B record for ${record.hour} logged for ${record.line}.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to log H/B record.", "error");
     }
-    setIsLogModalOpen(false);
   };
 
   const handleOpenBackupModal = (record) => {
@@ -153,31 +148,10 @@ export function HBManagement() {
         res.message || `Dispatched ${backupForm.assignedCount} backup operator from ${backupForm.pool} to ${activeRecord.line}. Shortage resolved!`,
         "success"
       );
+      setIsBackupModalOpen(false);
     } catch (err) {
-      setRecords((prev) =>
-        prev.map((r) => {
-          if (r.id === activeRecord?.id) {
-            const newActual = r.actualHB + Number(backupForm.assignedCount);
-            const newAvailable = r.availableHB + Number(backupForm.assignedCount);
-            const newShortage = newActual - r.requiredHB;
-            return {
-              ...r,
-              actualHB: newActual,
-              availableHB: newAvailable,
-              shortage: newShortage,
-              status: newShortage >= 0 ? "Full Coverage" : `Shortage (${newShortage})`,
-              operatorNotes: `Backup dispatched from ${backupForm.pool} (+${backupForm.assignedCount}).`
-            };
-          }
-          return r;
-        })
-      );
-      addToast(
-        `Dispatched ${backupForm.assignedCount} backup operator from ${backupForm.pool} to ${activeRecord?.line}.`,
-        "success"
-      );
+      addToast(err?.response?.data?.message || err?.message || "Failed to dispatch backup operator.", "error");
     }
-    setIsBackupModalOpen(false);
   };
 
 

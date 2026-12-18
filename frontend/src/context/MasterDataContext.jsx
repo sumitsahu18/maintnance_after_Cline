@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import masterDataService from "../services/masterDataService";
 import adminService from "../services/adminService";
+import { useRole } from "./RoleContext";
 
 const MasterDataContext = createContext();
 
@@ -59,73 +60,7 @@ export const INITIAL_USERS = [];
 
 export const INITIAL_USER_INVITATIONS = [];
 
-export const INITIAL_AUDIT_LOGS = [
-  {
-    auditId: "AUD-9901",
-    timestamp: "02 Sep 2026 10:15:30",
-    user: "Sarah Jenkins",
-    userRole: "System Administrator",
-    entityId: "SKU-001",
-    entityType: "SKU Master",
-    action: "Updated",
-    field: "Standard Cost",
-    oldValue: "stdCost = $0.40",
-    newValue: "stdCost = $0.42",
-    notes: "Annual raw ingredient index re-costing applied"
-  },
-  {
-    auditId: "AUD-9902",
-    timestamp: "02 Sep 2026 09:40:12",
-    user: "Dr. Rachel Thorne",
-    userRole: "QA Manager & HACCP Lead",
-    entityId: "QSP-001",
-    entityType: "Quality Specification",
-    action: "Approved",
-    field: "Approval Status",
-    oldValue: "approvalStatus = Submitted",
-    newValue: "approvalStatus = Approved",
-    notes: "Revision R2 Brix range locked following trial audit"
-  },
-  {
-    auditId: "AUD-9903",
-    timestamp: "01 Sep 2026 16:22:05",
-    user: "Marcus Vance",
-    userRole: "Maintenance Lead",
-    entityId: "AST-001",
-    entityType: "Machine Asset",
-    action: "Updated",
-    field: "Maintenance Cycle",
-    oldValue: "cycleHours = 200",
-    newValue: "cycleHours = 250",
-    notes: "PM interval extended per OEM reliability advisory"
-  },
-  {
-    auditId: "AUD-9904",
-    timestamp: "01 Sep 2026 14:10:44",
-    user: "Robert Thorne",
-    userRole: "Plant Manager",
-    entityId: "BOM-001",
-    entityType: "BOM Recipe",
-    action: "Approved",
-    field: "Revision Status",
-    oldValue: "status = Under Review",
-    newValue: "status = Active",
-    notes: "Sign-off on R3 Citrus formulation recipe"
-  },
-  {
-    auditId: "AUD-9905",
-    timestamp: "31 Aug 2026 11:05:18",
-    user: "Sarah Jenkins",
-    userRole: "System Administrator",
-    entityId: "LIN-01",
-    entityType: "Work Center Line",
-    action: "Updated",
-    field: "Rated Capacity",
-    oldValue: "capacity = 40,000 BPH",
-    newValue: "capacity = 42,000 BPH",
-    notes: "Line speed test post-de-bottlenecking Kaizen project"
-  }
-];
+export const INITIAL_AUDIT_LOGS = [];
 
 export const INITIAL_ROLE_PERMISSIONS = {
   admin: {
@@ -249,7 +184,9 @@ export function MasterDataProvider({ children }) {
           "mx_master_changeovers", "mx_master_sanitation", "mx_master_allergens",
           "mx_master_labour_standards", "mx_master_assets", "mx_master_employees",
           "mx_master_training", "mx_master_quality_specs", "mx_master_storage",
-          "flowstate_assets", "flowstate_notifications"
+          "mx_master_ccp_limits", "mx_admin_users", "mx_master_audit_logs",
+          "mx_master_permissions", "flowstate_assets", "flowstate_work_orders",
+          "flowstate_notifications"
         ];
         dummyKeys.forEach((k) => localStorage.removeItem(k));
         localStorage.setItem("mx_db_live_v5_clean", "true");
@@ -265,227 +202,44 @@ export function MasterDataProvider({ children }) {
     if (isTenantActive) {
       return [{ id: "CMP-01", companyId: "CMP-01", name: tenantName || "Company", code: "CMP", status: "Active" }];
     }
-    const saved = localStorage.getItem("mx_master_companies");
-    return saved ? JSON.parse(saved) : INITIAL_COMPANIES;
+    return INITIAL_COMPANIES;
   });
-  const [plants, setPlants] = useState(() => {
-    const saved = localStorage.getItem("mx_master_plants");
-    if (saved) {
-      try {
-        const p = JSON.parse(saved);
-        if (Array.isArray(p) && p.length > 0) {
-          const filtered = p.filter((item) => item.code !== "INDORE-01" && !item.name?.includes("Indore Mega"));
-          if (filtered.length > 0) return filtered;
-        }
-      } catch (e) { }
-    }
-    return INITIAL_PLANTS;
-  });
+  const [plants, setPlants] = useState(INITIAL_PLANTS);
   const [activePlantId, setActivePlantId] = useState("");
-  const [departments, setDepartments] = useState(() => {
-    const saved = localStorage.getItem("mx_master_departments");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_DEPARTMENTS;
-  });
-  const [workCenters, setWorkCenters] = useState(() => {
-    const saved = localStorage.getItem("mx_master_workcenters");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_WORK_CENTERS;
-  });
+  const [departments, setDepartments] = useState(INITIAL_DEPARTMENTS);
+  const [workCenters, setWorkCenters] = useState(INITIAL_WORK_CENTERS);
 
-  // 1. Core Master Datasets with Cache Initialization & Live DB Sync
-  const [productFamilies, setProductFamilies] = useState(() => {
-    const saved = localStorage.getItem("mx_master_families");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_PRODUCT_FAMILIES;
-  });
-
-  const [uoms, setUoms] = useState(() => {
-    const saved = localStorage.getItem("mx_master_uoms");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_UOMS;
-  });
-
-  const [skus, setSkus] = useState(() => {
-    const saved = localStorage.getItem("mx_master_skus");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_SKUS;
-  });
-
-  const [packConfigs, setPackConfigs] = useState(() => {
-    const saved = localStorage.getItem("mx_master_pack_configs");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_PACK_CONFIGS;
-  });
-
-  const [shelfLifeRecords, setShelfLifeRecords] = useState(() => {
-    const saved = localStorage.getItem("mx_master_shelflife");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_SHELF_LIFE;
-  });
-
+  // 1. Core Master Datasets (Live DB Sync Only — no localStorage persistence)
+  const [productFamilies, setProductFamilies] = useState(INITIAL_PRODUCT_FAMILIES);
+  const [uoms, setUoms] = useState(INITIAL_UOMS);
+  const [skus, setSkus] = useState(INITIAL_SKUS);
+  const [packConfigs, setPackConfigs] = useState(INITIAL_PACK_CONFIGS);
+  const [shelfLifeRecords, setShelfLifeRecords] = useState(INITIAL_SHELF_LIFE);
   const [customers, setCustomers] = useState(INITIAL_CUSTOMERS);
-
-  const [customerSkuMappings, setCustomerSkuMappings] = useState(() => {
-    const saved = localStorage.getItem("mx_master_csm");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_CUSTOMER_SKU_MAPPINGS;
-  });
-
-  const [boms, setBoms] = useState(() => {
-    const saved = localStorage.getItem("mx_master_boms");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_BOMS;
-  });
-
-  const [operations, setOperations] = useState(() => {
-    const saved = localStorage.getItem("mx_master_operations");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_OPERATIONS;
-  });
-
-  const [routings, setRoutings] = useState(() => {
-    const saved = localStorage.getItem("mx_master_routings");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_ROUTINGS;
-  });
-
-  const [lines, setLines] = useState(() => {
-    const saved = localStorage.getItem("mx_master_lines");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_LINES;
-  });
-
-  const [lineTargets, setLineTargets] = useState(() => {
-    const saved = localStorage.getItem("mx_master_line_targets");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_LINE_TARGETS;
-  });
-
-  const [changeoverMatrix, setChangeoverMatrix] = useState(() => {
-    const saved = localStorage.getItem("mx_master_changeovers");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_CHANGEOVER_MATRIX;
-  });
-
-  const [sanitationClasses, setSanitationClasses] = useState(() => {
-    const saved = localStorage.getItem("mx_master_sanitation");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].sanitationClass) {
-          return parsed;
-        }
-      } catch (_) { }
-    }
-    return INITIAL_SANITATION_CLASSES;
-  });
-
-  const [allergenRules, setAllergenRules] = useState(() => {
-    const saved = localStorage.getItem("mx_master_allergens");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].allergenName) {
-          return parsed;
-        }
-      } catch (_) { }
-    }
-    return INITIAL_ALLERGEN_RULES;
-  });
-
-  const [labourStandards, setLabourStandards] = useState(() => {
-    const saved = localStorage.getItem("mx_master_labour_standards");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      } catch (_) { }
-    }
-    return INITIAL_LABOUR_STANDARDS;
-  });
-
-  const [assets, setAssets] = useState(() => {
-    const saved = localStorage.getItem("mx_master_assets");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_ASSETS;
-  });
-
-  const [employees, setEmployees] = useState(() => {
-    const saved = localStorage.getItem("mx_master_employees");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_EMPLOYEES;
-  });
-
-  const [trainingRecords, setTrainingRecords] = useState(() => {
-    const saved = localStorage.getItem("mx_master_training");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_TRAINING_RECORDS;
-  });
-
-  const [qualitySpecs, setQualitySpecs] = useState(() => {
-    const saved = localStorage.getItem("mx_master_quality_specs");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_QUALITY_SPECS;
-  });
-
-  const [storageResources, setStorageResources] = useState(() => {
-    const saved = localStorage.getItem("mx_master_storage");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_STORAGE_RESOURCES;
-  });
-
+  const [customerSkuMappings, setCustomerSkuMappings] = useState(INITIAL_CUSTOMER_SKU_MAPPINGS);
+  const [boms, setBoms] = useState(INITIAL_BOMS);
+  const [operations, setOperations] = useState(INITIAL_OPERATIONS);
+  const [routings, setRoutings] = useState(INITIAL_ROUTINGS);
+  const [lines, setLines] = useState(INITIAL_LINES);
+  const [lineTargets, setLineTargets] = useState(INITIAL_LINE_TARGETS);
+  const [changeoverMatrix, setChangeoverMatrix] = useState(INITIAL_CHANGEOVER_MATRIX);
+  const [sanitationClasses, setSanitationClasses] = useState(INITIAL_SANITATION_CLASSES);
+  const [allergenRules, setAllergenRules] = useState(INITIAL_ALLERGEN_RULES);
+  const [labourStandards, setLabourStandards] = useState(INITIAL_LABOUR_STANDARDS);
+  const [assets, setAssets] = useState(INITIAL_ASSETS);
+  const [employees, setEmployees] = useState(INITIAL_EMPLOYEES);
+  const [trainingRecords, setTrainingRecords] = useState(INITIAL_TRAINING_RECORDS);
+  const [qualitySpecs, setQualitySpecs] = useState(INITIAL_QUALITY_SPECS);
+  const [storageResources, setStorageResources] = useState(INITIAL_STORAGE_RESOURCES);
   const [storageTypes, setStorageTypes] = useState([]);
   const [assetTypes, setAssetTypes] = useState([]);
-
-  const [ccpLimits, setCcpLimits] = useState(() => {
-    const saved = localStorage.getItem("mx_master_ccp_limits");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return [];
-  });
-
-  const [users, setUsers] = useState(() => {
-    const saved = localStorage.getItem("mx_admin_users");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_USERS;
-  });
-
+  const [ccpLimits, setCcpLimits] = useState([]);
+  const [users, setUsers] = useState(INITIAL_USERS);
   const [userInvitations, setUserInvitations] = useState(INITIAL_USER_INVITATIONS);
+  const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
+  const [rolePermissions, setRolePermissions] = useState(INITIAL_ROLE_PERMISSIONS);
 
-  const [auditLogs, setAuditLogs] = useState(() => {
-    const saved = localStorage.getItem("mx_master_audit_logs");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_AUDIT_LOGS;
-  });
-
-  const [rolePermissions, setRolePermissions] = useState(() => {
-    const saved = localStorage.getItem("mx_master_permissions");
-    if (saved) { try { const p = JSON.parse(saved); if (Array.isArray(p) && p.length > 0) return p; } catch (e) { } }
-    return INITIAL_ROLE_PERMISSIONS;
-  });
-
-  // Local Storage Synchronization
-  useEffect(() => { localStorage.setItem("mx_master_companies", JSON.stringify(companies)); }, [companies]);
-  useEffect(() => { localStorage.setItem("mx_master_plants", JSON.stringify(plants)); }, [plants]);
-  useEffect(() => { localStorage.setItem("mx_master_departments", JSON.stringify(departments)); }, [departments]);
-  useEffect(() => { localStorage.setItem("mx_master_workcenters", JSON.stringify(workCenters)); }, [workCenters]);
-  useEffect(() => { localStorage.setItem("mx_master_families", JSON.stringify(productFamilies)); }, [productFamilies]);
-  useEffect(() => { localStorage.setItem("mx_master_uoms", JSON.stringify(uoms)); }, [uoms]);
-  useEffect(() => { localStorage.setItem("mx_master_skus", JSON.stringify(skus)); }, [skus]);
-  useEffect(() => { localStorage.setItem("mx_master_pack_configs", JSON.stringify(packConfigs)); }, [packConfigs]);
-  useEffect(() => { localStorage.setItem("mx_master_shelflife", JSON.stringify(shelfLifeRecords)); }, [shelfLifeRecords]);
-  useEffect(() => { localStorage.setItem("mx_master_csm", JSON.stringify(customerSkuMappings)); }, [customerSkuMappings]);
-  useEffect(() => { localStorage.setItem("mx_master_boms", JSON.stringify(boms)); }, [boms]);
-  useEffect(() => { localStorage.setItem("mx_master_operations", JSON.stringify(operations)); }, [operations]);
-  useEffect(() => { localStorage.setItem("mx_master_routings", JSON.stringify(routings)); }, [routings]);
-  useEffect(() => { localStorage.setItem("mx_master_lines", JSON.stringify(lines)); }, [lines]);
-  useEffect(() => { localStorage.setItem("mx_master_line_targets", JSON.stringify(lineTargets)); }, [lineTargets]);
-  useEffect(() => { localStorage.setItem("mx_master_changeovers", JSON.stringify(changeoverMatrix)); }, [changeoverMatrix]);
-  useEffect(() => { localStorage.setItem("mx_master_sanitation", JSON.stringify(sanitationClasses)); }, [sanitationClasses]);
-  useEffect(() => { localStorage.setItem("mx_master_allergens", JSON.stringify(allergenRules)); }, [allergenRules]);
-  useEffect(() => { localStorage.setItem("mx_master_labour_standards", JSON.stringify(labourStandards)); }, [labourStandards]);
   useEffect(() => {
-    localStorage.setItem("mx_master_assets", JSON.stringify(assets));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("maintenx:asset_updated", { detail: assets }));
     }
@@ -511,14 +265,6 @@ export function MasterDataProvider({ children }) {
     window.addEventListener("maintenx:cmms_asset_updated", handleCmmsAssetSync);
     return () => window.removeEventListener("maintenx:cmms_asset_updated", handleCmmsAssetSync);
   }, []);
-  useEffect(() => { localStorage.setItem("mx_master_employees", JSON.stringify(employees)); }, [employees]);
-  useEffect(() => { localStorage.setItem("mx_master_training", JSON.stringify(trainingRecords)); }, [trainingRecords]);
-  useEffect(() => { localStorage.setItem("mx_master_quality_specs", JSON.stringify(qualitySpecs)); }, [qualitySpecs]);
-  useEffect(() => { localStorage.setItem("mx_master_storage", JSON.stringify(storageResources)); }, [storageResources]);
-  useEffect(() => { localStorage.setItem("mx_master_ccp_limits", JSON.stringify(ccpLimits)); }, [ccpLimits]);
-  useEffect(() => { localStorage.setItem("mx_admin_users", JSON.stringify(users)); }, [users]);
-  useEffect(() => { localStorage.setItem("mx_master_audit_logs", JSON.stringify(auditLogs)); }, [auditLogs]);
-  useEffect(() => { localStorage.setItem("mx_master_permissions", JSON.stringify(rolePermissions)); }, [rolePermissions]);
 
   // Synchronize Master Data with Fastify REST API on mount & plant change
   useEffect(() => {
@@ -758,7 +504,11 @@ export function MasterDataProvider({ children }) {
   // ============================================================================
   // CENTRALIZED AUDIT LOGGING HELPER
   // ============================================================================
-  const logAudit = useCallback(({ entityId, entityType, action, field = "-", oldValue = "-", newValue = "-", notes = "", user = "Sarah Jenkins", userRole = "System Administrator" }) => {
+  const { currentRole } = useRole() || {};
+  const currentUserName = currentRole?.user?.name || null;
+  const currentUserRoleLabel = currentRole?.label || currentRole?.user?.role || null;
+
+  const logAudit = useCallback(({ entityId, entityType, action, field = "-", oldValue = "-", newValue = "-", notes = "", user = currentUserName, userRole = currentUserRoleLabel }) => {
     const newEntry = {
       auditId: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
       timestamp: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }),
@@ -999,7 +749,7 @@ export function MasterDataProvider({ children }) {
       shelfLifeDays: Number(skuData.shelfLifeDays) || 365,
       packConfigCode: skuData.packConfigCode || `PCK-${skuData.skuCode || "DEF"}`,
       packSize: skuData.packSize || "24 Units / Case",
-      eligibleLineIds: skuData.eligibleLineIds || ["LIN-01"],
+      eligibleLineIds: Array.isArray(skuData.eligibleLineIds) ? skuData.eligibleLineIds : [],
       stdRunRateBPH: Number(skuData.stdRunRateBPH) || 35000,
       expectedYieldPct: Number(skuData.expectedYieldPct) || 99.0,
       effectiveFrom: skuData.effectiveFrom || new Date().toISOString().substring(0, 10),
@@ -1349,7 +1099,7 @@ export function MasterDataProvider({ children }) {
       name: lineData.name,
       plantId: lineData.plantId || activePlantId,
       plantName: lineData.plantName || plants.find((p) => p.id === (lineData.plantId || activePlantId) || p.plantId === (lineData.plantId || activePlantId))?.name || plants[0]?.name || "Main Facility",
-      departmentId: lineData.departmentId || "DEP-01",
+      departmentId: lineData.departmentId || null,
       capacity: lineData.capacity || lineData.ratedSpeed || "38,000 BPH",
       type: lineData.type || "Continuous Flow",
       lineType: lineData.lineType || "BOTTLING",
@@ -1472,7 +1222,7 @@ export function MasterDataProvider({ children }) {
       id: targetData.id || targetData.targetId || `TGT-0${lineTargets.length + 1}`,
       targetId: targetData.targetId || targetData.id || `TGT-0${lineTargets.length + 1}`,
       plantId: targetData.plantId || activePlantId || "PLT-01",
-      lineId: targetData.lineId || "LIN-01",
+      lineId: targetData.lineId || undefined,
       lineName: selLine?.name || targetData.lineName || "Production Line",
       skuId: targetData.skuId || "SKU-001",
       skuCode: selSku?.skuCode || targetData.skuCode || "SKU-5001",
@@ -1685,7 +1435,7 @@ export function MasterDataProvider({ children }) {
     const newRecord = {
       id: data.id || tempId,
       standardId: data.standardId || tempId,
-      lineId: data.lineId || "LIN-01",
+      lineId: data.lineId || undefined,
       lineName: data.lineName || "Production Line",
       standardCrew: Number(data.standardCrew) || 8,
       stdLaborHoursPer1kUnits: Number(data.stdLaborHoursPer1kUnits) || 2.0,
@@ -1796,7 +1546,7 @@ export function MasterDataProvider({ children }) {
       skills: Array.isArray(empData.skills) ? empData.skills : ["Standard Operating Procedures"],
       skillLevel: empData.skillLevel || "Level 2 (Certified Operator)",
       certifications: Array.isArray(empData.certifications) ? empData.certifications : ["Plant Safety GMP"],
-      assignedLineIds: Array.isArray(empData.assignedLineIds) ? empData.assignedLineIds : ["LIN-01"],
+      assignedLineIds: Array.isArray(empData.assignedLineIds) ? empData.assignedLineIds : [],
       status: empData.status || "Active"
     };
     try {
@@ -1846,7 +1596,7 @@ export function MasterDataProvider({ children }) {
       employeeId: trnData.employeeId,
       employeeName: trnData.employeeName || employees.find((e) => e.employeeId === trnData.employeeId)?.name || "Technician",
       courseTitle: trnData.courseTitle,
-      trainer: trnData.trainer || "Sarah Jenkins",
+      trainer: trnData.trainer || currentUserName,
       completionDate: trnData.completionDate || new Date().toISOString().substring(0, 10),
       expiryDate: trnData.expiryDate || "2027-12-31",
       score: trnData.score || "100%",
@@ -2191,7 +1941,7 @@ export function MasterDataProvider({ children }) {
       email: inv.email,
       role: inv.role || "Line Operator",
       department: inv.department || "Production",
-      invitedBy: "Sarah Jenkins",
+      invitedBy: currentUserName,
       sentDate: new Date().toISOString().substring(0, 10),
       status: "Pending"
     };

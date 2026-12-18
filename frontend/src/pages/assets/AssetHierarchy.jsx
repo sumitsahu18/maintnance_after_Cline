@@ -29,17 +29,26 @@ export function AssetHierarchy() {
   const { addToast, setIsQuickActionOpen } = useApp();
   const navigate = useNavigate();
 
-  const [expandedNodes, setExpandedNodes] = useState({
-    "PLANT-1": true,
-    "DEPT-PACK-1": true,
-    "LINE-1": true,
-    "FM-001": true,
-    "DEPT-PROC-1": true,
-    "LINE-2": true,
-    "HT-105": true,
-    "DEPT-UTIL-1": false,
-    "PLANT-2": false
+  const [expandedNodes, setExpandedNodes] = useState(() => {
+    const initial = {};
+    (assetHierarchy || []).forEach((n) => {
+      if (n?.id) initial[n.id] = true;
+    });
+    return initial;
   });
+
+  React.useEffect(() => {
+    if (Array.isArray(assetHierarchy) && assetHierarchy.length > 0) {
+      setExpandedNodes((prev) => {
+        if (Object.keys(prev).length > 0) return prev;
+        const initial = {};
+        assetHierarchy.forEach((n) => {
+          if (n?.id) initial[n.id] = true;
+        });
+        return initial;
+      });
+    }
+  }, [assetHierarchy]);
 
   const [selectedNode, setSelectedNode] = useState(assetHierarchy[0]?.children[0]?.children[0]?.children[0] || null);
   const [searchQuery, setSearchQuery] = useState("");

@@ -14,11 +14,13 @@ import { INITIAL_FAILURE_CODES } from "../data/mockFailureCodes";
 import { RELIABILITY_METRICS, REPEAT_FAILURES } from "../data/mockReliability";
 import { INITIAL_EMPLOYEES, SKILLS_MATRIX } from "../data/mockLabour";
 import { REPORT_TEMPLATES } from "../data/mockReports";
-import { DEFAULT_USER_PROFILE } from "../data/mockUserProfile";
+import { useRole } from "./RoleContext";
 
 const CMMSContext = createContext();
 
 export function CMMSProvider({ children }) {
+  const { currentRole } = useRole() || {};
+  const currentUserName = currentRole?.user?.name || null;
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
   const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
   const isTenantActive = Boolean(hasTenant || hasAuthToken);
@@ -141,45 +143,16 @@ export function CMMSProvider({ children }) {
   // 12. Reports
   const [reportTemplates] = useState(REPORT_TEMPLATES);
 
-  // 13. Notifications - 100% Live DB state, purge legacy mocks
+  // 13. Notifications - 100% Live DB state, purge legacy localStorage cache
   const [notifications, setNotifications] = useState(() => {
-    const saved = localStorage.getItem("flowstate_notifications");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        const hasLegacyMocks = Array.isArray(parsed) && parsed.some((n) =>
-          ["NOTIF-001", "NOTIF-002", "NOTIF-003", "NOTIF-004", "NOTIF-005", "NOTIF-006"].includes(n?.id) ||
-          (n?.title && (n.title.includes("Heat Exchanger HT-105") || n.title.includes("Pasteurizer Monthly") || n.title.includes("Coriolis Flowmeter") || n.title.includes("EPDM Gaskets")))
-        );
-        if (hasLegacyMocks) {
-          localStorage.removeItem("flowstate_notifications");
-          return [];
-        }
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("flowstate_notifications");
     }
     return [];
   });
 
-  // 14. Profile - 100% Live PostgreSQL DB state, purge legacy mocks
-  const [userProfile, setUserProfile] = useState(() => {
-    const saved = localStorage.getItem("flowstate_user_profile");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed?.name?.includes("Marcus Vance") || parsed?.completedWOsThisYear === 142 || !parsed?.name) {
-          localStorage.removeItem("flowstate_user_profile");
-          return null;
-        }
-        return parsed;
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
+  // 14. Profile - 100% Live PostgreSQL DB state (loaded via API / RoleContext)
+  const [userProfile, setUserProfile] = useState(null);
 
   // Normalize Work Orders from database
   const normalizeWorkOrders = (rawList) => {
@@ -334,7 +307,6 @@ export function CMMSProvider({ children }) {
       const list = Array.isArray(res) ? res : (res?.data || []);
       if (Array.isArray(list)) {
         setNotifications(list);
-        localStorage.setItem("flowstate_notifications", JSON.stringify(list));
         return list;
       }
     } catch (err) {
@@ -349,7 +321,6 @@ export function CMMSProvider({ children }) {
       const profileData = res?.data || res;
       if (profileData && profileData.name) {
         setUserProfile(profileData);
-        localStorage.setItem("flowstate_user_profile", JSON.stringify(profileData));
         return profileData;
       }
     } catch (err) {
@@ -381,9 +352,6 @@ export function CMMSProvider({ children }) {
           if (Array.isArray(list)) {
             const normalized = normalizeWorkOrders(list);
             setWorkOrders(normalized);
-            if (!isTenantActive) {
-              localStorage.setItem("flowstate_work_orders", JSON.stringify(normalized));
-            }
           }
         }
         if (remotePMs.status === "fulfilled") {
@@ -415,9 +383,6 @@ export function CMMSProvider({ children }) {
               _raw: a,
             }));
             setAssets(mapped);
-            if (!isTenantActive) {
-              localStorage.setItem("flowstate_assets", JSON.stringify(mapped));
-            }
           }
         }
         if (remoteTemplates.status === "fulfilled") {
@@ -463,14 +428,12 @@ export function CMMSProvider({ children }) {
           const list = Array.isArray(remoteNotifs.value) ? remoteNotifs.value : (remoteNotifs.value?.data || []);
           if (Array.isArray(list)) {
             setNotifications(list);
-            localStorage.setItem("flowstate_notifications", JSON.stringify(list));
           }
         }
         if (remoteProf.status === "fulfilled") {
           const profileData = remoteProf.value?.data || remoteProf.value;
           if (profileData && profileData.name) {
             setUserProfile(profileData);
-            localStorage.setItem("flowstate_user_profile", JSON.stringify(profileData));
           }
         }
       } catch (err) {
@@ -504,16 +467,6 @@ export function CMMSProvider({ children }) {
       const incoming = e?.detail;
       if (Array.isArray(incoming) && incoming.length > 0) {
         setAssets(normalizeIncoming(incoming));
-        return;
-      }
-      const saved = localStorage.getItem("mx_master_assets");
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            setAssets(normalizeIncoming(parsed));
-          }
-        } catch (_) {}
       }
     };
 
@@ -1073,7 +1026,7 @@ export function CMMSProvider({ children }) {
       nextDueDate: recordData.nextDueDate,
       status: "Valid",
       certificate: `CERT-${Math.floor(10000 + Math.random() * 90000)}`,
-      technician: recordData.technician || userProfile?.name || "Metrology Tech",
+      technician: recordData.technician || userProfile?.name || currentUserName,
       result: recordData.result || "PASS - Within Tolerance",
       isUserCreated: true
     };
@@ -1103,7 +1056,7 @@ export function CMMSProvider({ children }) {
       assetId: executionResult.assetId,
       assetName: executionResult.assetName,
       executionDate: new Date().toISOString().replace("T", " ").substring(0, 16),
-      technician: executionResult.technician || userProfile?.name || "Marcus Vance",
+      technician: executionResult.technician || userProfile?.name || currentUserName,
       status: executionResult.hasFailures ? "Passed with Exceptions" : "Completed",
       score: executionResult.score || "100%",
       findings: executionResult.findings || "All inspection steps executed according to OEM standard."
@@ -1155,7 +1108,7 @@ export function CMMSProvider({ children }) {
       priority: severity === "Critical" ? "P1 - Critical" : "P2 - High",
       status: "Open",
       department: "Maintenance",
-      assignedTechnician: userProfile?.name || "Marcus Vance (Maintenance Lead)",
+      assignedTechnician: userProfile?.name || currentUserName,
       failureCode: "MEC-004",
       symptom: `Failed PM Check during '${checklistName}': ${checkItemLabel}. Actual: ${actualValue}, Limit: ${limitText}.`,
       description: desc
@@ -1451,7 +1404,7 @@ export function CMMSProvider({ children }) {
       id,
       requestDate: new Date().toISOString().replace("T", " ").substring(0, 16),
       status: "Pending",
-      requestedBy: userProfile?.name || "Marcus Vance"
+      requestedBy: userProfile?.name || currentUserName
     };
     setPartsRequests((prev) => [newReq, ...prev]);
     return newReq;
@@ -1509,7 +1462,7 @@ export function CMMSProvider({ children }) {
       instrumentId: resultData.instrumentId || calId,
       instrumentName: resultData.instrumentName || "Calibrated Instrument",
       calibrationDate: today,
-      technician: resultData.technician || userProfile?.name || "Marcus Vance",
+      technician: resultData.technician || userProfile?.name || currentUserName,
       standardUsed: resultData.standardUsed || "Primary Standard Unit",
       asFoundError: resultData.asFoundError || "+0.05",
       asLeftError: resultData.errorVal || "+0.01",
@@ -1554,7 +1507,7 @@ export function CMMSProvider({ children }) {
       id: tempId,
       successfulUsesCount: 1,
       verificationDate: new Date().toISOString().substring(0, 10),
-      verifiedBy: userProfile?.name || "Senior Reliability Specialist"
+      verifiedBy: userProfile?.name || currentUserName
     };
     setSolutions((prev) => [newSol, ...prev]);
     return newSol;
@@ -1585,31 +1538,37 @@ export function CMMSProvider({ children }) {
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
 
   const markNotificationAsRead = async (id) => {
+    const previous = notifications;
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
     try {
       await maintenanceService.markNotificationAsRead(id);
     } catch (err) {
+      setNotifications(previous);
       console.warn("markNotificationAsRead API error:", err.message || err);
     }
   };
 
   const markAllNotificationsAsRead = async () => {
+    const previous = notifications;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
       await maintenanceService.markAllNotificationsAsRead();
     } catch (err) {
+      setNotifications(previous);
       console.warn("markAllNotificationsAsRead API error:", err.message || err);
     }
   };
 
   const clearAllNotifications = async () => {
+    const previous = notifications;
     setNotifications([]);
     localStorage.removeItem("flowstate_notifications");
     try {
       await maintenanceService.clearAllNotifications();
     } catch (err) {
+      setNotifications(previous);
       console.warn("clearAllNotifications API error:", err.message || err);
     }
   };

@@ -50,6 +50,7 @@ export function WorkCentersMasterPage() {
     setAssets = () => {},
     plants = [],
     setPlants = () => {},
+    departments = [],
     employees = [],
     setEmployees = () => {}
   } = masterData;
@@ -87,6 +88,7 @@ export function WorkCentersMasterPage() {
     lineCode: "",
     name: "",
     plantId: "PLT-01",
+    departmentId: "",
     capacity: "300 Units/min",
     supervisorId: "",
     supervisorName: "",
@@ -273,6 +275,7 @@ export function WorkCentersMasterPage() {
       lineCode: "",
       name: "",
       plantId: "PLT-01",
+      departmentId: "",
       capacity: "300 Units/min",
       supervisorId: "",
       supervisorName: "",
@@ -912,6 +915,28 @@ export function WorkCentersMasterPage() {
               </div>
 
               <div>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Department</label>
+                <select
+                  value={newLine.departmentId || ""}
+                  onChange={(e) => setNewLine({ ...newLine, departmentId: e.target.value })}
+                  className="form-input"
+                  style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                >
+                  <option value="">-- Select Department --</option>
+                  {departments
+                    .filter((d) => !newLine.plantId || !d.plantId || d.plantId === newLine.plantId)
+                    .map((d) => {
+                      const dId = d.id || d.departmentId;
+                      return (
+                        <option key={dId} value={dId}>
+                          {d.name} {d.code ? `(${d.code})` : ""}
+                        </option>
+                      );
+                    })}
+                </select>
+              </div>
+
+              <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Assigned Shift Supervisor</label>
                   <QuickCreateButton
@@ -1080,6 +1105,28 @@ export function WorkCentersMasterPage() {
                     style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Department</label>
+                <select
+                  value={editingLine.departmentId || ""}
+                  onChange={(e) => setEditingLine({ ...editingLine, departmentId: e.target.value })}
+                  className="form-input"
+                  style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                >
+                  <option value="">-- Select Department --</option>
+                  {departments
+                    .filter((d) => !editingLine.plantId || !d.plantId || d.plantId === editingLine.plantId)
+                    .map((d) => {
+                      const dId = d.id || d.departmentId;
+                      return (
+                        <option key={dId} value={dId}>
+                          {d.name} {d.code ? `(${d.code})` : ""}
+                        </option>
+                      );
+                    })}
+                </select>
               </div>
 
               <div>

@@ -100,14 +100,7 @@ export function Trends() {
       setIsSimModalOpen(false);
     } catch (err) {
       console.error("Error running simulation:", err);
-      setSimActiveBanner({
-        scenario: simScenario,
-        horizon: simHorizon,
-        lead: simLead,
-        timestamp: "Just Now"
-      });
-      addToast("Predictive trends simulation completed.", "success");
-      setIsSimModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to run predictive trends simulation.", "error");
     } finally {
       setRunningSim(false);
     }

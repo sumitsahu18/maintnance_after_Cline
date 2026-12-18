@@ -52,15 +52,14 @@ export function IncomingDeliveries() {
       const res = await warehouseService.toggleDeliveryStatus(id);
       const updated = res?.data || res;
       setDeliveriesList(prev => prev.map(d => d.id === id ? { ...d, status: updated?.status || (currentStatus === "TRANSIT" ? "ARRIVED" : "TRANSIT") } : d));
+      if (currentStatus === "TRANSIT") {
+        receiveShipment && receiveShipment(id);
+        addToast("Shipment marked as Arrived at dock.", "success");
+      } else {
+        addToast("Shipment status updated to In Transit.", "info");
+      }
     } catch (err) {
-      setDeliveriesList(prev => prev.map(d => d.id === id ? { ...d, status: currentStatus === "TRANSIT" ? "ARRIVED" : "TRANSIT" } : d));
-    }
-
-    if (currentStatus === "TRANSIT") {
-      receiveShipment && receiveShipment(id);
-      addToast("Shipment marked as Arrived at dock.", "success");
-    } else {
-      addToast("Shipment status updated to In Transit.", "info");
+      addToast(err?.response?.data?.message || err?.message || "Failed to update shipment status.", "error");
     }
   };
 

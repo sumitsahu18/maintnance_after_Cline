@@ -65,11 +65,12 @@ export function BreakdownDetail() {
         title: `RCA for ${bd.assetName} (${bd.failureCode || "Breakdown"})`,
         problemStatement: bd.symptom || "Unplanned equipment stoppage",
       });
+      addToast(`RCA Investigation launched for Breakdown ${bd.id}!`, "success");
+      navigate("/ci/rca/investigations");
     } catch (err) {
-      console.warn("RCA create notice:", err);
+      console.warn("RCA create error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to launch RCA Investigation.", "error");
     }
-    addToast(`RCA Investigation launched for Breakdown ${bd.id}!`, "success");
-    navigate("/ci/rca/investigations");
   };
 
   const handleCreateVerifiedSolution = () => {

@@ -82,9 +82,8 @@ export function MaterialShortages() {
         "success"
       );
     } catch (err) {
-      console.warn("Expedite shortage backend fallback:", err.message);
-      setExpeditedItems((prev) => ({ ...prev, [skuId]: true }));
-      addToast(`Expedited supplier shipping notice dispatched for ${name}. Expected arrival reduced by 48 hours!`, "success");
+      console.warn("Expedite shortage backend error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to dispatch expedited shipping notice.", "error");
     } finally {
       setLoadingExpedite((prev) => ({ ...prev, [skuId]: false }));
     }

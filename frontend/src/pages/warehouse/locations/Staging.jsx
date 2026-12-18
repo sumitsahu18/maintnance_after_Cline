@@ -107,13 +107,14 @@ export function Staging() {
   const handleConfirmScan = async () => {
     if (!scanModalLot) return;
     try {
-      await warehouseService.scanBarcode(scanModalLot.lotNumber).catch(() => null);
+      await warehouseService.scanBarcode(scanModalLot.lotNumber);
+      setVerifiedLots(prev => ({ ...prev, [scanModalLot.lotNumber]: true }));
+      addToast(`Barcode Scan Validated! GS1-128 Lot ${scanModalLot.lotNumber} verified against PO ${scanModalLot.poNumber || "PO-2026-0881"}.`, "success");
+      setScanModalLot(null);
     } catch (e) {
       console.warn("scanBarcode err:", e);
+      addToast(e?.response?.data?.message || e?.message || `Failed to validate barcode for Lot ${scanModalLot.lotNumber}.`, "error");
     }
-    setVerifiedLots(prev => ({ ...prev, [scanModalLot.lotNumber]: true }));
-    addToast(`Barcode Scan Validated! GS1-128 Lot ${scanModalLot.lotNumber} verified against PO ${scanModalLot.poNumber || "PO-2026-0881"}.`, "success");
-    setScanModalLot(null);
   };
 
   const handleOpenLPN = (lot) => {

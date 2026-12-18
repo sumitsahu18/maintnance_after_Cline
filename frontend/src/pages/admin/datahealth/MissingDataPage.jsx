@@ -112,15 +112,27 @@ export function MissingDataPage() {
 
   const handleAutoFixAll = async () => {
     try {
-      for (const m of missingRecords.filter((rec) => rec.status === "Open")) {
-        await adminService.remediateDataHealth({
-          type: "missing_data",
-          id: m.id,
-          recordKey: m.recordKey,
-          resolution: m.suggestion
-        }).catch(() => {});
+      const targets = missingRecords.filter((rec) => rec.status === "Open");
+      let failed = 0;
+      for (const m of targets) {
+        try {
+          await adminService.remediateDataHealth({
+            type: "missing_data",
+            id: m.id,
+            recordKey: m.recordKey,
+            resolution: m.suggestion
+          });
+        } catch {
+          failed++;
+        }
       }
-      addToast("All missing attributes remediated across Master Data tables!", "success");
+      if (failed > 0 && failed === targets.length) {
+        addToast("Failed to remediate missing attributes.", "error");
+      } else if (failed > 0) {
+        addToast(`Remediated ${targets.length - failed} records; ${failed} failed.`, "warning");
+      } else {
+        addToast("All missing attributes remediated across Master Data tables!", "success");
+      }
       fetchRecords();
     } catch (err) {
       addToast("Error during auto-remediation: " + err.message, "danger");

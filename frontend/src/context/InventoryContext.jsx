@@ -1,30 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { INITIAL_INVENTORY_LOTS, WAREHOUSE_ZONES } from "../data/mockInventory";
 import warehouseService from "../services/warehouseService";
+import { useRole } from "./RoleContext";
 
 const InventoryContext = createContext();
 
 export function InventoryProvider({ children }) {
+  const { currentRole } = useRole() || {};
+  const currentUserName = currentRole?.user?.name || null;
   const hasAuthToken = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_auth_token") || localStorage.getItem("flowstate_token")));
   const hasTenant = Boolean(typeof window !== "undefined" && (localStorage.getItem("maintenx_tenant_name") || localStorage.getItem("maintenx_tenant_id")));
   const isTenantActive = Boolean(hasTenant || hasAuthToken);
 
-  const [lots, setLots] = useState(() => {
-    if (isTenantActive) return [];
-    const saved = localStorage.getItem("flowstate_inventory_lots");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        const hasStaged = parsed.some(l => l.status === "STAGED");
-        if (hasStaged) return parsed;
-        const stagedFromInitial = INITIAL_INVENTORY_LOTS.filter(l => l.status === "STAGED");
-        return [...stagedFromInitial, ...parsed];
-      } catch (e) {
-        return INITIAL_INVENTORY_LOTS;
-      }
-    }
-    return INITIAL_INVENTORY_LOTS;
-  });
+  const [lots, setLots] = useState(() => (isTenantActive ? [] : INITIAL_INVENTORY_LOTS));
 
   const [zones, setZones] = useState(WAREHOUSE_ZONES);
   
@@ -78,8 +66,8 @@ export function InventoryProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("flowstate_inventory_lots", JSON.stringify(lots));
-  }, [lots]);
+    localStorage.removeItem("flowstate_inventory_lots");
+  }, []);
 
   const addLot = async (newLot) => {
     const lotNumber = newLot.lotNumber || `LOT-REC-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -124,7 +112,7 @@ export function InventoryProvider({ children }) {
           fromLocation: targetLot.location,
           toLocation: newLocation,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          operator: "Sarah Jenkins"
+          operator: currentUserName
         },
         ...prev
       ]);

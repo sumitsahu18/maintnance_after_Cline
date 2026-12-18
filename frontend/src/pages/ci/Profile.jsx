@@ -21,7 +21,7 @@ import { Button } from "../../components/common/Button";
 import { useApp } from "../../context/AppContext";
 import { useRole } from "../../context/RoleContext";
 import { useCI } from "../../context/CIContext";
-import ciService from "../../services/ciService";
+import { maintenanceService } from "../../services/maintenanceService";
 
 export function Profile() {
   const navigate = useNavigate();
@@ -31,56 +31,68 @@ export function Profile() {
 
   const user = currentRole?.user || currentUser || {};
 
+  const [profile, setProfile] = useState(() => ({
+    name: user.name || "Continuous Improvement Engineer",
+    role: user.role || currentRole?.label || "Lead CI & Manufacturing Engineer",
+    department: "Continuous Improvement & Engineering",
+    email: user.email || "ci@maintenx.com",
+    phone: user.phone || "+1 (555) 492-8830",
+    employeeId: user.employeeId || "EMP-8842",
+    plant: user.plant || "Plant 1 — Main Processing Facility",
+    shift: user.shift || "Day Shift (08:00 - 17:00)",
+    timezone: "UTC-05:00 (Eastern Time)",
+    emailAlerts: true,
+    pushAlerts: true,
+    weeklyDigest: true
+  }));
+
   useEffect(() => {
-    ciService.getDashboardSummary().catch((err) => console.warn("Profile sync:", err.message));
+    let active = true;
+    maintenanceService.getProfile()
+      .then((res) => {
+        const data = res?.data || res;
+        if (active && data && typeof data === "object" && (data.name || data.email)) {
+          setProfile((prev) => ({
+            ...prev,
+            name: data.name || prev.name,
+            role: data.role || prev.role,
+            department: data.department || prev.department,
+            email: data.email || prev.email,
+            phone: data.phone || prev.phone,
+            employeeId: data.employeeId || prev.employeeId,
+            plant: data.plant || prev.plant,
+            shift: data.shift || prev.shift,
+          }));
+        }
+      })
+      .catch((err) => console.warn("Profile load:", err.message));
+    return () => { active = false; };
   }, []);
-
-  const [profile, setProfile] = useState(() => {
-    const saved = localStorage.getItem("flowstate_user_profile");
-    let parsed = null;
-    try {
-      parsed = saved ? JSON.parse(saved) : null;
-    } catch (_) {}
-    const sameUser = !user?.email || !parsed?.email || parsed.email.toLowerCase() === user.email.toLowerCase();
-
-    return {
-      name: user.name || (sameUser ? parsed?.name : "") || "Continuous Improvement Engineer",
-      role: user.role || currentRole?.label || (sameUser ? parsed?.role : "") || "Lead CI & Manufacturing Engineer",
-      department: "Continuous Improvement & Engineering",
-      email: user.email || (sameUser ? parsed?.email : "") || "ci@maintenx.com",
-      phone: (sameUser ? parsed?.phone : "") || user.phone || "+1 (555) 492-8830",
-      employeeId: (sameUser ? parsed?.employeeId : "") || user.employeeId || "EMP-8842",
-      plant: user.plant || (sameUser ? parsed?.plant : "") || "Plant 1 — Main Processing Facility",
-      shift: (sameUser ? parsed?.shift : "") || user.shift || "Day Shift (08:00 - 17:00)",
-      timezone: "UTC-05:00 (Eastern Time)",
-      emailAlerts: true,
-      pushAlerts: true,
-      weeklyDigest: true
-    };
-  });
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [formData, setFormData] = useState({ ...profile });
 
-  const handleEditSubmit = (e) => {
+  const handleEditSubmit = async (e) => {
     e.preventDefault();
-    setProfile({ ...formData });
     try {
-      localStorage.setItem("flowstate_user_profile", JSON.stringify({ ...formData }));
-    } catch (_) {}
-    addToast("Profile details updated successfully!", "success");
-    setIsEditModalOpen(false);
+      await maintenanceService.updateProfile({
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        plant: formData.plant,
+        shift: formData.shift,
+      });
+      setProfile((prev) => ({ ...prev, ...formData }));
+      addToast("Profile details updated successfully!", "success");
+      setIsEditModalOpen(false);
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to update profile details.", "error");
+    }
   };
 
   const handleToggle = (key) => {
-    setProfile((prev) => {
-      const updated = { ...prev, [key]: !prev[key] };
-      try {
-        localStorage.setItem("flowstate_user_profile", JSON.stringify(updated));
-      } catch (_) {}
-      addToast("Notification preference updated.", "info");
-      return updated;
-    });
+    setProfile((prev) => ({ ...prev, [key]: !prev[key] }));
+    addToast("Notification preference updated.", "info");
   };
 
   const handlePasswordReset = () => {

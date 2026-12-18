@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Edit2, Award } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { Badge } from "../../components/common/Badge";
+import { ESignaturePinCard } from "../../components/common/ESignaturePinCard";
 import { Button } from "../../components/common/Button";
 import { EditProfileModal } from "../../components/common/EditProfileModal";
 import { useApp } from "../../context/AppContext";
@@ -15,12 +16,12 @@ export function Profile() {
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState({
     name: sessionUser.name || "",
-    title: sessionUser.role || currentRole?.label || "Line Operator",
-    employeeId: sessionUser.employeeId || "EMP-3092",
+    title: sessionUser.role || currentRole?.label || "",
+    employeeId: sessionUser.employeeId || "",
     email: sessionUser.email || "",
-    phone: sessionUser.phone || "+1 (555) 234-9011",
-    plant: sessionUser.plant || "Plant 1 — Main Processing Facility",
-    shift: sessionUser.shift || "Shift A (06:00 - 14:00)"
+    phone: sessionUser.phone || "",
+    plant: sessionUser.plant || "",
+    shift: sessionUser.shift || ""
   });
 
   const [certifications, setCertifications] = useState([]);
@@ -35,13 +36,13 @@ export function Profile() {
             !data.email ||
             data.email.toLowerCase() === sessionUser.email.toLowerCase();
           setProfileData({
-            name: (sameUser ? data.name : sessionUser.name) || sessionUser.name || "Line Operator",
-            title: (sameUser ? data.title : (sessionUser.role || currentRole?.label)) || "Line Operator",
-            employeeId: (sameUser ? data.employeeId : sessionUser.employeeId) || "EMP-3092",
-            email: (sameUser ? data.email : sessionUser.email) || sessionUser.email || "operator@maintenx.com",
-            phone: data.phone || sessionUser.phone || "+1 (555) 234-9011",
-            plant: data.plant || sessionUser.plant || "Plant 1 — Main Processing Facility",
-            shift: data.shift || sessionUser.shift || "Shift A (06:00 - 14:00)"
+            name: (sameUser ? data.name : sessionUser.name) || sessionUser.name || "",
+            title: (sameUser ? data.title : (sessionUser.role || currentRole?.label)) || "",
+            employeeId: (sameUser ? data.employeeId : sessionUser.employeeId) || "",
+            email: (sameUser ? data.email : sessionUser.email) || sessionUser.email || "",
+            phone: data.phone || sessionUser.phone || "",
+            plant: data.plant || sessionUser.plant || "",
+            shift: data.shift || sessionUser.shift || ""
           });
           if (data.certifications && Array.isArray(data.certifications)) {
             setCertifications(data.certifications);
@@ -52,17 +53,20 @@ export function Profile() {
   }, [sessionUser?.email]);
 
   const handleSaveProfile = async (data) => {
-    setProfileData(prev => ({ ...prev, ...data }));
     try {
       const res = await dashboardService.updateOperatorProfile(data);
+      const saved = res?.data?.data || res?.data || res;
+      if (saved && typeof saved === "object") {
+        setProfileData(prev => ({ ...prev, ...saved }));
+      }
       addToast(res?.message || "Profile updated successfully.", "success");
     } catch (err) {
-      addToast("Profile updated successfully.", "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to update profile.", "error");
     }
   };
 
   const getInitials = (name) => {
-    if (!name) return "MC";
+    if (!name) return "—";
     const parts = name.trim().split(" ");
     if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
     return parts[0].slice(0, 2).toUpperCase();
@@ -104,16 +108,16 @@ export function Profile() {
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px", flexWrap: "wrap" }}>
               <h2 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
-                {profileData.name || "Loading..."}
+                {profileData.name || "—"}
               </h2>
-              <Badge variant="cyan">{profileData.shift || "Shift A"}</Badge>
-              <Badge variant="purple">Smokehouse &amp; Packaging</Badge>
+              {profileData.shift && <Badge variant="cyan">{profileData.shift}</Badge>}
+              {profileData.plant && <Badge variant="purple">{profileData.plant}</Badge>}
             </div>
             <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)", display: "block" }}>
-              {profileData.title || "Lead Line Operator"}
+              {profileData.title || "—"}
             </span>
             <span style={{ fontSize: "12px", color: "var(--text-muted)", display: "block", marginTop: "2px" }}>
-              Employee ID: {profileData.employeeId || "EMP-3092"}
+              Employee ID: {profileData.employeeId || "—"}
             </span>
           </div>
         </div>
@@ -169,6 +173,7 @@ export function Profile() {
           ))}
         </div>
       </Card>
+      <ESignaturePinCard />
       <EditProfileModal
         isOpen={isEditing}
         onClose={() => setIsEditing(false)}

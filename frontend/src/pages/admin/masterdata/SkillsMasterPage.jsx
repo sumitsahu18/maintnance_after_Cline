@@ -285,12 +285,8 @@ export function SkillsMasterPage() {
       if (typeof addEmployee === "function") {
         created = await addEmployee(newEmp);
       } else {
-        try {
-          const res = await masterDataService.createStaff(newEmp);
-          created = res?.data?.data || res?.data || res;
-        } catch (apiErr) {
-          console.warn("API createStaff fallback:", apiErr);
-        }
+        const res = await masterDataService.createStaff(newEmp);
+        created = res?.data?.data || res?.data || res;
       }
       addToast(`Employee ${created?.employeeId || newEmp.name} onboarded successfully!`, "success");
       setIsAddModalOpen(false);
@@ -324,11 +320,7 @@ export function SkillsMasterPage() {
     try {
       setIsSubmitting(true);
       const targetId = editingEmp.id || editingEmp.employeeId;
-      try {
-        await masterDataService.updateStaff(targetId, editingEmp);
-      } catch (apiErr) {
-        console.warn("API updateStaff fallback:", apiErr);
-      }
+      await masterDataService.updateStaff(targetId, editingEmp);
       if (typeof updateEmployee === "function") {
         await updateEmployee(targetId, editingEmp);
       }
@@ -359,11 +351,7 @@ export function SkillsMasterPage() {
 
     try {
       const targetId = emp.id || emp.employeeId;
-      try {
-        await masterDataService.deleteStaff(targetId);
-      } catch (apiErr) {
-        console.warn("API deleteStaff fallback:", apiErr);
-      }
+      await masterDataService.deleteStaff(targetId);
       if (typeof deleteEmployee === "function") {
         await deleteEmployee(targetId);
       }

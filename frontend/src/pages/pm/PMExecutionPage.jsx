@@ -19,6 +19,7 @@ import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { maintenanceService } from "../../services/maintenanceService";
 
 export function PMExecutionPage() {
@@ -34,13 +35,14 @@ export function PMExecutionPage() {
     checklistHistory
   } = useCMMS();
   const { addToast } = useApp();
+  const { currentRole } = useRole();
   const navigate = useNavigate();
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(
     templateIdParam || checklistTemplates[0]?.id || "CHK-FM-DAILY"
   );
   const [selectedAssetId, setSelectedAssetId] = useState(assetIdParam || "FM-001");
-  const [technicianName, setTechnicianName] = useState("Marcus Vance");
+  const [technicianName, setTechnicianName] = useState(() => currentRole?.user?.name || currentRole?.user?.email || "");
   const [notes, setNotes] = useState("");
 
   const activeTemplate =

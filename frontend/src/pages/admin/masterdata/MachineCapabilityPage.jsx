@@ -297,11 +297,7 @@ export function MachineCapabilityPage() {
       if (typeof addAsset === "function") {
         created = await addAsset(payload);
       } else {
-        try {
-          created = await masterDataService.createAsset(payload);
-        } catch (err) {
-          console.warn("API createAsset fallback:", err);
-        }
+        created = await masterDataService.createAsset(payload);
       }
       addToast(`Asset ${created?.assetId || newAsset.name} commissioned!`, "success");
       setIsAddModalOpen(false);
@@ -341,11 +337,7 @@ export function MachineCapabilityPage() {
         status: editingAsset.status,
         manufacturer: editingAsset.manufacturer
       };
-      try {
-        await masterDataService.updateAsset(targetId, updateData);
-      } catch (err) {
-        console.warn("API updateAsset fallback:", err);
-      }
+      await masterDataService.updateAsset(targetId, updateData);
       if (typeof updateAsset === "function") {
         await updateAsset(targetId, { ...editingAsset, ...updateData });
       }

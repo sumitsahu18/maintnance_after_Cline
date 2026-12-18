@@ -80,21 +80,20 @@ export function SkillsTraining() {
       const res = await dashboardService.addSupervisorSkill(newSkill);
       addToast(res.message || `Skill "${newSkill.skillName}" (${newSkill.skillLevel}) added for ${newSkill.employee}.`, "success");
       await fetchSkills();
+      setIsAddSkillModalOpen(false);
+      setNewSkill({
+        skillName: "",
+        skillCategory: "Machine Operation",
+        employee: "",
+        employeeId: "",
+        skillLevel: "Intermediate",
+        certification: "ISO 22000 Operator",
+        expiry: "2027-12-31",
+        status: "Active"
+      });
     } catch (err) {
-      addToast(`Skill "${newSkill.skillName}" (${newSkill.skillLevel}) added for ${newSkill.employee}.`, "success");
-      await fetchSkills();
+      addToast(err?.response?.data?.message || err?.message || "Failed to add skill.", "error");
     }
-    setIsAddSkillModalOpen(false);
-    setNewSkill({
-      skillName: "",
-      skillCategory: "Machine Operation",
-      employee: "",
-      employeeId: "",
-      skillLevel: "Intermediate",
-      certification: "ISO 22000 Operator",
-      expiry: "2027-12-31",
-      status: "Active"
-    });
   };
 
   const handleSaveEdit = async (e) => {
@@ -105,11 +104,10 @@ export function SkillsTraining() {
       const res = await dashboardService.updateSupervisorSkillLevel(editSkill.id, editSkill);
       addToast(res.message || `Skill competency level for ${editSkill.employee} updated to ${editSkill.skillLevel}.`, "success");
       await fetchSkills();
+      setEditSkill(null);
     } catch (err) {
-      addToast(`Skill competency level for ${editSkill.employee} updated to ${editSkill.skillLevel}.`, "success");
-      await fetchSkills();
+      addToast(err?.response?.data?.message || err?.message || "Failed to update skill level.", "error");
     }
-    setEditSkill(null);
   };
 
 

@@ -38,6 +38,45 @@ export function detectEquipmentStage(name?: string | null, category?: string | n
 }
 
 export class MaintenanceService {
+  // Work order lifecycle: CLOSED is reached only through supervisor sign-off.
+  static readonly WO_TRANSITIONS: Record<string, string[]> = {
+    OPEN: ["ASSIGNED", "IN_PROGRESS", "CANCELLED"],
+    ASSIGNED: ["OPEN", "IN_PROGRESS", "CANCELLED"],
+    IN_PROGRESS: ["WAITING_FOR_PARTS", "COMPLETED", "ASSIGNED"],
+    WAITING_FOR_PARTS: ["IN_PROGRESS"],
+    COMPLETED: ["IN_PROGRESS"],
+    CLOSED: [],
+    CANCELLED: [],
+  };
+
+  async findTenantWorkOrder(tenantId: string, id: string) {
+    const tId = requireTenantId(tenantId);
+    if (!id) throw new ValidationError("Work order id is required");
+    const [wo] = await db
+      .select()
+      .from(workOrders)
+      .where(and(eq(workOrders.tenantId, tId), isValidUuid(id) ? eq(workOrders.id, id) : eq(workOrders.woNumber, id)))
+      .limit(1);
+    if (!wo) throw new NotFoundError(`Work order '${id}' not found`);
+    return wo;
+  }
+
+  assertWorkOrderTransition(wo: any, nextStatus: string) {
+    const from = String(wo.status || "OPEN").toUpperCase();
+    const to = String(nextStatus || "").toUpperCase();
+    if (from === to) return;
+    if (to === "CLOSED") {
+      throw new ValidationError("A work order is closed only through supervisor sign-off.");
+    }
+    const allowed = (MaintenanceService.WO_TRANSITIONS as any)[from] || [];
+    if (!allowed.includes(to)) {
+      throw new ValidationError(`Work order ${wo.woNumber} cannot move from ${from} to ${to}.`);
+    }
+    if (to === "IN_PROGRESS" && !wo.assignedTo) {
+      throw new ValidationError(`Assign a technician to ${wo.woNumber} before starting work.`);
+    }
+  }
+
   async listWorkOrders(tenantId: string, plantId?: string) {
     if (!isValidUuid(tenantId)) return [];
     let rows: any[] = [];
@@ -282,211 +321,115 @@ export class MaintenanceService {
   }
 
   async reportBreakdown(tenantId: string, plantId: string, input: any, userId?: string) {
-    // 1. Resolve Asset
-    let resolvedAsset: any = null;
-    if (input.assetId) {
-      const [byUuid] = isValidUuid(input.assetId)
-        ? await db.select().from(assets).where(and(eq(assets.tenantId, tenantId), eq(assets.id, input.assetId))).limit(1)
-        : [];
-      if (byUuid) {
-        resolvedAsset = byUuid;
-      } else {
-        const [byCode] = await db
-          .select()
-          .from(assets)
-          .where(and(eq(assets.tenantId, tenantId), or(eq(assets.assetCode, input.assetId), eq(assets.name, input.assetId))))
-          .limit(1);
-        resolvedAsset = byCode;
-      }
+    const tId = requireTenantId(tenantId);
+    const assetRef = String(input.assetId || input.assetCode || "").trim();
+    if (!assetRef) throw new ValidationError("The broken-down asset is required.");
+    const symptom = String(input.symptom || input.description || "").trim();
+    if (!symptom) throw new ValidationError("Describe the breakdown symptom.");
+
+    const [asset] = await db
+      .select()
+      .from(assets)
+      .where(and(
+        eq(assets.tenantId, tId),
+        isValidUuid(assetRef) ? eq(assets.id, assetRef) : or(eq(assets.assetCode, assetRef), eq(assets.name, assetRef))
+      ))
+      .limit(1);
+    if (!asset) throw new NotFoundError(`Asset '${assetRef}' not found for this company`);
+
+    // Line: from the asset, or an explicitly given line of this company.
+    let lineId: string | null = (asset as any).lineId || null;
+    if (!lineId && input.lineId) {
+      const [line] = await db
+        .select({ id: productionLines.id })
+        .from(productionLines)
+        .where(and(eq(productionLines.tenantId, tId), isValidUuid(input.lineId) ? eq(productionLines.id, input.lineId) : eq(productionLines.name, String(input.lineId))))
+        .limit(1);
+      lineId = line?.id || null;
     }
-    if (!resolvedAsset) {
-      const [first] = await db.select().from(assets).where(eq(assets.tenantId, tenantId)).limit(1);
-      resolvedAsset = first;
-    }
+    if (!lineId) throw new ValidationError(`Asset ${asset.assetCode || asset.name} is not linked to a production line; select the line.`);
+    const finalPlantId = (asset as any).plantId || (await resolvePlantId(tId, plantId));
+    if (!finalPlantId) throw new ValidationError("Plant could not be determined for this breakdown.");
 
-    const assetId = resolvedAsset?.id;
-    const finalPlantId = resolvedAsset?.plantId || plantId || "PLT-01";
+    const assignedUserId = input.technician ? await this.resolveTechnicianUserId(input.technician, tId) : null;
+    const reporterId = userId && isValidUuid(userId) ? userId : null;
+    const critical = String(input.severity || "").toLowerCase() === "critical";
+    const woNumber = `WO-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 
-    // 2. Resolve Line
-    let lineId = resolvedAsset?.lineId;
-    if (!lineId) {
-      const [firstLine] = await db.select().from(productionLines).where(eq(productionLines.tenantId, tenantId)).limit(1);
-      lineId = firstLine?.id;
-    }
-
-    // 3. Resolve Technician User ID
-    let assignedUserId: string | null = null;
-    if (input.technician) {
-      assignedUserId = await this.resolveTechnicianUserId(input.technician, tenantId);
-    }
-
-    // 3b. Verify valid User ID for foreign key
-    let validUserId: string | null = null;
-    if (userId && isValidUuid(userId)) {
-      const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
-      if (u) validUserId = u.id;
-    }
-
-    // 4. Insert into downtime_logs
-    const [newDowntime] = await db
-      .insert(downtimeLogs)
-      .values({
-        tenantId,
-        plantId: finalPlantId,
-        lineId: lineId!,
-        assetId: assetId,
-        reasonCode: input.failureCode || "UNPLANNED_STOPPAGE",
-        category: input.failureCategory || "UNPLANNED_STOPPAGE",
-        startTime: new Date(),
-        durationMinutes: input.durationMinutes ? Number(input.durationMinutes) : 0,
-        comments: input.symptom || "Emergency Breakdown Reported",
-        loggedBy: validUserId,
-      })
-      .returning();
-
-    // 5. Auto-create Emergency Work Order in work_orders table
-    const woNumber = `WO-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const [newWO] = await db
-      .insert(workOrders)
-      .values({
-        tenantId,
-        plantId: finalPlantId,
-        woNumber,
-        assetId: assetId!,
-        title: `Emergency Repair: ${input.symptom || input.failureCode || 'Breakdown'}`,
-        description: input.symptom || 'Automated emergency repair created from breakdown report',
-        type: "EMERGENCY_BREAKDOWN",
-        priority: input.severity === "Critical" ? "P1_CRITICAL" : "HIGH",
-        status: "OPEN",
-        actualHours: input.durationMinutes ? (Number(input.durationMinutes) / 60).toFixed(2) : "0.00",
-        assignedTo: assignedUserId,
-        reportedBy: validUserId,
-      })
-      .returning();
-
-    // 6. Update Asset Status to 'DOWN'
-    if (resolvedAsset) {
-      await db
-        .update(assets)
-        .set({
-          status: "DOWN",
-          healthPercent: Math.max(15, (resolvedAsset.healthPercent || 85) - 35),
-          updatedAt: new Date(),
+    const { newDowntime, newWO } = await db.transaction(async (tx) => {
+      const [dt] = await tx
+        .insert(downtimeLogs)
+        .values({
+          tenantId: tId,
+          plantId: finalPlantId,
+          lineId,
+          assetId: asset.id,
+          reasonCode: input.failureCode || "UNPLANNED_STOPPAGE",
+          category: input.failureCategory || "UNPLANNED_STOPPAGE",
+          startTime: new Date(),
+          durationMinutes: 0,
+          comments: symptom,
+          loggedBy: reporterId,
         })
-        .where(eq(assets.id, resolvedAsset.id));
-    }
+        .returning();
+      const [wo] = await tx
+        .insert(workOrders)
+        .values({
+          tenantId: tId,
+          plantId: finalPlantId,
+          woNumber,
+          assetId: asset.id,
+          title: `Emergency Repair: ${symptom.slice(0, 200)}`,
+          description: symptom,
+          type: "EMERGENCY_BREAKDOWN",
+          priority: critical ? "P1_CRITICAL" : "HIGH",
+          status: assignedUserId ? "ASSIGNED" : "OPEN",
+          actualHours: "0.00",
+          assignedTo: assignedUserId,
+          reportedBy: reporterId,
+        })
+        .returning();
+      await tx.execute(sql`UPDATE work_orders SET downtime_log_id = ${dt.id} WHERE id = ${wo.id}`);
+      await tx.update(assets).set({ status: "DOWN", updatedAt: new Date() }).where(and(eq(assets.id, asset.id), eq(assets.tenantId, tId)));
+      return { newDowntime: dt, newWO: wo };
+    });
 
-    // 7. Auto-create notification in notifications table
     try {
       await db.insert(notifications).values({
-        tenantId,
+        tenantId: tId,
         plantId: finalPlantId,
-        title: `Critical Breakdown: ${resolvedAsset?.name || input.assetName || "Machine"} (${resolvedAsset?.assetCode || input.assetId || "AST"})`,
-        message: `${input.failureCategory || "Mechanical"} breakdown reported (Code: ${input.failureCode || "UNPLANNED"}). Note: ${input.symptom || "Emergency stoppage"}.`,
+        title: `Breakdown: ${asset.name} (${asset.assetCode})`,
+        message: `${input.failureCategory || "Equipment"} breakdown reported. Work order ${woNumber}. Note: ${symptom}`,
         category: "Breakdowns",
-        severity: input.severity === "Critical" ? "CRITICAL" : "WARNING",
+        severity: critical ? "CRITICAL" : "WARNING",
+        targetRole: "MAINTENANCE",
         isRead: false,
         linkUrl: "/maintenance/breakdowns",
       });
     } catch (notifErr: any) {
-      console.warn("Auto-create notification on breakdown notice:", notifErr.message);
-    }
-
-    // 8. Auto-sync with Continuous Improvement (CI Loss & Reliability)
-    try {
-      const assetCode = resolvedAsset?.assetCode || input.assetId || "AST-001";
-      const assetName = resolvedAsset?.name || input.assetName || "Equipment Machine";
-      const dept = (resolvedAsset?.department || input.department || "").toLowerCase();
-      const stage = (dept.includes("process") || dept.includes("kitchen") || (input.line || "").toLowerCase().includes("process")) ? "PROCESSING" : "PACKAGING";
-      const durationMins = input.durationMinutes ? Number(input.durationMinutes) : 30;
-      const hoursLost = (durationMins / 60).toFixed(2);
-      const estLossUsd = Number(input.impact?.downtimeCostUSD) || (durationMins * 25);
-
-      // Auto-insert CI Loss record so CI Dashboard immediately shows the financial loss
-      const lossId = `LOSS-BD-${newDowntime.id.slice(0, 8).toUpperCase()}`;
-      await pool.query(
-        `INSERT INTO ci_losses (
-          id, category, plant_id, line_id, asset_id, stage, event_name,
-          hours_lost, units_lost, financial_impact_usd, date
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_DATE::text)
-        ON CONFLICT (id) DO NOTHING`,
-        [
-          lossId,
-          "Downtime Loss",
-          finalPlantId,
-          lineId || "LIN-01",
-          assetCode,
-          stage,
-          `Emergency Breakdown: ${assetName} — ${input.symptom || input.failureCode || 'Unplanned Failure'}`,
-          hoursLost,
-          Number(input.impact?.productionLossUnits) || 0,
-          estLossUsd,
-        ]
-      );
-
-      // Auto-upsert CI Reliability record (Bad Actor status)
-      const relId = `REL-${assetCode}`;
-      const isBadActor = input.severity === "Critical";
-      await pool.query(
-        `INSERT INTO ci_reliability_records (
-          id, asset_id, asset_name, line_id, line_name, plant_id,
-          failures_count, total_downtime_min, mtbf_hrs, mttr_min, last_failure_date,
-          failure_category, stage, criticality, is_bad_actor, bad_actor_reason
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, 1, $7, 180, $7, CURRENT_DATE::text,
-          $8, $9, $10, $11, $12
-        )
-        ON CONFLICT (id) DO UPDATE SET
-          failures_count = ci_reliability_records.failures_count + 1,
-          total_downtime_min = ci_reliability_records.total_downtime_min + EXCLUDED.total_downtime_min,
-          is_bad_actor = ci_reliability_records.is_bad_actor OR EXCLUDED.is_bad_actor,
-          bad_actor_reason = COALESCE(EXCLUDED.bad_actor_reason, ci_reliability_records.bad_actor_reason),
-          last_failure_date = CURRENT_DATE::text`,
-        [
-          relId,
-          assetCode,
-          assetName,
-          lineId || "LIN-01",
-          input.line || "Line 1",
-          finalPlantId,
-          durationMins,
-          input.failureCategory || "Mechanical",
-          stage,
-          input.severity || "Critical",
-          isBadActor,
-          input.symptom || "Repeat critical stoppage reported",
-        ]
-      );
-    } catch (ciSyncErr: any) {
-      console.warn("CI sync on breakdown notice:", ciSyncErr.message);
+      console.warn("Breakdown notification could not be created:", notifErr.message);
     }
 
     return {
-      id: `BD-2026-${newDowntime.id.slice(0, 4).toUpperCase()}`,
+      id: newDowntime.id,
       dbId: newDowntime.id,
       downtimeLogId: newDowntime.id,
-      assetId: resolvedAsset?.assetCode || input.assetId,
-      assetName: resolvedAsset?.name || input.assetName || "Equipment Machine",
-      plant: "Plant 1 - North Facility",
-      department: "Packaging",
-      line: input.line || "Line 1",
-      startTime: new Date().toISOString(),
+      assetId: asset.assetCode,
+      assetUuid: asset.id,
+      assetName: asset.name,
+      lineId,
+      plantId: finalPlantId,
+      startTime: newDowntime.startTime,
       endTime: null,
-      durationMinutes: input.durationMinutes ? Number(input.durationMinutes) : 0,
-      failureCode: input.failureCode || "MEC-004",
-      failureCategory: input.failureCategory || "Mechanical",
-      symptom: input.symptom,
-      severity: input.severity || "Critical",
+      durationMinutes: 0,
+      failureCode: newDowntime.reasonCode,
+      failureCategory: newDowntime.category,
+      symptom,
+      severity: input.severity || "High",
       status: "Active Repair",
-      technician: input.technician || "Unassigned",
-      linkedWorkOrder: woNumber,
+      technicianId: assignedUserId,
+      linkedWorkOrder: newWO.woNumber,
       linkedWorkOrderId: newWO.id,
-      impact: {
-        productionLossUnits: Number(input.productionLossUnits) || 3000,
-        downtimeCostUSD: Number(input.downtimeCostUSD) || 4500,
-        safetyRisk: input.severity || "Medium",
-        scrapRatePercent: 2.5,
-      },
     };
   }
 
@@ -526,6 +469,7 @@ export class MaintenanceService {
   async updateBreakdown(tenantId: string, id: string, input: any) {
     const target = (await this.findBreakdownTarget(tenantId, id)) || 
                    (input.breakdownId ? await this.findBreakdownTarget(tenantId, input.breakdownId) : null);
+    if (!target) throw new NotFoundError(`Breakdown '${id}' not found`);
 
     let assignedUserId: string | null = null;
     if (input.technician) {
@@ -554,7 +498,7 @@ export class MaintenanceService {
         const newComments = input.symptom || target.dt.comments || "Breakdown";
         const newMins = input.durationMinutes !== undefined && input.durationMinutes !== null && input.durationMinutes !== "" ? Number(input.durationMinutes) : (target.dt.durationMinutes || 0);
 
-        const allNotifs = await db.select().from(notifications).where(eq(notifications.category, "Breakdowns"));
+        const allNotifs = await db.select().from(notifications).where(and(eq(notifications.tenantId, tenantId), eq(notifications.category, "Breakdowns")));
         const matched = allNotifs.find(n => 
           (target.dt.comments && n.message.includes(target.dt.comments)) ||
           (input.symptom && n.message.includes(input.symptom)) ||
@@ -607,9 +551,13 @@ export class MaintenanceService {
       await db.update(workOrders).set(woUp).where(eq(workOrders.id, target.wo.id));
 
       if (target.wo.assetId && input.durationMinutes !== undefined && input.durationMinutes !== null && input.durationMinutes !== "") {
-        await db.update(downtimeLogs).set({
-          durationMinutes: Number(input.durationMinutes)
-        }).where(eq(downtimeLogs.assetId, target.wo.assetId));
+        const linked: any = await db.execute(sql`SELECT downtime_log_id FROM work_orders WHERE id = ${target.wo.id}`);
+        const linkedDtId = (linked.rows || linked)[0]?.downtime_log_id;
+        if (linkedDtId) {
+          await db.update(downtimeLogs).set({
+            durationMinutes: Number(input.durationMinutes)
+          }).where(and(eq(downtimeLogs.id, linkedDtId), eq(downtimeLogs.tenantId, tenantId)));
+        }
       }
     }
 
@@ -624,46 +572,64 @@ export class MaintenanceService {
   }
 
   async resolveBreakdown(tenantId: string, id: string, input: any) {
-    const target = (await this.findBreakdownTarget(tenantId, id)) || 
-                   (input.breakdownId ? await this.findBreakdownTarget(tenantId, input.breakdownId) : null);
+    const tId = requireTenantId(tenantId);
+    const target = (await this.findBreakdownTarget(tId, id)) ||
+                   (input.breakdownId ? await this.findBreakdownTarget(tId, input.breakdownId) : null);
+    if (!target) throw new NotFoundError(`Breakdown '${id}' not found`);
 
-    const duration = Number(input.durationMinutes || 45);
-    const notes = input.resolution || input.repairAction || input.resolutionNotes || "Repaired and recalibrated";
+    const notes = String(input.resolution || input.repairAction || input.resolutionNotes || "").trim();
+    if (!notes) throw new ValidationError("Record the repair action / resolution before resolving the breakdown.");
 
-    if (target?.type === "downtime") {
-      await db.update(downtimeLogs).set({
-        endTime: new Date(),
-        durationMinutes: duration,
-        comments: (target.dt.comments || "") + ` | Resolved: ${notes}`,
-      }).where(eq(downtimeLogs.id, target.dt.id));
+    // Resolve the downtime record and its own work order.
+    let dt: any = target.type === "downtime" ? target.dt : null;
+    let wo: any = target.type === "workOrder" ? target.wo : null;
+    if (!wo && dt) {
+      const r: any = await db.execute(sql`SELECT id FROM work_orders WHERE tenant_id = ${tId} AND downtime_log_id = ${dt.id} LIMIT 1`);
+      const woId = (r.rows || r)[0]?.id;
+      if (woId) wo = await this.findTenantWorkOrder(tId, woId);
+    }
+    if (!dt && wo) {
+      const r: any = await db.execute(sql`SELECT downtime_log_id FROM work_orders WHERE id = ${wo.id}`);
+      const dtId = (r.rows || r)[0]?.downtime_log_id;
+      if (dtId) [dt] = await db.select().from(downtimeLogs).where(and(eq(downtimeLogs.id, dtId), eq(downtimeLogs.tenantId, tId))).limit(1);
+    }
+    if (dt?.endTime) throw new ValidationError("This breakdown is already resolved.");
+    if (wo && !wo.assignedTo) throw new ValidationError(`Assign a technician to ${wo.woNumber} before resolving.`);
 
-      if (target.assetId) {
-        await db.update(assets).set({ status: "OPERATIONAL", updatedAt: new Date() }).where(eq(assets.id, target.assetId));
-        await db.update(workOrders).set({
+    const endTime = new Date();
+    const measuredMinutes = dt?.startTime ? Math.max(1, Math.round((endTime.getTime() - new Date(dt.startTime).getTime()) / 60000)) : 0;
+    const duration = input.durationMinutes !== undefined && input.durationMinutes !== "" && !isNaN(Number(input.durationMinutes)) && Number(input.durationMinutes) > 0
+      ? Number(input.durationMinutes)
+      : measuredMinutes;
+
+    await db.transaction(async (tx) => {
+      if (dt) {
+        await tx.update(downtimeLogs).set({
+          endTime,
+          durationMinutes: duration,
+          comments: `${dt.comments || ""} | Resolved: ${notes}`.trim(),
+        }).where(and(eq(downtimeLogs.id, dt.id), eq(downtimeLogs.tenantId, tId)));
+      }
+      if (wo && !["COMPLETED", "CLOSED"].includes(String(wo.status))) {
+        await tx.update(workOrders).set({
           status: "COMPLETED",
           actualHours: (duration / 60).toFixed(2),
-          completedAt: new Date(),
-          updatedAt: new Date(),
-        }).where(and(
-          eq(workOrders.tenantId, tenantId),
-          eq(workOrders.assetId, target.assetId),
-          eq(workOrders.type, "EMERGENCY_BREAKDOWN")
-        ));
+          description: `${wo.description || ""}\n[Resolution]: ${notes}`.trim(),
+          completedAt: endTime,
+          updatedAt: endTime,
+        }).where(and(eq(workOrders.id, wo.id), eq(workOrders.tenantId, tId)));
       }
-    } else if (target?.type === "workOrder") {
-      await db.update(workOrders).set({
-        status: "COMPLETED",
-        completedAt: new Date(),
-        updatedAt: new Date(),
-        actualHours: (duration / 60).toFixed(2),
-      }).where(eq(workOrders.id, target.wo.id));
-
-      if (target.assetId) {
-        await db.update(assets).set({ status: "OPERATIONAL", updatedAt: new Date() }).where(eq(assets.id, target.assetId));
+      const assetId = dt?.assetId || wo?.assetId;
+      if (assetId) {
+        // Asset is operational again only if no other breakdown on it is still open.
+        const open: any = await tx.execute(sql`SELECT 1 FROM downtime_logs WHERE tenant_id = ${tId} AND asset_id = ${assetId} AND end_time IS NULL AND id <> ${dt?.id || "00000000-0000-0000-0000-000000000000"} LIMIT 1`);
+        if (!((open.rows || open).length)) {
+          await tx.update(assets).set({ status: "OPERATIONAL", updatedAt: endTime }).where(and(eq(assets.id, assetId), eq(assets.tenantId, tId)));
+        }
       }
-    }
+    });
 
-    return { id, status: "Resolved", acknowledged: true };
+    return { id: dt?.id || id, status: "Resolved", durationMinutes: duration, workOrderId: wo?.id || null, workOrderNumber: wo?.woNumber || null, resolvedAt: endTime };
   }
 
   async deleteBreakdown(tenantId: string, id: string) {
@@ -1098,65 +1064,26 @@ export class MaintenanceService {
     if (!identifier || typeof identifier !== "string" || identifier.trim() === "" || identifier.trim().toLowerCase() === "unassigned") {
       return null;
     }
+    const tId = requireTenantId(tenantId);
     const raw = identifier.trim();
-    if (isValidUuid(raw)) {
-      const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, raw)).limit(1);
-      if (user) return user.id;
-    }
-
-    // Clean out parenthesized role/specialty, e.g. "Sarah Jenkins (Electrical Specialist)" -> "Sarah Jenkins"
-    const cleanName = raw.replace(/\(.*?\)/g, "").trim();
-    if (!cleanName) return null;
-
-    const parts = cleanName.split(/\s+/);
-    const firstName = parts[0];
-    const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "";
-
-    // 1. Exact full name match (case-insensitive)
-    const [fullMatch] = await db
+    const cleanName = raw.replace(/\(.*?\)/g, "").trim().toLowerCase();
+    const [user] = await db
       .select({ id: users.id })
       .from(users)
-      .where(sql`LOWER(TRIM(CONCAT(${users.firstName}, ' ', ${users.lastName}))) = ${cleanName.toLowerCase()}`)
+      .where(and(
+        eq(users.tenantId, tId),
+        isValidUuid(raw)
+          ? eq(users.id, raw)
+          : or(
+              sql`LOWER(${users.email}) = ${raw.toLowerCase()}`,
+              sql`LOWER(TRIM(CONCAT(${users.firstName}, ' ', ${users.lastName}))) = ${cleanName}`
+            )
+      ))
       .limit(1);
-    if (fullMatch) return fullMatch.id;
-
-    // 2. Match both first and last name if last name present
-    if (lastName) {
-      const [bothMatch] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(ilike(users.firstName, `%${firstName}%`), ilike(users.lastName, `%${lastName}%`)))
-        .limit(1);
-      if (bothMatch) return bothMatch.id;
+    if (!user) {
+      throw new ValidationError(`Technician "${raw}" is not a user of this company.`);
     }
-
-    // 3. Match either first or last name
-    const [anyMatch] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(or(ilike(users.firstName, `%${firstName}%`), ilike(users.lastName, `%${parts[parts.length - 1]}%`)))
-      .limit(1);
-    if (anyMatch) return anyMatch.id;
-
-    // 4. If not found in users table, dynamically create user in users table so it has a real DB foreign key!
-    try {
-      const tId = requireTenantId(tenantId);
-      const cleanEmail = `${firstName.toLowerCase()}.${(lastName || "tech").toLowerCase().replace(/[^a-z0-9]/g, "")}@maintenx.com`;
-      const [newUser] = await db
-        .insert(users)
-        .values({
-          tenantId: tId,
-          firstName,
-          lastName: lastName || "Specialist",
-          email: cleanEmail,
-          passwordHash: "oauth_auto_provisioned",
-          status: "ACTIVE",
-        })
-        .returning({ id: users.id });
-      return newUser?.id || null;
-    } catch {
-      return null;
-    }
+    return user.id;
   }
 
   async createWorkOrder(tenantId: string, plantId: string, input: CreateWorkOrderInput, userId: string) {
@@ -1233,56 +1160,44 @@ export class MaintenanceService {
   }
 
   async updateWorkOrderStatus(tenantId: string, id: string, input: UpdateWorkOrderStatusInput) {
-    const [wo] = isValidUuid(id)
-      ? await db.select().from(workOrders).where(eq(workOrders.id, id)).limit(1)
-      : await db.select().from(workOrders).where(eq(workOrders.woNumber, id)).limit(1);
-
-    // Work order exists only in frontend context (mock data) — acknowledge gracefully
-    if (!wo) {
-      return { id, woNumber: id, status: input.status, acknowledged: true, source: "context" } as any;
+    const wo = await this.findTenantWorkOrder(tenantId, id);
+    const next = String(input.status).toUpperCase();
+    this.assertWorkOrderTransition(wo, next);
+    if (next === "COMPLETED") {
+      const hours = input.actualHours !== undefined && input.actualHours !== null ? Number(input.actualHours) : Number(wo.actualHours || 0);
+      if (!(hours > 0)) throw new ValidationError("Record actual labour hours before completing the work order.");
     }
-
     const [updated] = await db
       .update(workOrders)
       .set({
-        status: input.status,
+        status: next,
         ...(input.actualHours !== undefined && input.actualHours !== null && !isNaN(Number(input.actualHours))
           ? { actualHours: Number(input.actualHours).toFixed(2) }
           : {}),
-        ...(input.status === "COMPLETED" || input.status === "CLOSED" ? { completedAt: new Date() } : {}),
+        ...(next === "COMPLETED" ? { completedAt: new Date() } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(workOrders.id, wo.id))
+      .where(and(eq(workOrders.id, wo.id), eq(workOrders.tenantId, wo.tenantId)))
       .returning();
-
     return updated;
   }
 
   async updateWorkOrder(tenantId: string, id: string, input: any) {
     const tId = requireTenantId(tenantId);
 
-    const [wo] = isValidUuid(id)
-      ? await db.select().from(workOrders).where(eq(workOrders.id, id)).limit(1)
-      : await db.select().from(workOrders).where(eq(workOrders.woNumber, id)).limit(1);
-
-    if (!wo) {
-      return { id, ...input, acknowledged: true, source: "context" };
-    }
+    const wo = await this.findTenantWorkOrder(tId, id);
 
     const targetId = wo.id;
 
     let resolvedAssetId = undefined;
     if (input.assetId) {
-      if (isValidUuid(input.assetId)) {
-        resolvedAssetId = input.assetId;
-      } else {
-        const [a] = await db
-          .select()
-          .from(assets)
-          .where(or(eq(assets.assetCode, input.assetId), eq(assets.name, input.assetId)))
-          .limit(1);
-        if (a) resolvedAssetId = a.id;
-      }
+      const [a] = await db
+        .select({ id: assets.id })
+        .from(assets)
+        .where(and(eq(assets.tenantId, tId), isValidUuid(input.assetId) ? eq(assets.id, input.assetId) : or(eq(assets.assetCode, input.assetId), eq(assets.name, input.assetId))))
+        .limit(1);
+      if (!a) throw new ValidationError(`Asset "${input.assetId}" was not found for this company.`);
+      resolvedAssetId = a.id;
     }
 
     let normalizedStatus = input.status;
@@ -1295,6 +1210,7 @@ export class MaintenanceService {
       else if (s === "CLOSED") normalizedStatus = "CLOSED";
       else if (s === "WAITING FOR PARTS" || s === "WAITING_FOR_PARTS") normalizedStatus = "WAITING_FOR_PARTS";
       else normalizedStatus = s;
+      this.assertWorkOrderTransition(wo, normalizedStatus);
     }
 
     const rawTech = input.technician || input.assignedTechnician || input.assignedTo;
@@ -1333,7 +1249,7 @@ export class MaintenanceService {
         ...(normalizedStatus === "COMPLETED" || normalizedStatus === "CLOSED" ? { completedAt: new Date() } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(workOrders.id, targetId))
+      .where(and(eq(workOrders.id, targetId), eq(workOrders.tenantId, tId)))
       .returning();
 
     const fullUpdated = await db.query.workOrders.findFirst({
@@ -1348,27 +1264,12 @@ export class MaintenanceService {
   }
 
   async deleteWorkOrder(tenantId: string, id: string) {
-    const condition = isValidUuid(id)
-      ? and(eq(workOrders.tenantId, tenantId), eq(workOrders.id, id))
-      : and(eq(workOrders.tenantId, tenantId), eq(workOrders.woNumber, id));
-
-    let [deleted] = await db.delete(workOrders).where(condition).returning();
-
-    if (!deleted) {
-      // Fallback without tenantId match
-      const fallbackCondition = isValidUuid(id)
-        ? eq(workOrders.id, id)
-        : eq(workOrders.woNumber, id);
-      const [fbDeleted] = await db.delete(workOrders).where(fallbackCondition).returning();
-      deleted = fbDeleted;
+    const wo = await this.findTenantWorkOrder(tenantId, id);
+    if (["COMPLETED", "CLOSED"].includes(String(wo.status))) {
+      throw new ValidationError(`Work order ${wo.woNumber} has maintenance history and cannot be deleted.`);
     }
-
-    return {
-      id,
-      deleted: Boolean(deleted),
-      woNumber: deleted?.woNumber || id,
-      message: "Work order deleted successfully from database",
-    };
+    const [deleted] = await db.delete(workOrders).where(and(eq(workOrders.id, wo.id), eq(workOrders.tenantId, wo.tenantId))).returning();
+    return { id: wo.id, deleted: Boolean(deleted), woNumber: wo.woNumber };
   }
 
   async listPMSchedules(tenantId: string) {
@@ -1977,10 +1878,14 @@ export class MaintenanceService {
     const plantList = await db.select().from(plants).where(eq(plants.tenantId, tenantId)).limit(1);
     const pId = requirePlantRef(plantList[0]?.id);
 
-    const partNumber = (input.partNo || input.partNumber || `SP-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+    const partNumber = String(input.partNo || input.partNumber || "").trim();
+    if (!partNumber) throw new ValidationError("Part number is required.");
+    if (!String(input.name || "").trim()) throw new ValidationError("Part name is required.");
     const stock = Number(input.stock ?? input.currentStock ?? 0);
     const minStock = Number(input.minStock ?? input.minStockLevel ?? 5);
-    const unitCost = String(input.unitCost ?? "450.00");
+    const unitCost = String(input.unitCost ?? "0.00");
+    if (!Number.isInteger(stock) || stock < 0) throw new ValidationError("Opening stock must be a whole number of zero or more.");
+    if (!(Number(unitCost) >= 0)) throw new ValidationError("Unit cost must be zero or more.");
 
     let linkedAssetsStr = "";
     if (Array.isArray(input.linkedAssets)) {
@@ -1997,13 +1902,13 @@ export class MaintenanceService {
         tenantId,
         plantId: pId,
         partNumber,
-        name: input.name || "Spare Part",
+        name: String(input.name).trim(),
         category: input.category || "MECHANICAL",
         currentStock: stock,
         minStockLevel: minStock,
         unitCost,
-        binLocation: input.location || input.binLocation || "M-BIN-04",
-        supplierName: input.supplier || input.supplierName || "Direct OEM",
+        binLocation: input.location || input.binLocation || null,
+        supplierName: input.supplier || input.supplierName || null,
         linkedAssets: linkedAssetsStr,
       })
       .returning();
@@ -3093,177 +2998,120 @@ export class MaintenanceService {
   }
 
   async saveWorkOrderExecution(tenantId: string, id: string, input: any) {
-    const condition = isValidUuid(id)
-      ? and(eq(workOrders.tenantId, tenantId), eq(workOrders.id, id))
-      : and(eq(workOrders.tenantId, tenantId), eq(workOrders.woNumber, id));
-
-    const [wo] = await db.select().from(workOrders).where(condition).limit(1);
-    const targetId = wo ? wo.id : id;
-
-    if (wo || isValidUuid(id)) {
-      await db
-        .update(workOrders)
-        .set({
-          ...(input.actualHours !== undefined && input.actualHours !== null && !isNaN(Number(input.actualHours)) ? { actualHours: Number(input.actualHours).toFixed(2) } : {}),
-          ...(input.repairAction ? { description: `${wo?.description || ''}\n[Repair Action]: ${input.repairAction}` } : {}),
-          updatedAt: new Date()
-        })
-        .where(eq(workOrders.id, targetId));
+    const wo = await this.findTenantWorkOrder(tenantId, id);
+    if (["CLOSED", "CANCELLED"].includes(String(wo.status))) {
+      throw new ValidationError(`Work order ${wo.woNumber} is ${wo.status}; execution can no longer be changed.`);
     }
-
-    return {
-      id,
-      ...input,
-      executedAt: new Date(),
-      status: "Execution Recorded",
-      acknowledged: true
-    };
+    const hasHours = input.actualHours !== undefined && input.actualHours !== null && input.actualHours !== "" && !isNaN(Number(input.actualHours));
+    if (hasHours && Number(input.actualHours) < 0) throw new ValidationError("Actual hours cannot be negative.");
+    const action = String(input.repairAction || "").trim();
+    if (!hasHours && !action) throw new ValidationError("Provide actual hours or a repair action.");
+    const [updated] = await db
+      .update(workOrders)
+      .set({
+        ...(hasHours ? { actualHours: Number(input.actualHours).toFixed(2) } : {}),
+        ...(action ? { description: `${wo.description || ""}\n[Repair Action]: ${action}`.trim() } : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(workOrders.id, wo.id), eq(workOrders.tenantId, wo.tenantId)))
+      .returning();
+    return updated;
   }
 
   async issueWorkOrderPart(tenantId: string, input: any) {
     const tId = requireTenantId(tenantId);
     const partIdentifier = input.partNo || input.partNumber || input.sparePartId;
-    const qty = Number(input.qty || input.quantityUsed || 1);
+    if (!partIdentifier) throw new ValidationError("Spare part is required.");
+    const qty = Number(input.qty ?? input.quantityUsed ?? input.quantity);
+    if (!Number.isInteger(qty) || qty === 0) throw new ValidationError("Quantity must be a non-zero whole number.");
     const isReturn = input.action === "RETURN" || qty < 0;
     const absQty = Math.abs(qty);
+    const rawWoId = input.workOrderId || input.woId;
+    if (!rawWoId) throw new ValidationError("Spare parts are issued against a work order.");
+    const wo = await this.findTenantWorkOrder(tId, rawWoId);
+    if (["CLOSED", "CANCELLED"].includes(String(wo.status))) {
+      throw new ValidationError(`Work order ${wo.woNumber} is ${wo.status}; parts can no longer be issued.`);
+    }
 
-    if (partIdentifier) {
-      const isUuid = isValidUuid(partIdentifier);
-      const [part] = await db
+    return await db.transaction(async (tx) => {
+      const [part] = await tx
         .select()
         .from(spareParts)
-        .where(
-          and(
-            eq(spareParts.tenantId, tId),
-            isUuid ? eq(spareParts.id, partIdentifier) : eq(spareParts.partNumber, partIdentifier)
-          )
-        )
+        .where(and(eq(spareParts.tenantId, tId), isValidUuid(partIdentifier) ? eq(spareParts.id, partIdentifier) : eq(spareParts.partNumber, partIdentifier)))
+        .for("update")
         .limit(1);
-
-      if (part) {
-        const newStock = isReturn
-          ? part.currentStock + absQty
-          : Math.max(0, part.currentStock - absQty);
-
-        const updateObj: any = { currentStock: newStock };
-        if (input.assetId && !isReturn) {
-          const currentLinked = (part.linkedAssets || "").split(',').map((s: string) => s.trim()).filter(Boolean);
-          if (!currentLinked.includes(input.assetId)) {
-            currentLinked.push(input.assetId);
-            updateObj.linkedAssets = currentLinked.join(',');
-          }
-        }
-
-        await db
-          .update(spareParts)
-          .set(updateObj)
-          .where(eq(spareParts.id, part.id));
-
-        // Record consumption in spare_consumption table
-        try {
-          let resolvedWoUuid: string | null = null;
-          let resolvedAssetUuid: string | null = null;
-          const rawWoId = input.workOrderId || input.woId;
-          if (rawWoId) {
-            const [matchedWo] = isValidUuid(rawWoId)
-              ? await db.select({ id: workOrders.id, assetId: workOrders.assetId }).from(workOrders).where(eq(workOrders.id, rawWoId)).limit(1)
-              : await db.select({ id: workOrders.id, assetId: workOrders.assetId }).from(workOrders).where(eq(workOrders.woNumber, rawWoId)).limit(1);
-            if (matchedWo) {
-              resolvedWoUuid = matchedWo.id;
-              resolvedAssetUuid = matchedWo.assetId;
-            }
-          }
-          if (!resolvedAssetUuid && input.assetId) {
-            const [matchedAsset] = isValidUuid(input.assetId)
-              ? await db.select({ id: assets.id }).from(assets).where(eq(assets.id, input.assetId)).limit(1)
-              : await db.select({ id: assets.id }).from(assets).where(or(eq(assets.assetCode, input.assetId), eq(assets.name, input.assetId))).limit(1);
-            if (matchedAsset) resolvedAssetUuid = matchedAsset.id;
-          }
-          await db.insert(spareConsumption).values({
-            workOrderId: resolvedWoUuid,
-            assetId: resolvedAssetUuid,
-            sparePartId: part.id,
-            quantityUsed: isReturn ? -absQty : absQty,
-            unitCost: String(part.unitCost ?? "0.00"),
-          });
-        } catch (consErr: any) {
-          console.warn("spareConsumption insert notice:", consErr.message);
-        }
+      if (!part) throw new NotFoundError(`Spare part '${partIdentifier}' not found for this company`);
+      if (!isReturn && part.currentStock < absQty) {
+        throw new ValidationError(`Insufficient stock for ${part.partNumber}: requested ${absQty}, on hand ${part.currentStock}.`);
       }
-    }
-
-    return {
-      id: `ISSUE-${Date.now()}`,
-      ...input,
-      issuedAt: new Date(),
-      status: isReturn ? "Returned" : "Issued",
-      acknowledged: true
-    };
-  }
-
-  async signOffWorkOrder(tenantId: string, id: string, input: any) {
-    const condition = isValidUuid(id)
-      ? and(eq(workOrders.tenantId, tenantId), eq(workOrders.id, id))
-      : and(eq(workOrders.tenantId, tenantId), eq(workOrders.woNumber, id));
-
-    const [wo] = await db.select().from(workOrders).where(condition).limit(1);
-    const targetId = wo ? wo.id : id;
-
-    if (wo || isValidUuid(id)) {
-      await db
-        .update(workOrders)
-        .set({
-          status: "CLOSED",
-          completedAt: new Date(),
-          ...(input.actualHours !== undefined && input.actualHours !== null && !isNaN(Number(input.actualHours)) ? { actualHours: Number(input.actualHours).toFixed(2) } : {}),
-          updatedAt: new Date()
+      if (isReturn) {
+        const issued: any = await tx.execute(sql`SELECT COALESCE(SUM(quantity_used), 0)::int AS q FROM spare_consumption WHERE work_order_id = ${wo.id} AND spare_part_id = ${part.id}`);
+        const net = Number((issued.rows || issued)[0]?.q || 0);
+        if (absQty > net) throw new ValidationError(`Cannot return ${absQty} of ${part.partNumber}: only ${net} issued to ${wo.woNumber}.`);
+      }
+      const newStock = isReturn ? part.currentStock + absQty : part.currentStock - absQty;
+      await tx.update(spareParts).set({ currentStock: newStock }).where(eq(spareParts.id, part.id));
+      const [consumption] = await tx
+        .insert(spareConsumption)
+        .values({
+          workOrderId: wo.id,
+          assetId: wo.assetId,
+          sparePartId: part.id,
+          quantityUsed: isReturn ? -absQty : absQty,
+          unitCost: String(part.unitCost ?? "0.00"),
         })
-        .where(eq(workOrders.id, targetId));
-    }
-
-    return {
-      id,
-      ...input,
-      status: "Closed",
-      signedOffAt: new Date(),
-      acknowledged: true
-    };
+        .returning();
+      return {
+        id: consumption.id,
+        workOrderId: wo.id,
+        woNumber: wo.woNumber,
+        partNumber: part.partNumber,
+        quantity: isReturn ? -absQty : absQty,
+        stockAfter: newStock,
+        belowMinimum: newStock < part.minStockLevel,
+        status: isReturn ? "Returned" : "Issued",
+        issuedAt: consumption.consumedAt,
+      };
+    });
   }
 
-  async addWorkOrderComment(tenantId: string, id: string, input: any) {
-    const condition = isValidUuid(id)
-      ? and(eq(workOrders.tenantId, tenantId), eq(workOrders.id, id))
-      : and(eq(workOrders.tenantId, tenantId), eq(workOrders.woNumber, id));
+  async signOffWorkOrder(tenantId: string, id: string, input: any, signerUserId?: string) {
+    const wo = await this.findTenantWorkOrder(tenantId, id);
+    if (String(wo.status) !== "COMPLETED") {
+      throw new ValidationError(`Work order ${wo.woNumber} must be COMPLETED before sign-off (current: ${wo.status}).`);
+    }
+    if (!signerUserId || !isValidUuid(signerUserId)) throw new ValidationError("Signer identity is required.");
+    if (wo.assignedTo && wo.assignedTo === signerUserId) {
+      throw new ValidationError("The technician who performed the work cannot sign it off.");
+    }
+    const note = String(input?.comments || input?.notes || input?.verification || "").trim();
+    const now = new Date();
+    await db.execute(sql`
+      UPDATE work_orders
+         SET status = 'CLOSED', signed_off_by = ${signerUserId}::uuid, signed_off_at = ${now}::timestamp,
+             description = CASE WHEN ${note}::text = '' THEN description ELSE CONCAT(COALESCE(description, ''), E'\n[Sign-off]: ', ${note}::text) END,
+             updated_at = ${now}
+       WHERE id = ${wo.id} AND tenant_id = ${wo.tenantId}`);
+    return { ...(await this.findTenantWorkOrder(tenantId, wo.id)), signedOffBy: signerUserId, signedOffAt: now };
+  }
 
-    const [wo] = await db.select().from(workOrders).where(condition).limit(1);
-    const user = input.user || input.author || "Technician";
+  async addWorkOrderComment(tenantId: string, id: string, input: any, author?: string) {
+    const wo = await this.findTenantWorkOrder(tenantId, id);
+    const text = String(input?.text || input?.comment || "").trim();
+    if (!text) throw new ValidationError("Comment text is required.");
+    const user = author || "Unknown user";
     const time = new Date().toISOString().replace("T", " ").substring(0, 16);
-    const commentLine = `[Comment by ${user} @ ${time}]: ${input.text || input.comment || ""}`;
-
-    if (wo) {
-      await db
-        .update(workOrders)
-        .set({
-          description: `${wo.description || ""}\n${commentLine}`.trim(),
-          updatedAt: new Date(),
-        })
-        .where(eq(workOrders.id, wo.id));
-    }
-
-    return {
-      id: `COMMENT-${Date.now()}`,
-      workOrderId: id,
-      user,
-      time,
-      text: input.text || input.comment || "",
-      createdAt: new Date(),
-      acknowledged: true
-    };
+    const commentLine = `[Comment by ${user} @ ${time}]: ${text}`;
+    await db
+      .update(workOrders)
+      .set({ description: `${wo.description || ""}\n${commentLine}`.trim(), updatedAt: new Date() })
+      .where(and(eq(workOrders.id, wo.id), eq(workOrders.tenantId, wo.tenantId)));
+    return { workOrderId: wo.id, woNumber: wo.woNumber, user, time, text };
   }
 
   async listReports(tenantId?: string) {
     const condition = tenantId && isValidUuid(tenantId)
-      ? and(or(eq(maintenanceReports.tenantId, tenantId), isNull(maintenanceReports.tenantId)), ne(maintenanceReports.category, "PM_CHECKLIST_TEMPLATE"))
+      ? and(eq(maintenanceReports.tenantId, tenantId), ne(maintenanceReports.category, "PM_CHECKLIST_TEMPLATE"))
       : ne(maintenanceReports.category, "PM_CHECKLIST_TEMPLATE");
 
     const rows = await db
@@ -3296,7 +3144,7 @@ export class MaintenanceService {
 
   async getReportsSummary(tenantId?: string) {
     const condition = tenantId && isValidUuid(tenantId)
-      ? and(or(eq(maintenanceReports.tenantId, tenantId), isNull(maintenanceReports.tenantId)), ne(maintenanceReports.category, "PM_CHECKLIST_TEMPLATE"))
+      ? and(eq(maintenanceReports.tenantId, tenantId), ne(maintenanceReports.category, "PM_CHECKLIST_TEMPLATE"))
       : ne(maintenanceReports.category, "PM_CHECKLIST_TEMPLATE");
 
     const reports = await db

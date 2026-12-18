@@ -74,17 +74,7 @@ export function RecoveryManagement() {
 
       addToast(res?.message || `Recovery countermeasure activated and stored in DB (pm_recovery_plans)!`, "success");
     } catch (err) {
-      setCountermeasures(prev =>
-        prev.map(c => c.id === id ? { ...c, active: true } : c)
-      );
-
-      const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setActivatedLogs(prev => [
-        { time: timeString, countermeasure: name, status: "Active" },
-        ...prev
-      ]);
-
-      addToast(`Recovery countermeasure activated!`, "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to activate recovery countermeasure.", "error");
     } finally {
       setActivatingId(null);
     }
@@ -94,10 +84,10 @@ export function RecoveryManagement() {
   const handleSubmitProposal = async () => {
     setSubmittingProposal(true);
     try {
-      const res = await dashboardService.submitRecoveryProposal({ lineId: "LINE-1" });
+      const res = await dashboardService.submitRecoveryProposal({});
       addToast(res?.message || "Recovery plan package saved to DB table (public.pm_recovery_plans)!", "success");
     } catch (err) {
-      addToast("Recovery plan package submitted to Supervisor queue!", "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to submit recovery plan proposal.", "error");
     } finally {
       setSubmittingProposal(false);
     }
@@ -110,38 +100,38 @@ export function RecoveryManagement() {
       addToast("Action name is required.", "warning");
       return;
     }
+    const units = Number(newAction.projectedRecoveryUnits);
+    if (!Number.isFinite(units) || units <= 0) {
+      addToast("Projected recovery units must be greater than 0.", "warning");
+      return;
+    }
 
     setCreatingAction(true);
-    const createdItem = {
-      id: `REC-${Date.now()}`,
-      name: newAction.scenarioName.trim(),
-      type: newAction.type,
-      expectedRecovery: `+${(Number(newAction.projectedRecoveryUnits) || 0).toLocaleString()} units`,
-      active: false,
-    };
 
     try {
       const res = await dashboardService.submitRecoveryProposal({
-        name: createdItem.name,
-        type: createdItem.type,
-        projectedRecoveryUnits: Number(newAction.projectedRecoveryUnits) || 0,
+        name: newAction.scenarioName.trim(),
+        type: newAction.type,
+        projectedRecoveryUnits: units,
         estimatedCostUsd: Number(newAction.estimatedCostUsd) || 0,
       });
 
-      if (res?.id) {
-        createdItem.id = res.id;
-      }
+      const createdItem = {
+        id: res?.id || res?.data?.id,
+        name: newAction.scenarioName.trim(),
+        type: newAction.type,
+        expectedRecovery: `+${units.toLocaleString()} units`,
+        active: false,
+      };
 
       setCountermeasures((prev) => {
-        const exists = prev.some((c) => c.id === createdItem.id);
+        const exists = createdItem.id && prev.some((c) => c.id === createdItem.id);
         return exists ? prev : [createdItem, ...prev];
       });
       addToast("Recovery action created successfully!", "success");
       setIsAddModalOpen(false);
     } catch (err) {
-      setCountermeasures((prev) => [createdItem, ...prev]);
-      addToast("Recovery action added to countermeasures!", "success");
-      setIsAddModalOpen(false);
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to create recovery action.", "error");
     } finally {
       setCreatingAction(false);
     }

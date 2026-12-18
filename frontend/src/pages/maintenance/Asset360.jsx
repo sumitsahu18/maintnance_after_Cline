@@ -322,7 +322,7 @@ export function Asset360() {
     nextDueDate: "",
     result: "PASS - Within Tolerance",
     standardUsed: "NIST-Cal-Traceable Standard",
-    technician: currentRole?.name || "Marcus Vance"
+    technician: currentRole?.user?.name || currentRole?.name || "—"
   });
 
   // Log Troubleshooting Solution Modal
@@ -612,7 +612,7 @@ export function Asset360() {
         timestamp: b.startTime || b.date || "2026-08-20 14:15",
         status: b.status,
         badgeVariant: "rose",
-        details: `Failure Code: ${b.failureCode || "MEC-004"} • Duration: ${b.durationMinutes !== undefined ? b.durationMinutes : 0} mins • Tech: ${b.technician || b.assignedTechnician || "Marcus Vance"}`
+        details: `Failure Code: ${b.failureCode || "MEC-004"} • Duration: ${b.durationMinutes !== undefined ? b.durationMinutes : 0} mins • Tech: ${b.technician || b.assignedTechnician || "—"}`
       });
     });
 
@@ -1773,7 +1773,7 @@ export function Asset360() {
                         {pm.title || pm.name}
                       </div>
                       <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
-                        Last PM: {pm.lastExecuted || asset.lastPM || "2026-08-15"} • Next PM Due: <strong style={{ color: "var(--text-primary)" }}>{pm.dueNext || asset.nextPM || "2026-09-10"}</strong> • Assigned: {pm.assignedTo || pm.assignedTechnician || "Marcus Vance"}
+                        Last PM: {pm.lastExecuted || asset.lastPM || "2026-08-15"} • Next PM Due: <strong style={{ color: "var(--text-primary)" }}>{pm.dueNext || asset.nextPM || "2026-09-10"}</strong> • Assigned: {pm.assignedTo || pm.assignedTechnician || "—"}
                       </div>
                     </div>
 
@@ -2023,7 +2023,7 @@ export function Asset360() {
                   {linkedWOs[0]?.actualHours || linkedWOs[0]?.actual_hours || "0.0"} hrs
                 </div>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
-                  {linkedWOs[0]?.assignedTechnician || "Marcus Vance"} ({linkedWOs[0]?.id || "WO-2026-001"})
+                  {linkedWOs[0]?.assignedTechnician || "—"} ({linkedWOs[0]?.id || "WO-2026-001"})
                 </div>
               </div>
 
@@ -2497,7 +2497,7 @@ export function Asset360() {
                           {log.timestamp}
                         </td>
                         <td>
-                          <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{log.user || "Sarah Jenkins"}</div>
+                          <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{log.user || "—"}</div>
                           <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>{log.userRole || "Administrator"}</div>
                         </td>
                         <td>

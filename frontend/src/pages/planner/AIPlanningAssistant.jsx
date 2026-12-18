@@ -91,32 +91,20 @@ export function AIPlanningAssistant() {
       setChat((prev) => [...prev, { sender: "assistant", msg: reply }]);
       addToast("AI Planning recommendation generated.", "success");
     } catch (err) {
-      console.warn("AI Planning Copilot fallback:", err.message);
+      console.warn("AI Planning Copilot error:", err.message);
       setLoading(false);
-      let reply = "";
-      const lower = textToSend.toLowerCase();
-      if (lower.includes("changeover") || lower.includes("line 1")) {
-        reply = "Analysis of Line 1: Sequencing '500ml Sparkling Citrus Soda' directly before '1L Tonic Water' merges clean-in-place CIP-04 washout cycles, saving 45 minutes of mechanical swap time and 1,200 Liters of sanitization fluids.";
-      } else if (lower.includes("shortage") || lower.includes("cap")) {
-        reply = "MRP Shortage Alert: 28mm HDPE Caps (PKG-2001) has a net deficit of 10,240 units. Authorizing an expedited LTL delivery from secondary vendor 'Summit Packaging' will arrive by Thursday 08:00, preventing a 12-hour Line 1 stoppage.";
-      } else if (lower.includes("crestview") || lower.includes("shift") || lower.includes("tuesday")) {
-        reply = "Simulation complete for Crestview order PO-CR-99321: Shifting the 25,000 unit run to Tuesday Shift B drops peak Line 1 capacity load from 98% to a balanced 84%, providing a safe 4-hour maintenance window for filler lubrication without breaching customer SLA.";
-      } else {
-        reply = `Evaluated schedule simulation for "${textToSend}". Live APS model calculated zero critical path violations. Work center Line 1 OEE projection improved by +1.4% with optimal sequencing.`;
-      }
-      setChat((prev) => [...prev, { sender: "assistant", msg: reply }]);
-      addToast("AI Planning recommendation generated.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to generate AI planning recommendation.", "error");
     }
   };
 
   const handleAcceptRecommendation = async (id, actionLabel) => {
-    setAcceptedRecs((prev) => ({ ...prev, [id]: true }));
     try {
       await planningService.applyAiRecommendation({ recommendationId: id, actionLabel });
+      setAcceptedRecs((prev) => ({ ...prev, [id]: true }));
       addToast(`${actionLabel} accepted and applied to APS planning draft!`, "success");
     } catch (err) {
-      console.warn("AI apply fallback:", err.message);
-      addToast(`${actionLabel} accepted and applied to APS planning draft!`, "success");
+      console.warn("AI apply error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to apply AI recommendation.", "error");
     }
   };
 

@@ -70,24 +70,13 @@ export function APSScheduler() {
   };
 
   const availableLines = useMemo(() => {
-    if (!lines || lines.length === 0) {
-      return [
-        { lineId: "LIN-01", lineCode: "LINE-1", name: "High-Speed Bottling Line 1" },
-        { lineId: "LIN-02", lineCode: "LINE-2", name: "Canning & Beverage Line 2" },
-        { lineId: "LIN-03", lineCode: "LINE-3", name: "Aseptic Tetra Pak Line 3" }
-      ];
-    }
-    return lines;
+    return Array.isArray(lines) ? lines : [];
   }, [lines]);
 
-  const defaultLine = availableLines[0] || {
-    lineId: "LIN-01",
-    name: "High-Speed Bottling Line 1",
-    lineCode: "LINE-1"
-  };
+  const defaultLine = availableLines[0] || {};
 
   const initialSkuId = defaultSku.skuId || defaultSku.id || "SKU-001";
-  const initialLineId = defaultLine.lineId || defaultLine.id || "LIN-01";
+  const initialLineId = defaultLine.lineId || defaultLine.id || "";
 
   const [newLineId, setNewLineId] = useState(initialLineId);
   const [newStartTime, setNewStartTime] = useState(new Date().toISOString().substring(0, 16).replace("T", " "));
@@ -151,13 +140,13 @@ export function APSScheduler() {
 
     try {
       await planningService.createAPSSchedule(newEntry);
+      addScheduleEntry(newEntry);
+      addToast(`Scheduled order ${newEntry.orderNumber} dispatched to ${newEntry.lineId}!`, "success");
+      setIsCreateModalOpen(false);
     } catch (err) {
-      console.warn("Create APS schedule API fallback:", err.message);
+      console.warn("Create APS schedule API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to dispatch scheduled order.", "error");
     }
-
-    addScheduleEntry(newEntry);
-    addToast(`Scheduled order ${newEntry.orderNumber} dispatched to ${newEntry.lineId}! (Connected to API)`, "success");
-    setIsCreateModalOpen(false);
   };
 
   const handleRescheduleSubmit = async (e) => {
@@ -169,13 +158,13 @@ export function APSScheduler() {
         lineId: newLineId,
         startTime: newStartTime
       });
+      rescheduleOrder(rescheduleItem.scheduleId, newLineId, newStartTime);
+      addToast(`Order ${rescheduleItem.orderNumber} successfully rescheduled to ${newLineId}!`, "success");
+      setRescheduleItem(null);
     } catch (err) {
-      console.warn("Reschedule APS order API fallback:", err.message);
+      console.warn("Reschedule APS order API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to reschedule order.", "error");
     }
-
-    rescheduleOrder(rescheduleItem.scheduleId, newLineId, newStartTime);
-    addToast(`Order ${rescheduleItem.orderNumber} successfully rescheduled to ${newLineId}! (Connected to API)`, "success");
-    setRescheduleItem(null);
   };
 
   const handleSplitSubmit = async (e) => {
@@ -185,12 +174,12 @@ export function APSScheduler() {
     const subQty = Math.round(splitItem.targetQuantity / splitCount);
     try {
       await planningService.splitAPSSchedule(splitItem.scheduleId, { splitCount });
+      addToast(`Order ${splitItem.orderNumber} split into ${splitCount} sub-batches of ${subQty.toLocaleString()} units each.`, "success");
+      setSplitItem(null);
     } catch (err) {
-      console.warn("Split APS schedule API fallback:", err.message);
+      console.warn("Split APS schedule API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to split order.", "error");
     }
-
-    addToast(`Order ${splitItem.orderNumber} split into ${splitCount} sub-batches of ${subQty.toLocaleString()} units each. (Connected to API)`, "success");
-    setSplitItem(null);
   };
 
   const handleOptimizeSequence = async () => {
@@ -201,8 +190,8 @@ export function APSScheduler() {
       const res = await planningService.optimizeAPSSchedule({ horizon: "Week 36", strategy: "MINIMIZE_CHANGEOVERS" });
       addToast(res?.message || "Production runs sequenced by flavor family! Changeover downtime reduced by 35%.", "success");
     } catch (err) {
-      console.warn("Optimize APS sequence API fallback:", err.message);
-      addToast("Production runs sequenced by flavor family! Changeover downtime reduced by 35%.", "success");
+      console.warn("Optimize APS sequence API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to optimize production sequence.", "error");
     } finally {
       setIsOptimizing(false);
     }
@@ -379,7 +368,7 @@ export function APSScheduler() {
             </div>
 
             {/* Line Tracks */}
-            {(lines.length > 0 ? lines : [{ lineId: "LIN-01", name: "Line 1 (Bottling)" }]).map((line) => {
+            {availableLines.map((line) => {
               const lineSchedules = schedules.filter((s) => s.lineId === line.lineId);
 
               return (

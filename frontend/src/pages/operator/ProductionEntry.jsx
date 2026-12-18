@@ -286,6 +286,8 @@ export function ProductionEntry() {
     setActionLoading(true);
     try {
       const res = await dashboardService.weighProcessingIngredient({
+        batchNumber: serverData?.batch?.batchNumber || "",
+        orderNumber: activeOrder.orderNumber,
         ingredient: selectedIngredient,
         targetLbs: Number(targetKg),
         actualLbs: Number(actualKg),
@@ -294,7 +296,7 @@ export function ProductionEntry() {
       const resObj = res?.data || res;
       addToast(resObj?.message || `Raw ingredient '${selectedIngredient}' scale verified: ${actualKg} lbs (${resObj?.status || 'PASS'}).`, "success");
     } catch (err) {
-      addToast(`Raw ingredient '${selectedIngredient}' scale verified: ${actualKg} lbs (PASS).`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to verify ingredient weight.", "error");
     } finally {
       setActionLoading(false);
     }
@@ -304,15 +306,15 @@ export function ProductionEntry() {
     setActionLoading(true);
     try {
       const res = await dashboardService.logProcessingParameters({
-        temperature: Number(vesselTemp),
+        batchNumber: serverData?.batch?.batchNumber || "",
+        orderNumber: activeOrder.orderNumber,
         coreTempC: Number(vesselTemp),
-        smokehouseHumidity: Number(vesselRpm),
-        agitationRpm: Number(vesselRpm)
+        smokehouseHumidity: Number(vesselRpm)
       });
       const resObj = res?.data || res;
       addToast(resObj?.message || "Smokehouse thermal parameters logged to eBR batch ledger.", "success");
     } catch (err) {
-      addToast("Smokehouse thermal parameters logged to eBR batch ledger.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to log thermal parameters.", "error");
     } finally {
       setActionLoading(false);
     }
@@ -326,6 +328,8 @@ export function ProductionEntry() {
     setActionLoading(true);
     try {
       const res = await dashboardService.signoffCcp({
+        batchNumber: serverData?.batch?.batchNumber || "",
+        orderNumber: activeOrder.orderNumber,
         ccpCode: "CCP-1 (Core Lethality ≥ 71.1°C)",
         actualValue: `${vesselTemp}°C`,
         digitalPin: digitalPin.trim()
@@ -345,7 +349,8 @@ export function ProductionEntry() {
     setActionLoading(true);
     try {
       const res = await dashboardService.completeBatchAndCreateWip({
-        batchNumber: serverData?.batch?.batchNumber || "BAT-MEAT-2026-01",
+        batchNumber: serverData?.batch?.batchNumber || "",
+        orderNumber: activeOrder.orderNumber,
         volumeLbs: Number(wipVolume),
         targetTank: targetVesselTank
       });
@@ -370,7 +375,7 @@ export function ProductionEntry() {
       const resObj = res?.data || res;
       addToast(resObj?.message || `Upstream WIP Cured Meat Lot ${selectedWipLot} linked to Packaging Run.`, "success");
     } catch (err) {
-      addToast(`Upstream WIP Cured Meat Lot ${selectedWipLot} linked to Packaging Run.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to link WIP lot to packaging run.", "error");
     } finally {
       setActionLoading(false);
     }
@@ -380,6 +385,7 @@ export function ProductionEntry() {
     setActionLoading(true);
     try {
       const res = await dashboardService.verifySealAndLabel({
+        orderNumber: activeOrder.orderNumber,
         cappingTorqueNm: Number(cappingTorque),
         sealStatus: "INTACT_HERMETIC",
         barcodeScan: "VERIFIED_PASS",
@@ -388,7 +394,7 @@ export function ProductionEntry() {
       const resObj = res?.data || res;
       addToast(resObj?.message || "Variovac hermetic seal, metal detector rejection & GS1-128 barcode scan verified.", "success");
     } catch (err) {
-      addToast("Variovac hermetic seal, metal detector rejection & GS1-128 barcode scan verified.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to verify seal & barcode.", "error");
     } finally {
       setActionLoading(false);
     }
@@ -1025,11 +1031,10 @@ export function ProductionEntry() {
                         <div>
                           <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>Select Staged Cured Meat Lot</label>
                           <select value={selectedWipLot} onChange={(e) => setSelectedWipLot(e.target.value)} className="input-field" style={{ width: "100%", marginTop: "4px" }}>
-                            {(serverData?.wipLots && serverData.wipLots.length > 0 ? serverData.wipLots : [
-                              { lotNumber: "BAT-MEAT-2026-01", currentQuantity: 8450, uom: "lbs", status: "RELEASED" }
-                            ]).map((lot) => (
+                            {!(serverData?.wipLots && serverData.wipLots.length > 0) && <option value="">No released lots available</option>}
+                            {(serverData?.wipLots || []).map((lot) => (
                               <option key={lot.lotNumber || lot.id} value={lot.lotNumber}>
-                                {lot.lotNumber} ({Number(lot.currentQuantity || 8450).toLocaleString()} {lot.uom || 'lbs'} - {lot.status || 'RELEASED'})
+                                {lot.lotNumber} ({Number(lot.currentQuantity || 0).toLocaleString()} {lot.uom || ''} - {lot.status || ''})
                               </option>
                             ))}
                           </select>

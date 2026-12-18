@@ -94,16 +94,15 @@ export function ProcessChecks() {
       } else {
         await fetchProcesses();
       }
+      setShowModal(false);
+      setParamName("");
+      setTargetVal("");
+      setActualVal("");
+      addToast("In-process verification recorded successfully.", "success");
     } catch (err) {
       console.warn("Process check error:", err);
-      await fetchProcesses();
+      addToast(err?.response?.data?.message || err?.message || "Failed to record in-process verification.", "error");
     }
-
-    setShowModal(false);
-    setParamName("");
-    setTargetVal("");
-    setActualVal("");
-    addToast("In-process verification recorded successfully.", "success");
   };
 
   const handleExportCSV = async () => {

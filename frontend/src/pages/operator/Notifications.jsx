@@ -28,32 +28,32 @@ export function Notifications() {
   }, []);
 
   const handleMarkAsRead = async (id) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
     try {
       const res = await dashboardService.markOperatorNotificationRead(id);
+      setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
       addToast(res?.message || "Notification marked as read.", "success");
     } catch (err) {
-      addToast("Notification marked as read.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to mark notification as read.", "error");
     }
   };
 
   const handleDelete = async (id) => {
-    setNotifications(prev => prev.filter((n) => n.id !== id));
     try {
       const res = await dashboardService.deleteOperatorNotification(id);
+      setNotifications(prev => prev.filter((n) => n.id !== id));
       addToast(res?.message || "Notification deleted.", "info");
     } catch (err) {
-      addToast("Notification deleted.", "info");
+      addToast(err?.response?.data?.message || err?.message || "Failed to delete notification.", "error");
     }
   };
 
   const handleMarkAllAsRead = async () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
     try {
       const res = await dashboardService.markAllOperatorNotificationsRead();
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
       addToast(res?.message || "All notifications marked as read.", "success");
     } catch (err) {
-      addToast("All notifications marked as read.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to mark all notifications as read.", "error");
     }
   };
 

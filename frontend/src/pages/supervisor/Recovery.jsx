@@ -96,8 +96,7 @@ export function Recovery() {
       addToast(res?.message || `Supervisor authorized countermeasure: ${name}`, "success");
       await fetchCountermeasures();
     } catch (err) {
-      addToast(`Supervisor authorized countermeasure: ${name}`, "success");
-      await fetchCountermeasures();
+      addToast(err?.response?.data?.message || err?.message || `Failed to authorize countermeasure: ${name}`, "error");
     }
   };
 
@@ -107,8 +106,7 @@ export function Recovery() {
       addToast(res?.message || `Action '${name}' dismissed.`, "info");
       await fetchCountermeasures();
     } catch (err) {
-      addToast(`Action dismissed.`, "info");
-      await fetchCountermeasures();
+      addToast(err?.response?.data?.message || err?.message || "Failed to dismiss action.", "error");
     }
   };
 
@@ -118,8 +116,7 @@ export function Recovery() {
       addToast(res?.message || "All shift recovery countermeasures authorized.", "success");
       await fetchCountermeasures();
     } catch (err) {
-      addToast("All shift recovery countermeasures authorized.", "success");
-      await fetchCountermeasures();
+      addToast(err?.response?.data?.message || err?.message || "Failed to authorize recovery countermeasures.", "error");
     }
   };
 

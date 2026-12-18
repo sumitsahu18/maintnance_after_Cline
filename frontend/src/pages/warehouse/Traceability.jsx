@@ -297,6 +297,8 @@ export function Traceability() {
         await fetchTraceabilityData(currentTrace.lotNumber);
       } catch (err) {
         console.warn("Release recall lock error:", err);
+        addToast(err?.response?.data?.message || err?.message || "Failed to lift quarantine hold.", "error");
+        return;
       }
     }
     setIsLockEnforced(false);

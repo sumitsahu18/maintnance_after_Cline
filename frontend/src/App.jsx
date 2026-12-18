@@ -62,6 +62,7 @@ import { PlantsPage } from "./pages/admin/organization/PlantsPage";
 import { DepartmentsPage } from "./pages/admin/organization/DepartmentsPage";
 import { LinesPage } from "./pages/admin/organization/LinesPage";
 import { OrgWorkCentersPage } from "./pages/admin/organization/OrgWorkCentersPage";
+import { ShiftsPage } from "./pages/admin/organization/ShiftsPage";
 
 // 5. Master Data
 import { ItemMasterPage } from "./pages/admin/masterdata/ItemMasterPage";
@@ -554,6 +555,8 @@ export function AppContent() {
           <Route path="/organization/departments" element={<DepartmentsPage />} />
           <Route path="/organization/lines" element={<LinesPage />} />
           <Route path="/organization/work-centers" element={<OrgWorkCentersPage />} />
+          <Route path="/organization/shifts" element={<ShiftsPage />} />
+          <Route path="/master-data/shifts" element={<ShiftsPage />} />
 
           {/* Master Data Suite */}
           <Route path="/master-data" element={<Navigate to="/master-data/items" replace />} />

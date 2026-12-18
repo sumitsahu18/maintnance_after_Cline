@@ -63,18 +63,23 @@ export function PlanningDashboard() {
   const totalDemandUnits = activePlans.reduce((sum, p) => sum + p.demandQty, 0);
   const shortageCount = mrpList.filter((m) => m.status.includes("Shortage") || m.status.includes("PO Required")).length;
 
-  const handlePublishSchedule = () => {
-    setPlans((prev) => prev.map((p) => ({ ...p, status: "Published" })));
-    planningService.createApsSchedule({
-      lineId: "LIN-01",
-      skuId: "SKU-001",
-      startTime: new Date().toISOString(),
-      endTime: new Date(Date.now() + 8 * 3600000).toISOString(),
-      quantity: 10000,
-      changeoverMinutes: 30,
-      cipRequired: false,
-    }).catch(err => console.warn("planningService.createApsSchedule:", err.message));
-    addToast("Master Production Schedule (MPS) published to MES and Shop Floor Lines!");
+  const handlePublishSchedule = async () => {
+    try {
+      await planningService.createApsSchedule({
+        lineId: "LIN-01",
+        skuId: "SKU-001",
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 8 * 3600000).toISOString(),
+        quantity: 10000,
+        changeoverMinutes: 30,
+        cipRequired: false,
+      });
+      setPlans((prev) => prev.map((p) => ({ ...p, status: "Published" })));
+      addToast("Master Production Schedule (MPS) published to MES and Shop Floor Lines!", "success");
+    } catch (err) {
+      console.warn("planningService.createApsSchedule error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to publish Master Production Schedule.", "error");
+    }
   };
 
   const planColumns = [

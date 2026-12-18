@@ -57,34 +57,34 @@ export function Notifications() {
   const handleDelete = async (id) => {
     try {
       await warehouseService.deleteNotification(id);
+      setNotifications(prev => prev.filter(n => n.id !== id));
       addToast("Notification deleted.", "info");
     } catch (e) {
       console.warn("deleteNotification error:", e);
-      addToast("Notification deleted.", "info");
+      addToast(e?.response?.data?.message || e?.message || "Failed to delete notification.", "error");
     }
-    setNotifications(prev => prev.filter(n => n.id !== id));
   };
 
   const handleMarkAllRead = async () => {
     try {
       await warehouseService.markAllNotificationsRead();
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
       addToast("All notifications marked as read.", "success");
     } catch (e) {
       console.warn("markAllNotificationsRead error:", e);
-      addToast("All notifications marked as read.", "success");
+      addToast(e?.response?.data?.message || e?.message || "Failed to mark all notifications as read.", "error");
     }
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
   };
 
   const handleClearAll = async () => {
     try {
       await warehouseService.clearAllNotifications();
+      setNotifications([]);
       addToast("All notifications cleared.", "info");
     } catch (e) {
       console.warn("clearAllNotifications error:", e);
-      addToast("All notifications cleared.", "info");
+      addToast(e?.response?.data?.message || e?.message || "Failed to clear notifications.", "error");
     }
-    setNotifications([]);
   };
 
   const getSeverityColor = (type) => {

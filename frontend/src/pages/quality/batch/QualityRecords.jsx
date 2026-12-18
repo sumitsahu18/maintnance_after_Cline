@@ -130,7 +130,10 @@ export function QualityRecords() {
             {new Set(records.map(r => r.officer || r.inspector).filter(Boolean)).size} Leads
           </div>
           <div style={{ fontSize: "12px", color: "#8B6914", marginTop: "4px" }}>
-            Dr. Rachel Thorne & Marcus Vance
+            {(() => {
+              const leads = [...new Set(records.map(r => r.officer || r.inspector).filter(Boolean))];
+              return leads.length > 0 ? leads.join(", ") : "—";
+            })()}
           </div>
         </Card>
       </div>

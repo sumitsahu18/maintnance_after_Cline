@@ -114,25 +114,12 @@ export function CostVariance() {
         `Cost variance validated by ${reviewerName} for ${fiscalPeriod}! ${autoTriggerCapa ? "CAPA tickets auto-dispatched." : ""}`,
         "success"
       );
+      setIsValidateModalOpen(false);
     } catch (err) {
       console.warn("Variance validation notice:", err);
-      setLastValidation({
-        reviewer: reviewerName,
-        period: fiscalPeriod,
-        timestamp: "Just Now",
-        capaTriggered: autoTriggerCapa
-      });
-      setVarianceData(prev =>
-        prev.map(item => ({
-          ...item,
-          validated: true,
-          auditNote: item.variance.startsWith("+") && autoTriggerCapa ? "CAPA Recommended" : "Within Compliance"
-        }))
-      );
-      addToast(`Variance validation completed for ${fiscalPeriod}.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to validate cost variance.", "error");
     } finally {
       setValidating(false);
-      setIsValidateModalOpen(false);
     }
   };
 

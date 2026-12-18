@@ -202,14 +202,11 @@ export function PurchasingSupplierHub() {
         prev.map((po) => (po.poNumber === updated.poNumber ? { ...updated } : po))
       );
       addToast(`Purchase Order ${updated.poNumber} updated successfully.`, "success");
+      setIsEditPoModalOpen(false);
+      setEditingPo(null);
     } catch (err) {
-      setPurchaseOrders((prev) =>
-        prev.map((po) => (po.poNumber === editingPo.poNumber ? { ...editingPo } : po))
-      );
-      addToast(`Purchase Order ${editingPo.poNumber} updated successfully.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to update purchase order.", "error");
     }
-    setIsEditPoModalOpen(false);
-    setEditingPo(null);
   };
 
   // Handle PO Workflow Actions via Backend API
@@ -222,12 +219,7 @@ export function PurchasingSupplierHub() {
       );
       addToast(`Purchase Order ${po.poNumber} approved & confirmed.`, "success");
     } catch (err) {
-      setPurchaseOrders((prev) =>
-        prev.map((p) =>
-          p.poNumber === po.poNumber ? { ...p, status: "Confirmed", receivingStatus: "Dock Ready / Dispatched" } : p
-        )
-      );
-      addToast(`Purchase Order ${po.poNumber} approved & confirmed.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to approve purchase order.", "error");
     }
   };
 
@@ -240,12 +232,7 @@ export function PurchasingSupplierHub() {
       );
       addToast(`Purchase Order ${po.poNumber} marked as fully received at Dock 3.`, "success");
     } catch (err) {
-      setPurchaseOrders((prev) =>
-        prev.map((p) =>
-          p.poNumber === po.poNumber ? { ...p, status: "Received", receivingStatus: "Received Full (Put-Away Complete)" } : p
-        )
-      );
-      addToast(`Purchase Order ${po.poNumber} marked as fully received at Dock 3.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to receive purchase order.", "error");
     }
   };
 
@@ -259,12 +246,7 @@ export function PurchasingSupplierHub() {
         );
         addToast(`Purchase Order ${po.poNumber} has been cancelled.`, "info");
       } catch (err) {
-        setPurchaseOrders((prev) =>
-          prev.map((p) =>
-            p.poNumber === po.poNumber ? { ...p, status: "Cancelled", receivingStatus: "Cancelled" } : p
-          )
-        );
-        addToast(`Purchase Order ${po.poNumber} has been cancelled.`, "info");
+        addToast(err?.response?.data?.message || err?.message || "Failed to cancel purchase order.", "error");
       }
     }
   };
@@ -300,22 +282,20 @@ export function PurchasingSupplierHub() {
       const saved = res?.data?.data || res?.data || res || created;
       await fetchPurchasingData();
       addToast(`Approved Supplier ${saved.name || newSupplier.name} (${saved.supplierCode || supCode}) registered!`, "success");
+      setIsAddSupplierModalOpen(false);
+      setNewSupplier({
+        name: "",
+        supplierCode: "",
+        category: "Raw Material Concentrate",
+        materialsSupplied: "",
+        contactEmail: "",
+        contactPhone: "",
+        avgLeadTimeDays: 4,
+        riskRating: "Low Risk"
+      });
     } catch (err) {
-      setSuppliers((prev) => [created, ...prev]);
-      addToast(`Approved Supplier ${created.name} (${created.supplierCode}) registered!`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to register supplier.", "error");
     }
-
-    setIsAddSupplierModalOpen(false);
-    setNewSupplier({
-      name: "",
-      supplierCode: "",
-      category: "Raw Material Concentrate",
-      materialsSupplied: "",
-      contactEmail: "",
-      contactPhone: "",
-      avgLeadTimeDays: 4,
-      riskRating: "Low Risk"
-    });
   };
 
   // Handle Supplier Edit via Backend API
@@ -326,14 +306,11 @@ export function PurchasingSupplierHub() {
       await warehouseService.updateSupplier(editingSupplier.id, editingSupplier);
       await fetchPurchasingData();
       addToast(`Supplier ${editingSupplier.name} profile updated.`, "success");
+      setIsEditSupplierModalOpen(false);
+      setEditingSupplier(null);
     } catch (err) {
-      setSuppliers((prev) =>
-        prev.map((s) => (s.id === editingSupplier.id ? { ...editingSupplier } : s))
-      );
-      addToast(`Supplier ${editingSupplier.name} profile updated.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to update supplier.", "error");
     }
-    setIsEditSupplierModalOpen(false);
-    setEditingSupplier(null);
   };
 
   // Toggle Supplier Status via Backend API
@@ -344,10 +321,7 @@ export function PurchasingSupplierHub() {
       await fetchPurchasingData();
       addToast(`Supplier ${supplier.name} is now ${nextStatus}.`, nextStatus === "Active" ? "success" : "warning");
     } catch (err) {
-      setSuppliers((prev) =>
-        prev.map((s) => (s.id === supplier.id ? { ...s, status: nextStatus } : s))
-      );
-      addToast(`Supplier ${supplier.name} is now ${nextStatus}.`, nextStatus === "Active" ? "success" : "warning");
+      addToast(err?.response?.data?.message || err?.message || "Failed to toggle supplier status.", "error");
     }
   };
 
@@ -1073,10 +1047,10 @@ export function PurchasingSupplierHub() {
                     try {
                       await warehouseService.printPurchaseOrder(selectedPoForModal.poNumber);
                       addToast(`PO ${selectedPoForModal.poNumber} PDF document prepared & exported!`, "success");
+                      setSelectedPoForModal(null);
                     } catch (err) {
-                      addToast(`PO ${selectedPoForModal.poNumber} PDF downloaded.`);
+                      addToast(err?.response?.data?.message || err?.message || `Failed to print PO ${selectedPoForModal.poNumber}.`, "error");
                     }
-                    setSelectedPoForModal(null);
                   }}
                 >
                   Print PO Document
@@ -1189,10 +1163,10 @@ export function PurchasingSupplierHub() {
                     try {
                       await warehouseService.getSupplierScorecard(selectedSupplierForModal.id);
                       addToast(`Vendor scorecard exported for ${selectedSupplierForModal.name}`, "success");
+                      setSelectedSupplierForModal(null);
                     } catch (err) {
-                      addToast(`Vendor scorecard exported for ${selectedSupplierForModal.name}`);
+                      addToast(err?.response?.data?.message || err?.message || `Failed to export scorecard for ${selectedSupplierForModal.name}.`, "error");
                     }
-                    setSelectedSupplierForModal(null);
                   }}
                 >
                   Download Scorecard PDF

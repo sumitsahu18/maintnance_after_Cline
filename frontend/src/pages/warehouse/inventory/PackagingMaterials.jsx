@@ -82,22 +82,19 @@ export function PackagingMaterials() {
     const nextStatus = currentStatus === "Secure Stock" ? "Low Stock Alert" : "Secure Stock";
 
     // Optimistic UI update
-    setPackaging((prev) => {
-      const next = prev.map((p) => (p.id === id ? { ...p, status: nextStatus } : p));
-      try { localStorage.setItem("mx_packaging_inventory", JSON.stringify(next)); } catch {}
-      return next;
-    });
-
-    if (nextStatus === "Low Stock Alert") {
-      addToast(`Stock alert triggered for ${item.name}.`, "warning");
-    } else {
-      addToast(`Stock replenished to secure levels for ${item.name}.`, "success");
-    }
+    setPackaging((prev) => prev.map((p) => (p.id === id ? { ...p, status: nextStatus } : p)));
 
     try {
       await warehouseService.togglePackagingStatus(id, nextStatus);
+      if (nextStatus === "Low Stock Alert") {
+        addToast(`Stock alert triggered for ${item.name}.`, "warning");
+      } else {
+        addToast(`Stock replenished to secure levels for ${item.name}.`, "success");
+      }
     } catch (err) {
-      console.warn("API status toggle fallback:", err);
+      // Revert optimistic update on error
+      setPackaging((prev) => prev.map((p) => (p.id === id ? { ...p, status: currentStatus } : p)));
+      addToast(err?.response?.data?.message || err?.message || `Failed to update status for ${item.name}.`, "error");
     }
   };
 

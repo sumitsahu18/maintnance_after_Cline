@@ -6,10 +6,13 @@ import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
 import { useProduction } from "../../context/ProductionContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 
 export function ShiftHandoff() {
   const { shiftHandoffs, addShiftHandoff } = useProduction();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "—";
 
   const [shiftFrom, setShiftFrom] = useState("Shift A (Day)");
   const [shiftTo, setShiftTo] = useState("Shift B (Evening)");
@@ -34,7 +37,7 @@ export function ShiftHandoff() {
     addShiftHandoff({
       shiftFrom,
       shiftTo,
-      handedOverBy: "Sarah Jenkins (Line Lead)",
+      handedOverBy: currentUserName,
       receivedBy: incomingOp,
       notes
     });
@@ -167,7 +170,7 @@ export function ShiftHandoff() {
         isOpen={isSignModalOpen}
         onClose={() => setIsSignModalOpen(false)}
         title="Electronic Signature & Handoff Lock"
-        subtitle="Signee: Sarah Jenkins (Line Lead)"
+        subtitle={`Signee: ${currentUserName}`}
         maxWidth="480px"
         footer={
           <>

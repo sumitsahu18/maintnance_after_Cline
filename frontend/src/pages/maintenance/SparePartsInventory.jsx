@@ -142,14 +142,15 @@ export function SparePartsInventory() {
         qty: issueQty,
         workOrderId: woNumber
       });
+      if (issueSparePart) {
+        await issueSparePart(issueModalPart.partNo, issueQty, woNumber);
+      }
+      addToast(`Issued ${issueQty} units of ${issueModalPart.partNo} to ${woNumber}`, "success");
+      setIssueModalPart(null);
     } catch (err) {
-      console.warn("Issue spare part notice:", err);
+      console.warn("Issue spare part error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to issue spare part.", "error");
     }
-    if (issueSparePart) {
-      await issueSparePart(issueModalPart.partNo, issueQty, woNumber);
-    }
-    addToast(`Issued ${issueQty} units of ${issueModalPart.partNo} to ${woNumber}`, "success");
-    setIssueModalPart(null);
   };
 
   const handleReturn = async (e) => {
@@ -161,14 +162,15 @@ export function SparePartsInventory() {
         qty: -returnQty,
         action: "RETURN"
       });
+      if (returnSparePart) {
+        await returnSparePart(returnModalPart.partNo, returnQty);
+      }
+      addToast(`Returned ${returnQty} units of ${returnModalPart.partNo} to stock`, "success");
+      setReturnModalPart(null);
     } catch (err) {
-      console.warn("Return spare part notice:", err);
+      console.warn("Return spare part error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to return spare part.", "error");
     }
-    if (returnSparePart) {
-      await returnSparePart(returnModalPart.partNo, returnQty);
-    }
-    addToast(`Returned ${returnQty} units of ${returnModalPart.partNo} to stock`, "success");
-    setReturnModalPart(null);
   };
 
   const columns = [

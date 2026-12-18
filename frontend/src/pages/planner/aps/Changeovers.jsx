@@ -109,12 +109,12 @@ export function Changeovers() {
         setMatrixRules((prev) => prev.map((r) => (r.id === item.id ? { ...r, ...created } : r)));
       }
       addToast(`Changeover rule ${item.id} registered into SMED matrix!`, "success");
+      setIsModalOpen(false);
     } catch (err) {
-      console.warn("Create changeover fallback:", err.message);
-      addToast(`Changeover rule saved locally.`, "success");
+      console.warn("Create changeover error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to save changeover rule.", "error");
     } finally {
       setSaving(false);
-      setIsModalOpen(false);
     }
   };
 

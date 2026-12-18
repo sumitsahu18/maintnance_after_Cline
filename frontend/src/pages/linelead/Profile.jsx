@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Edit2, Award } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { Badge } from "../../components/common/Badge";
+import { ESignaturePinCard } from "../../components/common/ESignaturePinCard";
 import { Button } from "../../components/common/Button";
 import { EditProfileModal } from "../../components/common/EditProfileModal";
 import { useApp } from "../../context/AppContext";
@@ -13,13 +14,13 @@ export function Profile() {
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [profileData, setProfileData] = useState({
-    id: "EMP-1048",
-    name: "Devang Patel",
-    role: "Aseptic Line Lead",
-    email: "linelead@maintenx.com",
-    phone: "+91 98765-43210",
-    plant: "Plant 1 — Main Processing Facility",
-    shift: "Shift A (06:00 - 14:00)"
+    id: "",
+    name: "",
+    role: "",
+    email: "",
+    phone: "",
+    plant: "",
+    shift: ""
   });
 
   const [certifications, setCertifications] = useState([]);
@@ -43,11 +44,13 @@ export function Profile() {
     setSavingProfile(true);
     try {
       const res = await dashboardService.updateUserProfile(updatedData);
-      setProfileData(prev => ({ ...prev, ...updatedData }));
+      const saved = res?.data?.data || res?.data || res;
+      if (saved && typeof saved === "object") {
+        setProfileData(prev => ({ ...prev, ...saved }));
+      }
       addToast(res?.message || "Profile updated successfully.", "success");
     } catch (err) {
-      setProfileData(prev => ({ ...prev, ...updatedData }));
-      addToast("Profile updated successfully.", "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to update profile.", "error");
     } finally {
       setSavingProfile(false);
     }
@@ -84,16 +87,16 @@ export function Profile() {
               fontWeight: 800
             }}
           >
-            {profileData.name ? profileData.name.split(" ").map(n => n.charAt(0)).join("") : "DP"}
+            {profileData.name ? profileData.name.split(" ").map(n => n.charAt(0)).join("") : "—"}
           </div>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px", flexWrap: "wrap" }}>
-              <h2 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>{profileData.name || "Devang Patel"}</h2>
-              <Badge variant="cyan">Shift A Lead</Badge>
-              <Badge variant="purple">Line 1 Bottling</Badge>
+              <h2 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>{profileData.name || "—"}</h2>
+              {profileData.shift && <Badge variant="cyan">{profileData.shift}</Badge>}
+              {profileData.plant && <Badge variant="purple">{profileData.plant}</Badge>}
             </div>
-            <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)", display: "block" }}>{profileData.role || "Aseptic Line Lead"}</span>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)", display: "block", marginTop: "2px" }}>Employee ID: {profileData.id || "EMP-1048"}</span>
+            <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)", display: "block" }}>{profileData.role || "—"}</span>
+            <span style={{ fontSize: "12px", color: "var(--text-muted)", display: "block", marginTop: "2px" }}>Employee ID: {profileData.id || "—"}</span>
           </div>
         </div>
 
@@ -102,19 +105,19 @@ export function Profile() {
         <div style={{ padding: "20px 24px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "20px" }}>
           <div>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>Email Address</span>
-            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.email}</span>
+            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.email || "—"}</span>
           </div>
           <div>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>Phone / Extension</span>
-            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.phone}</span>
+            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.phone || "—"}</span>
           </div>
           <div>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>Assigned Plant Facility</span>
-            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.plant}</span>
+            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.plant || "—"}</span>
           </div>
           <div>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>Shift Assignment</span>
-            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.shift}</span>
+            <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{profileData.shift || "—"}</span>
           </div>
         </div>
       </Card>
@@ -154,6 +157,7 @@ export function Profile() {
           )}
         </div>
       </Card>
+      <ESignaturePinCard />
       <EditProfileModal
         isOpen={isEditing}
         onClose={() => setIsEditing(false)}

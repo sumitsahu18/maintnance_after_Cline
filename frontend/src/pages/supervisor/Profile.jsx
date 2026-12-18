@@ -4,6 +4,7 @@ import { Card } from "../../components/common/Card";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { Modal } from "../../components/common/Modal";
+import { ESignaturePinCard } from "../../components/common/ESignaturePinCard";
 import { EditProfileModal } from "../../components/common/EditProfileModal";
 import { useApp } from "../../context/AppContext";
 import { useRole } from "../../context/RoleContext";
@@ -34,7 +35,7 @@ export function Profile() {
   const [certifications, setCertifications] = useState([]);
 
   const getInitials = (name) => {
-    if (!name) return "SJ";
+    if (!name) return "—";
     const parts = name.trim().split(" ");
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return parts[0].slice(0, 2).toUpperCase();
@@ -69,19 +70,22 @@ export function Profile() {
   };
 
   const handleSaveProfile = async (data) => {
-    setProfileData(prev => ({ ...prev, ...data }));
-    if (data.name && updateCurrentUserProfile) {
-      updateCurrentUserProfile({
-        name: data.name,
-        avatar: getInitials(data.name)
-      });
-    }
     try {
       const res = await dashboardService.updateSupervisorProfile(data);
+      const saved = res?.data?.name ? res.data : (res?.name ? res : (res?.data || null));
+      if (saved && typeof saved === "object") {
+        setProfileData(prev => ({ ...prev, ...saved }));
+      }
+      if (saved?.name && updateCurrentUserProfile) {
+        updateCurrentUserProfile({
+          name: saved.name,
+          avatar: getInitials(saved.name)
+        });
+      }
       addToast(res?.message || "Profile updated successfully.", "success");
       await fetchProfile();
     } catch (err) {
-      addToast("Profile updated successfully.", "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to update profile.", "error");
     }
   };
 
@@ -89,27 +93,27 @@ export function Profile() {
     if (e) e.preventDefault();
     if (!newCert.name.trim()) return;
     const updated = [...certifications, { ...newCert }];
-    setCertifications(updated);
-    setIsAddCertOpen(false);
-    setNewCert({ name: "", desc: "", level: "Level 1", variant: "emerald" });
     try {
       await dashboardService.updateSupervisorProfile({ certifications: updated });
+      setCertifications(updated);
+      setIsAddCertOpen(false);
+      setNewCert({ name: "", desc: "", level: "Level 1", variant: "emerald" });
       addToast("Qualification added & saved to PostgreSQL staff table.", "success");
       await fetchProfile();
     } catch (err) {
-      addToast("Saved to PostgreSQL database.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to save qualification.", "error");
     }
   };
 
   const handleDeleteCert = async (indexToDelete) => {
     const updated = certifications.filter((_, idx) => idx !== indexToDelete);
-    setCertifications(updated);
     try {
       await dashboardService.updateSupervisorProfile({ certifications: updated });
+      setCertifications(updated);
       addToast("Qualification removed from PostgreSQL staff table.", "info");
       await fetchProfile();
     } catch (err) {
-      addToast("Updated in database.", "info");
+      addToast(err?.response?.data?.message || err?.message || "Failed to remove qualification.", "error");
     }
   };
 
@@ -149,16 +153,16 @@ export function Profile() {
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px", flexWrap: "wrap" }}>
               <h2 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
-                {profileData.name || "Operations Supervisor"}
+                {profileData.name || "—"}
               </h2>
-              <Badge variant="emerald">{profileData.shift ? `${profileData.shift.split(" ")[0]} Supervisor` : "Shift Supervisor"}</Badge>
-              <Badge variant="cyan">{profileData.plant ? `${profileData.plant.split("—")[0].trim()} Oversight` : "Plant Oversight"}</Badge>
+              {profileData.shift && <Badge variant="emerald">{`${profileData.shift.split(" ")[0]} Supervisor`}</Badge>}
+              {profileData.plant && <Badge variant="cyan">{`${profileData.plant.split("—")[0].trim()} Oversight`}</Badge>}
             </div>
             <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)", display: "block" }}>
-              {profileData.title || "Operations Shift Supervisor"}
+              {profileData.title || "—"}
             </span>
             <span style={{ fontSize: "12px", color: "var(--text-muted)", display: "block", marginTop: "2px" }}>
-              {profileData.employeeId ? `Employee ID: ${profileData.employeeId}` : "Employee ID: EMP-1104"}
+              Employee ID: {profileData.employeeId || "—"}
             </span>
           </div>
         </div>
@@ -326,6 +330,7 @@ export function Profile() {
           </div>
         </div>
       </Modal>
+      <ESignaturePinCard />
     </div>
   );
 }

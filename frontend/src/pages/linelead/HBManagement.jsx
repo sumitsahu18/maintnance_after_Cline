@@ -5,10 +5,16 @@ import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { dashboardService } from "../../services/dashboardService";
+import { masterDataService } from "../../services/masterDataService";
 
 export function HBManagement() {
   const { addToast } = useApp();
+  const { currentRole } = useRole();
+
+  const [lines, setLines] = useState([]);
+  const [selectedLineId, setSelectedLineId] = useState("");
 
   const [hbLogs, setHbLogs] = useState([]);
 
@@ -52,6 +58,17 @@ export function HBManagement() {
   };
 
   useEffect(() => {
+    masterDataService.getLines()
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        setLines(list);
+        const userLine = currentRole?.user?.lineId || currentRole?.user?.assignedLineId || currentRole?.user?.assignedLineIds?.[0];
+        if (userLine) {
+          const matched = list.find((l) => l.id === userLine || l.lineCode === userLine);
+          if (matched) setSelectedLineId(matched.id);
+        }
+      })
+      .catch(() => setLines([]));
     fetchLogs();
   }, []);
 
@@ -127,23 +144,27 @@ export function HBManagement() {
       addToast(res?.message || "Hour log deleted from PostgreSQL database.", "info");
       await fetchLogs();
     } catch (err) {
-      addToast("Deleted from database.", "info");
-      setHbLogs(prev => prev.filter(l => l.id !== id));
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to delete record.", "error");
     }
   };
 
   // ─── Recalculate Catch-Up → POST /api/v1/dashboards/linelead/hb-catchup ────
   const handleRecalculateCatchUp = async () => {
+    if (!selectedLineId) {
+      addToast("Please select a production line first.", "warning");
+      return;
+    }
     setRecalculating(true);
     try {
-      const res = await dashboardService.recalculateCatchUp({ lineId: "LINE-1" });
+      const res = await dashboardService.recalculateCatchUp({ lineId: selectedLineId });
       if (res?.recommendedHourlyTarget) {
         setTarget(res.recommendedHourlyTarget);
+      } else if (res?.requiredRate) {
+        setTarget(Math.ceil(res.requiredRate));
       }
       addToast(res?.message || "Catch-up schedule calculated.", "info");
     } catch (err) {
-      setTarget(3150);
-      addToast("Catch-up schedule calculated: Target re-baselined to 3,150 bottles/hr.", "info");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to recalculate catch-up.", "error");
     } finally {
       setRecalculating(false);
     }
@@ -151,15 +172,19 @@ export function HBManagement() {
 
   // ─── Bulk Reconcile → POST /api/v1/dashboards/linelead/hb-reconcile ─────────
   const handleBulkReconcile = async () => {
+    if (!selectedLineId) {
+      addToast("Please select a production line first.", "warning");
+      return;
+    }
     setReconciling(true);
     try {
       const res = await dashboardService.bulkReconcileShift({
-        lineId: "LINE-1",
-        submittedBy: "Line Lead",
+        lineId: selectedLineId,
+        submittedBy: currentRole?.user?.name || currentRole?.user?.email || undefined,
       });
       addToast(res?.message || "All shift H/B hour records reconciled and submitted to Supervisor queue.", "success");
     } catch (err) {
-      addToast("All shift H/B hour records reconciled and submitted to Supervisor queue.", "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to reconcile H/B hour records.", "error");
     } finally {
       setReconciling(false);
     }
@@ -176,12 +201,28 @@ export function HBManagement() {
           </h1>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <select
+            className="input-field"
+            value={selectedLineId}
+            onChange={(e) => setSelectedLineId(e.target.value)}
+            style={{ width: "auto", minWidth: "180px" }}
+          >
+            <option value="">Select Line...</option>
+            {lines.map((line) => (
+              <option key={line.id} value={line.id}>
+                {line.name || line.lineCode}
+              </option>
+            ))}
+          </select>
+          {!selectedLineId && (
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Select a line first</span>
+          )}
           <Button
             variant="warning"
             icon={RefreshCw}
             onClick={handleRecalculateCatchUp}
-            disabled={recalculating}
+            disabled={recalculating || !selectedLineId}
           >
             {recalculating ? "Calculating..." : "Recalculate Catch-Up"}
           </Button>
@@ -190,7 +231,7 @@ export function HBManagement() {
             variant="success"
             icon={Send}
             onClick={handleBulkReconcile}
-            disabled={reconciling}
+            disabled={reconciling || !selectedLineId}
           >
             {reconciling ? "Reconciling..." : "Bulk Reconcile Shift Hours"}
           </Button>

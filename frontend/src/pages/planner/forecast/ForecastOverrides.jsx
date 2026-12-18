@@ -12,7 +12,7 @@ import planningService from "../../../services/planningService";
 
 export function ForecastOverrides() {
   const { currentRole } = useRole();
-  const currentUserName = currentRole?.user?.name || "Sarah Jenkins";
+  const currentUserName = currentRole?.user?.name || "—";
   const { forecasts: contextForecasts = [], applyForecastOverride, approveForecast, rejectForecast, addForecast, deleteForecast } = usePlanning();
   const { skus = [] } = useMasterData();
   const { addToast } = useApp();
@@ -806,7 +806,7 @@ export function ForecastOverrides() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Sarah Jenkins"
+                  placeholder="e.g. Owner name"
                   value={newRecord.owner}
                   onChange={(e) => setNewRecord({ ...newRecord, owner: e.target.value })}
                   className="form-input"

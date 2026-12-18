@@ -102,16 +102,7 @@ export function CISavings() {
       setIsVerifyModalOpen(false);
     } catch (err) {
       console.error("Error verifying CI project:", err);
-      setSavingProjects(prev =>
-        prev.map(p =>
-          p.id === selectedProject.id
-            ? { ...p, status: "Verified", actual: `$${Number(verifiedAmount).toLocaleString()}` }
-            : p
-        )
-      );
-      setBenefitsVerified("100.0%");
-      addToast(`Signed off project ${selectedProject.id} savings.`, "success");
-      setIsVerifyModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to verify CI project savings.", "error");
     } finally {
       setVerifying(false);
     }

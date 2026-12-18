@@ -150,13 +150,25 @@ export function StaleRecordsPage() {
   const handleArchiveAll = async () => {
     try {
       setIsActioning(true);
-      for (const s of staleRecords.filter((x) => !x.status?.includes("Archived"))) {
-        await adminService.updateDataHealthRecord("stale-records", s.id, {
-          ...s,
-          status: "Archived"
-        }).catch(() => {});
+      const targets = staleRecords.filter((x) => !x.status?.includes("Archived"));
+      let failed = 0;
+      for (const s of targets) {
+        try {
+          await adminService.updateDataHealthRecord("stale-records", s.id, {
+            ...s,
+            status: "Archived"
+          });
+        } catch {
+          failed++;
+        }
       }
-      addToast("All stale & obsolete records archived and persisted in DB!", "success");
+      if (failed > 0 && failed === targets.length) {
+        addToast("Failed to archive stale records.", "error");
+      } else if (failed > 0) {
+        addToast(`Archived ${targets.length - failed} records; ${failed} failed.`, "warning");
+      } else {
+        addToast("All stale & obsolete records archived and persisted in DB!", "success");
+      }
       fetchScan();
     } catch (err) {
       console.error(err);

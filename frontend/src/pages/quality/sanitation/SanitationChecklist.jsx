@@ -96,13 +96,14 @@ export function SanitationChecklist() {
         actualValue: 100,
         uom: "%",
         notes: `CIP Loop 01 fully sanitized and validated by ${operatorName}.`
-      }).catch(err => console.warn("Sanitation sync offline:", err.message));
+      });
+      addToast("SANITATION VERIFIED: CIP cycle successfully logged and line sanitized for production.", "success");
     } catch (err) {
       console.warn("Sanitation save error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to log sanitation verification.", "error");
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
-
-    addToast("SANITATION VERIFIED: CIP cycle successfully logged and line sanitized for production.", "success");
   };
 
   const handleExportDossier = () => {

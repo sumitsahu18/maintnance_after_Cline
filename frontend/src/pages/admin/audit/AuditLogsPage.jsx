@@ -25,10 +25,13 @@ import { Badge } from "../../../components/common/Badge";
 import { Button } from "../../../components/common/Button";
 import { StatCard } from "../../../components/common/StatCard";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import adminService from "../../../services/adminService";
 
 export function AuditLogsPage() {
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "";
 
   const [dbLogs, setDbLogs] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -43,7 +46,7 @@ export function AuditLogsPage() {
 
   // Form states for creating a new log
   const [newLog, setNewLog] = useState({
-    user: "Sarah Jenkins",
+    user: currentUserName,
     userRole: "System Administrator",
     entityType: "SKU Master",
     entityId: "",
@@ -106,7 +109,7 @@ export function AuditLogsPage() {
       }
       setIsAddModalOpen(false);
       setNewLog({
-        user: "Sarah Jenkins",
+        user: currentUserName,
         userRole: "System Administrator",
         entityType: "SKU Master",
         entityId: "",

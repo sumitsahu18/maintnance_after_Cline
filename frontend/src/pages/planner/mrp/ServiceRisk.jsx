@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { usePlanning } from "../../../context/PlanningContext";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import planningService from "../../../services/planningService";
 import { Card } from "../../../components/common/Card";
 import { Badge } from "../../../components/common/Badge";
@@ -19,6 +20,7 @@ import {
 export function ServiceRisk() {
   const { demandOrders = [], mrpCalculations = [] } = usePlanning();
   const { addToast } = useApp();
+  const { currentRole } = useRole();
 
   const [mitigations, setMitigations] = useState({});
   const [loadingMitigation, setLoadingMitigation] = useState({});
@@ -76,7 +78,7 @@ export function ServiceRisk() {
         riskId: id,
         riskTitle: title,
         actionProtocol: "Expedited vendor dispatch / Pre-stage CIP Washout",
-        authorizedBy: "Alex Morgan (Plant Manager)"
+        authorizedBy: currentRole?.user?.name || currentRole?.user?.email || undefined
       });
       setMitigations((prev) => ({ ...prev, [id]: true }));
       addToast(
@@ -84,9 +86,8 @@ export function ServiceRisk() {
         "success"
       );
     } catch (err) {
-      console.warn("Mitigate risk API fallback:", err.message);
-      setMitigations((prev) => ({ ...prev, [id]: true }));
-      addToast(`Service risk "${title}" mitigated. SLA compliance guaranteed.`, "success");
+      console.warn("Mitigate risk API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to mitigate service risk.", "error");
     } finally {
       setLoadingMitigation((prev) => ({ ...prev, [id]: false }));
     }

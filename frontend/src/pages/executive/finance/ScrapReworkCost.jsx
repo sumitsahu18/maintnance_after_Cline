@@ -102,15 +102,7 @@ export function ScrapReworkCost() {
       setIsAuditModalOpen(false);
     } catch (err) {
       console.error("Error auditing scrap event:", err);
-      setScrapEvents(prev =>
-        prev.map(ev =>
-          ev.id === selectedEvent.id
-            ? { ...ev, status: "Audited & Verified", auditor: auditorName }
-            : ev
-        )
-      );
-      addToast(`Scrap event ${selectedEvent.id} audit recorded.`, "success");
-      setIsAuditModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to record scrap event audit.", "error");
     } finally {
       setAuditing(false);
     }

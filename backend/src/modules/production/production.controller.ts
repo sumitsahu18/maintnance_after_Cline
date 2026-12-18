@@ -307,51 +307,51 @@ export class ProductionController {
   }
 
   async getDowntime(request: FastifyRequest, reply: FastifyReply) {
-    const data = await productionService.listDowntime((request.query as any)?.plantId || request.user.plantId);
+    const data = await productionService.listDowntime(request.user.tenantId, (request.query as any)?.plantId || request.user.plantId);
     return reply.send(formatSuccess(data));
   }
 
   // --- Plant Manager Handlers ---
 
   async getHbLogs(request: FastifyRequest, reply: FastifyReply) {
-    const data = await productionService.listHbLogs((request.query as any)?.plantId || request.user.plantId);
+    const data = await productionService.listHbLogs(request.user.tenantId, (request.query as any)?.plantId || request.user.plantId);
     return reply.send(formatSuccess(data));
   }
 
   async createHbLog(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as any;
-    const data = await productionService.createHbLog(body);
+    const data = await productionService.createHbLog(request.user.tenantId, request.user.plantId, body);
     return reply.status(201).send(formatSuccess(data, "Pitch hour registered"));
   }
 
   async getOEE(request: FastifyRequest, reply: FastifyReply) {
     const { period, plantId } = request.query as any;
     const user = (request as any).user;
-    const data = await productionService.getOEEAnalytics(plantId || user?.plantId, period || "daily", user?.tenantId);
+    const data = await productionService.getOEEAnalytics(user?.tenantId, plantId || user?.plantId, period || "daily");
     return reply.send(formatSuccess(data));
   }
 
   async getPerformance(request: FastifyRequest, reply: FastifyReply) {
     const user = (request as any).user;
-    const data = await productionService.getProductionPerformance((request.query as any)?.plantId || user?.plantId);
+    const data = await productionService.getProductionPerformance(user?.tenantId, (request.query as any)?.plantId || user?.plantId);
     return reply.send(formatSuccess(data));
   }
 
   async getMachines(request: FastifyRequest, reply: FastifyReply) {
-    const data = await productionService.listMachines((request.query as any)?.plantId || request.user.plantId);
+    const data = await productionService.listMachines(request.user.tenantId, (request.query as any)?.plantId || request.user.plantId);
     return reply.send(formatSuccess(data));
   }
 
   async updateMachineStatus(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const { status } = request.body as any;
-    const data = await productionService.updateMachineStatus(request.params.id, status);
+    const data = await productionService.updateMachineStatus(request.user.tenantId, request.params.id, status);
     return reply.send(formatSuccess(data, `Machine status updated to ${status}`));
   }
 
   async getShiftHandoffs(request: FastifyRequest, reply: FastifyReply) {
     const plantId = (request.query as any)?.plantId || request.user?.plantId;
     const tenantId = request.user?.tenantId;
-    const data = await productionService.listShiftHandoffs(plantId, tenantId);
+    const data = await productionService.listShiftHandoffs(tenantId, plantId);
     return reply.send(formatSuccess(data));
   }
 
@@ -359,12 +359,12 @@ export class ProductionController {
     const body = request.body as any;
     const plantId = body.plantId || request.user?.plantId;
     const tenantId = request.user?.tenantId;
-    const data = await productionService.createShiftHandoff(body, tenantId, plantId);
+    const data = await productionService.createShiftHandoff(tenantId, plantId, body, { userId: request.user?.userId, email: (request.user as any)?.email, name: (request.user as any)?.name });
     return reply.status(201).send(formatSuccess(data, "Shift handoff recorded"));
   }
 
   async getShiftPerformance(request: FastifyRequest, reply: FastifyReply) {
-    const data = await productionService.getShiftPerformance((request.query as any)?.plantId || request.user.plantId);
+    const data = await productionService.getShiftPerformance(request.user.tenantId, (request.query as any)?.plantId || request.user.plantId);
     return reply.send(formatSuccess(data));
   }
 

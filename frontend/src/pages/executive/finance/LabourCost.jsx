@@ -101,14 +101,7 @@ export function LabourCost() {
       setIsAuditModalOpen(false);
     } catch (err) {
       console.error("Error exporting labor audit:", err);
-      setLastAuditedLabor({
-        auditor: auditorName,
-        shift: auditShift,
-        timestamp: "Just Now",
-        capaTriggered: flagOvertimeCapa
-      });
-      addToast("Labor allocation audit completed successfully.", "success");
-      setIsAuditModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to complete labor allocation audit.", "error");
     } finally {
       setExporting(false);
     }

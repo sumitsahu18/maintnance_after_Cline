@@ -74,9 +74,9 @@ export function MaterialReservation() {
       }
       addToast("Material reservations refreshed from MRP engine!", "success");
     } catch (err) {
-      console.warn("Refresh fallback:", err.message);
+      console.warn("Refresh error:", err.message);
       setIsRefreshing(false);
-      addToast("Material reservations refreshed!", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to refresh material reservations.", "error");
     }
   };
 
@@ -91,14 +91,8 @@ export function MaterialReservation() {
       }
       addToast(`Material staged to Line for ${r.orderNumber}`, "success");
     } catch (err) {
-      console.warn("Stage API fallback:", err.message);
-      setReservations((prev) =>
-        prev.map((item) => (item.reservationId === r.reservationId ? { ...item, status: "Staged", staged: true } : item))
-      );
-      if (stageMaterialsForOrder) {
-        stageMaterialsForOrder(r.productionOrderId);
-      }
-      addToast(`Material staged to Line for ${r.orderNumber}`, "success");
+      console.warn("Stage API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to stage material to line.", "error");
     }
   };
 

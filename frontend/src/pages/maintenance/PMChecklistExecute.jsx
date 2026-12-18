@@ -22,6 +22,7 @@ import { Button } from "../../components/common/Button";
 import { Modal } from "../../components/common/Modal";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { maintenanceService } from "../../services/maintenanceService";
 
 export function PMChecklistExecute() {
@@ -43,6 +44,7 @@ export function PMChecklistExecute() {
     refreshPMSchedules
   } = useCMMS();
   const { addToast } = useApp();
+  const { currentRole } = useRole();
 
   const matchedSchedule = pmSchedules.find(
     (s) =>
@@ -114,7 +116,7 @@ export function PMChecklistExecute() {
   const [sections, setSections] = useState(() => sanitizeSections(template?.sections));
   const [failedCheckModalData, setFailedCheckModalData] = useState(null); // When a check fails
   const [technicianNotes, setTechnicianNotes] = useState("");
-  const [supervisorName, setSupervisorName] = useState("Marcus Vance (Maintenance Lead)");
+  const [supervisorName, setSupervisorName] = useState(() => currentRole?.user?.name || currentRole?.user?.email || "");
 
   useEffect(() => {
     if (template?.sections) {

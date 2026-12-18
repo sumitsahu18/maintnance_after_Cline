@@ -62,8 +62,7 @@ export function Notifications() {
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
       addToast(res?.message || "Notification marked as read.", "success");
     } catch (err) {
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
-      addToast("Notification marked as read.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to mark notification as read.", "error");
     }
   };
 
@@ -73,8 +72,7 @@ export function Notifications() {
       setNotifications(prev => prev.filter((n) => n.id !== id));
       addToast(res?.message || "Notification deleted.", "info");
     } catch (err) {
-      setNotifications(prev => prev.filter((n) => n.id !== id));
-      addToast("Notification deleted.", "info");
+      addToast(err?.response?.data?.message || err?.message || "Failed to delete notification.", "error");
     }
   };
 
@@ -84,8 +82,7 @@ export function Notifications() {
       setNotifications(prev => prev.map(n => ({ ...n, read: true })));
       addToast(res?.message || "All notifications marked as read.", "success");
     } catch (err) {
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      addToast("All notifications marked as read.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to mark all notifications as read.", "error");
     }
   };
 

@@ -337,7 +337,7 @@ export function LandingPage() {
           <ul className="landing-nav-links">
             <li><span onClick={() => handleNavClick("/", "home")} className="landing-nav-link">Home</span></li>
             <li><span onClick={() => handleNavClick("/features", "features")} className="landing-nav-link">Features</span></li>
-            <li><span onClick={() => handleNavClick("/why-us", "why-us")} className="landing-nav-link">Why GCM</span></li>
+            <li><span onClick={() => handleNavClick("/why-us", "why-us")} className="landing-nav-link">Why Us</span></li>
             <li><span onClick={() => handleNavClick("/pricing", "pricing")} className="landing-nav-link">Pricing</span></li>
             <li><span onClick={() => handleNavClick("/contact", "contact")} className="landing-nav-link">Contact</span></li>
           </ul>
@@ -918,7 +918,7 @@ export function LandingPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Alex Morgan"
+                  placeholder="e.g. Full name"
                   value={demoForm.name}
                   onChange={(e) => setDemoForm({ ...demoForm, name: e.target.value })}
                   style={{
@@ -1287,7 +1287,7 @@ export function LandingPage() {
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Jane Doe"
+                      placeholder="e.g. Owner full name"
                       value={planForm.name}
                       onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
                       style={{
@@ -1314,7 +1314,7 @@ export function LandingPage() {
                       <input
                         type="email"
                         required
-                        placeholder="jane@example.com"
+                        placeholder="owner@company.com"
                         value={planForm.email}
                         onChange={(e) => setPlanForm({ ...planForm, email: e.target.value })}
                         style={{

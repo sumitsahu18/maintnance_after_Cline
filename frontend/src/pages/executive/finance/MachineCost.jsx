@@ -106,14 +106,7 @@ export function MachineCost() {
       setIsAuditModalOpen(false);
     } catch (err) {
       console.error("Error generating utility report:", err);
-      setLastAuditedUtility({
-        lead: engineeringLead,
-        group: targetMachineGroup,
-        timestamp: "Just Now",
-        flagged: flagHighVibrationEnergy
-      });
-      addToast("Utility efficiency analysis report updated.", "success");
-      setIsAuditModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to update utility efficiency report.", "error");
     } finally {
       setExporting(false);
     }

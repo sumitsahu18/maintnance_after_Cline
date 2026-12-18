@@ -167,11 +167,10 @@ export function Staffing() {
       const res = await dashboardService.updateSupervisorStaffing(editShiftModal.id, editShiftModal);
       addToast(res.message || `Shift details for ${editShiftModal.shiftName} updated successfully.`, "success");
       await fetchStaffingShifts();
+      setEditShiftModal(null);
     } catch (err) {
-      addToast(`Shift details for ${editShiftModal.shiftName} updated.`, "success");
-      await fetchStaffingShifts();
+      addToast(err?.response?.data?.message || err?.message || "Failed to update shift details.", "error");
     }
-    setEditShiftModal(null);
   };
 
   const handleAssignEmployee = async (e) => {
@@ -190,11 +189,10 @@ export function Staffing() {
       });
       addToast(res.message || `Assigned ${empToAssign} to ${assignEmployeeModal.shiftName}.`, "success");
       await fetchStaffingShifts();
+      setAssignEmployeeModal(null);
     } catch (err) {
-      addToast(`Assigned ${empToAssign} to ${assignEmployeeModal.shiftName}.`, "success");
-      await fetchStaffingShifts();
+      addToast(err?.response?.data?.message || err?.message || "Failed to assign employee to shift.", "error");
     }
-    setAssignEmployeeModal(null);
   };
 
   const handleAssignOperatorStation = async (e) => {
@@ -213,14 +211,10 @@ export function Staffing() {
         "success"
       );
       await fetchStaffingShifts();
+      setAssignOperatorModal(null);
     } catch (err) {
-      addToast(
-        `Operator ${operatorName} assigned to station "${operatorStationForm.station}".`,
-        "success"
-      );
-      await fetchStaffingShifts();
+      addToast(err?.response?.data?.message || err?.message || "Failed to assign operator station.", "error");
     }
-    setAssignOperatorModal(null);
   };
 
   const handleCloseShift = async (e) => {
@@ -233,11 +227,10 @@ export function Staffing() {
       });
       addToast(res.message || `Shift "${closeShiftModal.shiftName}" closed out and signed off.`, "success");
       await fetchStaffingShifts();
+      setCloseShiftModal(null);
     } catch (err) {
-      addToast(`Shift "${closeShiftModal.shiftName}" closed out and signed off.`, "success");
-      await fetchStaffingShifts();
+      addToast(err?.response?.data?.message || err?.message || "Failed to close shift.", "error");
     }
-    setCloseShiftModal(null);
   };
 
   const handleConfirmDelete = async () => {

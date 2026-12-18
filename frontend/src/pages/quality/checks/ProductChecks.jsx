@@ -144,14 +144,13 @@ export function ProductChecks() {
       } else {
         await fetchChecks();
       }
+      setShowModal(false);
+      setNewActual("");
+      addToast("New product quality check logged and saved to database.", "success");
     } catch (err) {
       console.warn("Save product check error:", err.message);
-      await fetchChecks();
+      addToast(err?.response?.data?.message || err?.message || "Failed to log product quality check.", "error");
     }
-
-    setShowModal(false);
-    setNewActual("");
-    addToast("New product quality check logged and saved to database.", "success");
   };
 
   const handleDeleteCheck = async (id, e) => {

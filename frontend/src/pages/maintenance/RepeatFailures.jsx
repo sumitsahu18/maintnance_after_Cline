@@ -66,11 +66,12 @@ export function RepeatFailures() {
         failureCode,
         title: `RCA for ${assetId} - ${failureCode || "Chronic Repeat Failure"}`
       });
+      addToast(`Root Cause Analysis (RCA) initiated for repeat failure on ${assetId}!`, "success");
+      navigate("/ci/rca/investigations");
     } catch (err) {
-      console.warn("Initiate RCA notice:", err);
+      console.warn("Initiate RCA error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to initiate RCA.", "error");
     }
-    addToast(`Root Cause Analysis (RCA) initiated for repeat failure on ${assetId}!`, "success");
-    navigate("/ci/rca/investigations");
   };
 
   return (

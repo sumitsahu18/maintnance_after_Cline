@@ -50,6 +50,7 @@ export function PromotionsUplift() {
     name: "",
     skuId: defaultSku.id || defaultSku.skuId,
     upliftPercent: 10,
+    incrementalUnits: "",
     duration: "2026-09-15 to 2026-09-30",
     channel: "Retail Endcap"
   });
@@ -91,10 +92,17 @@ export function PromotionsUplift() {
       addToast("Please provide promotion title.", "warning");
       return;
     }
+    if (
+      newPromo.incrementalUnits === "" ||
+      newPromo.incrementalUnits === null ||
+      newPromo.incrementalUnits === undefined ||
+      Number(newPromo.incrementalUnits) <= 0
+    ) {
+      addToast("Please enter incremental units.", "warning");
+      return;
+    }
 
     const targetSku = skus.find((s) => (s.id || s.skuId) === newPromo.skuId) || defaultSku;
-    const baseEst = 40000;
-    const inc = Math.round(baseEst * (Number(newPromo.upliftPercent) / 100));
 
     try {
       setIsSubmitting(true);
@@ -104,7 +112,7 @@ export function PromotionsUplift() {
         productCode: targetSku.skuCode,
         productName: targetSku.name,
         upliftPercent: Number(newPromo.upliftPercent),
-        incrementalUnits: inc,
+        incrementalUnits: Number(newPromo.incrementalUnits),
         duration: newPromo.duration,
         channel: newPromo.channel,
         status: "SCHEDULED"
@@ -112,26 +120,28 @@ export function PromotionsUplift() {
 
       const res = await planningService.createPromotion(payload);
       const created = res?.data || res;
-      
-      const optimistic = {
-        id: created?.id || `PRM-${Math.floor(100 + Math.random() * 900)}`,
-        ...payload
+
+      const createdRow = {
+        ...payload,
+        ...(created && typeof created === "object" ? created : {}),
+        id: created?.id
       };
 
-      setPromos((prev) => [optimistic, ...prev]);
+      setPromos((prev) => [createdRow, ...prev]);
       addToast(`Promotion "${newPromo.name.trim()}" registered in database!`, "success");
       setIsModalOpen(false);
       setNewPromo({
         name: "",
         skuId: targetSku.id || targetSku.skuId,
         upliftPercent: 10,
+        incrementalUnits: "",
         duration: "2026-09-15 to 2026-09-30",
         channel: "Retail Endcap"
       });
       loadPromotions();
     } catch (err) {
       console.error("Failed to save promotion:", err);
-      addToast("Failed to save promotion campaign.", "error");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to save promotion campaign.", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -170,27 +180,32 @@ export function PromotionsUplift() {
       addToast("Please provide promotion title.", "warning");
       return;
     }
+    if (
+      editingPromo.incrementalUnits === "" ||
+      editingPromo.incrementalUnits === null ||
+      editingPromo.incrementalUnits === undefined ||
+      Number(editingPromo.incrementalUnits) <= 0
+    ) {
+      addToast("Please enter incremental units.", "warning");
+      return;
+    }
 
     try {
       setIsUpdating(true);
-      const baseEst = 40000;
-      const inc = Math.round(baseEst * (Number(editingPromo.upliftPercent) / 100));
-
       const payload = {
         name: editingPromo.name.trim(),
         skuId: editingPromo.skuId,
         upliftPercent: Number(editingPromo.upliftPercent),
-        incrementalUnits: inc,
+        incrementalUnits: Number(editingPromo.incrementalUnits),
         duration: editingPromo.duration,
         channel: editingPromo.channel,
         status: editingPromo.status,
       };
 
+      await planningService.updatePromotion(editingPromo.id, payload);
       setPromos((prev) =>
         prev.map((p) => (p.id === editingPromo.id ? { ...p, ...payload } : p))
       );
-
-      await planningService.updatePromotion(editingPromo.id, payload);
       addToast(`Promotion "${editingPromo.name.trim()}" updated successfully in database!`, "success");
       setIsEditModalOpen(false);
       setEditingPromo(null);
@@ -565,15 +580,28 @@ export function PromotionsUplift() {
                   />
                 </div>
                 <div>
-                  <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Retail Channel / Format</label>
+                  <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Incremental units *</label>
                   <input
-                    type="text"
-                    value={newPromo.channel}
-                    onChange={(e) => setNewPromo({ ...newPromo, channel: e.target.value })}
+                    type="number"
+                    min="1"
+                    required
+                    value={newPromo.incrementalUnits}
+                    onChange={(e) => setNewPromo({ ...newPromo, incrementalUnits: e.target.value })}
                     className="form-input"
                     style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #D1C7BA", outline: "none", backgroundColor: "#FAF8F5" }}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Retail Channel / Format</label>
+                <input
+                  type="text"
+                  value={newPromo.channel}
+                  onChange={(e) => setNewPromo({ ...newPromo, channel: e.target.value })}
+                  className="form-input"
+                  style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #D1C7BA", outline: "none", backgroundColor: "#FAF8F5" }}
+                />
               </div>
 
               <div>
@@ -695,19 +723,32 @@ export function PromotionsUplift() {
                   />
                 </div>
                 <div>
-                  <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Campaign Status</label>
-                  <select
-                    value={editingPromo.status}
-                    onChange={(e) => setEditingPromo({ ...editingPromo, status: e.target.value })}
+                  <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Incremental units *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={editingPromo.incrementalUnits ?? ""}
+                    onChange={(e) => setEditingPromo({ ...editingPromo, incrementalUnits: e.target.value })}
                     className="form-input"
                     style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #D1C7BA", outline: "none", backgroundColor: "#FAF8F5" }}
-                  >
-                    <option value="SCHEDULED">Scheduled</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="EXPIRED">Expired</option>
-                    <option value="CANCELLED">Cancelled</option>
-                  </select>
+                  />
                 </div>
+              </div>
+
+              <div>
+                <label className="form-label" style={{ fontSize: "12px", fontWeight: 600, display: "block", marginBottom: "4px" }}>Campaign Status</label>
+                <select
+                  value={editingPromo.status}
+                  onChange={(e) => setEditingPromo({ ...editingPromo, status: e.target.value })}
+                  className="form-input"
+                  style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", border: "1px solid #D1C7BA", outline: "none", backgroundColor: "#FAF8F5" }}
+                >
+                  <option value="SCHEDULED">Scheduled</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="EXPIRED">Expired</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
               </div>
 
               <div>

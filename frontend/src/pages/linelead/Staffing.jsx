@@ -5,10 +5,16 @@ import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { dashboardService } from "../../services/dashboardService";
+import { masterDataService } from "../../services/masterDataService";
 
 export function Staffing() {
   const { addToast } = useApp();
+  const { currentRole } = useRole();
+
+  const [lines, setLines] = useState([]);
+  const [selectedLineId, setSelectedLineId] = useState("");
 
   const [staff, setStaff] = useState([]);
   const [loadingRoster, setLoadingRoster] = useState(true);
@@ -57,6 +63,17 @@ export function Staffing() {
   };
 
   useEffect(() => {
+    masterDataService.getLines()
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        setLines(list);
+        const userLine = currentRole?.user?.lineId || currentRole?.user?.assignedLineId || currentRole?.user?.assignedLineIds?.[0];
+        if (userLine) {
+          const matched = list.find((l) => l.id === userLine || l.lineCode === userLine);
+          if (matched) setSelectedLineId(matched.id);
+        }
+      })
+      .catch(() => setLines([]));
     fetchRoster();
   }, []);
 
@@ -110,10 +127,7 @@ export function Staffing() {
       );
       addToast(res?.message || `Reassigned operator station to: ${newStation}`, "success");
     } catch (err) {
-      setStaff(prev =>
-        prev.map(s => s.id === id ? { ...s, station: newStation } : s)
-      );
-      addToast(`Reassigned operator station to: ${newStation}`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to reassign operator station.", "error");
     } finally {
       setReassigningId(null);
     }
@@ -126,7 +140,7 @@ export function Staffing() {
       const res = await dashboardService.requestOperatorReplacement(operator.id, { name: operator.name });
       addToast(res?.message || `Replacement dispatcher requested for ${operator.name}. HR & Supervisor notified.`, "info");
     } catch (err) {
-      addToast(`Replacement dispatcher requested for ${operator.name}. HR & Supervisor notified.`, "info");
+      addToast(err?.response?.data?.message || err?.message || "Failed to request operator replacement.", "error");
     } finally {
       setReplacingId(null);
     }
@@ -134,12 +148,16 @@ export function Staffing() {
 
   // ─── Request Relief Operator -> POST /api/v1/dashboards/linelead/staffing/request-relief ───
   const handleRequestRelief = async () => {
+    if (!selectedLineId) {
+      addToast("Please select a production line first.", "warning");
+      return;
+    }
     setLoadingRelief(true);
     try {
-      const res = await dashboardService.requestReliefOperator({ lineId: "LINE-1" });
-      addToast(res?.message || "Relief operator requested for Line 1 lunch/break rotation. Supervisor notified.", "warning");
+      const res = await dashboardService.requestReliefOperator({ lineId: selectedLineId });
+      addToast(res?.message || "Relief operator requested for break rotation. Supervisor notified.", "warning");
     } catch (err) {
-      addToast("Relief operator requested for Line 1 lunch/break rotation. Supervisor notified.", "warning");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to request relief operator.", "error");
     } finally {
       setLoadingRelief(false);
     }
@@ -169,8 +187,7 @@ export function Staffing() {
       addToast(res?.message || `Stations swapped between ${op1.name} and ${op2.name}.`, "success");
       setIsSwapModalOpen(false);
     } catch (err) {
-      addToast(`Stations swapped between ${op1.name} and ${op2.name}.`, "success");
-      setIsSwapModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to swap operator stations.", "error");
     } finally {
       setSwappingStations(false);
     }
@@ -188,7 +205,23 @@ export function Staffing() {
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <select
+            className="input-field"
+            value={selectedLineId}
+            onChange={(e) => setSelectedLineId(e.target.value)}
+            style={{ width: "auto", minWidth: "180px" }}
+          >
+            <option value="">Select Line...</option>
+            {lines.map((line) => (
+              <option key={line.id} value={line.id}>
+                {line.name || line.lineCode}
+              </option>
+            ))}
+          </select>
+          {!selectedLineId && (
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Select a line to request relief</span>
+          )}
           <Button variant="secondary" icon={RefreshCw} onClick={fetchRoster} disabled={loadingRoster}>
             Refresh
           </Button>
@@ -203,7 +236,7 @@ export function Staffing() {
             </Button>
           )}
 
-          <Button variant="warning" icon={UserCheck} onClick={handleRequestRelief} disabled={loadingRelief}>
+          <Button variant="warning" icon={UserCheck} onClick={handleRequestRelief} disabled={loadingRelief || !selectedLineId}>
             {loadingRelief ? "Requesting..." : "Request Relief Operator"}
           </Button>
         </div>

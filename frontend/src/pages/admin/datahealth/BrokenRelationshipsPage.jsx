@@ -132,16 +132,28 @@ export function BrokenRelationshipsPage() {
   const handleFixAll = async () => {
     try {
       setIsActioning(true);
-      for (const b of brokenRels.filter((x) => x.status === "Unlinked")) {
-        await adminService.remediateDataHealth({
-          category: "brokenRelationships",
-          id: b.id,
-          fromEntity: b.fromEntity,
-          toEntity: b.toEntity,
-          actionType: "AUTO_CONNECT_GRAPH_EDGE"
-        }).catch(() => {});
+      const targets = brokenRels.filter((x) => x.status === "Unlinked");
+      let failed = 0;
+      for (const b of targets) {
+        try {
+          await adminService.remediateDataHealth({
+            category: "brokenRelationships",
+            id: b.id,
+            fromEntity: b.fromEntity,
+            toEntity: b.toEntity,
+            actionType: "AUTO_CONNECT_GRAPH_EDGE"
+          });
+        } catch {
+          failed++;
+        }
       }
-      addToast("All unlinked entity relationships connected in database!", "success");
+      if (failed > 0 && failed === targets.length) {
+        addToast("Failed to connect unlinked entity relationships.", "error");
+      } else if (failed > 0) {
+        addToast(`Connected ${targets.length - failed} relationships; ${failed} failed.`, "warning");
+      } else {
+        addToast("All unlinked entity relationships connected in database!", "success");
+      }
       fetchScan();
     } catch (err) {
       console.error(err);

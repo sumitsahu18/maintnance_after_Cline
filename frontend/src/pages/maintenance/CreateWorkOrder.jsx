@@ -6,12 +6,15 @@ import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useMasterData } from "../../context/MasterDataContext";
 
 export function CreateWorkOrder() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { assets, addWorkOrder, failureCodes, spareParts } = useCMMS();
+  const { employees = [] } = useMasterData() || {};
   const { addToast } = useApp();
+  const staffOptions = employees.filter((e) => e?.name);
 
   const [assetId, setAssetId] = useState(searchParams.get("assetId") || assets[0]?.id || "");
   const [title, setTitle] = useState("");
@@ -123,10 +126,12 @@ export function CreateWorkOrder() {
             <div className="form-group">
               <label className="form-label">Assigned Technician</label>
               <select className="form-select" value={technician} onChange={(e) => setTechnician(e.target.value)}>
-                <option value="Marcus Vance (Maintenance Lead)">Marcus Vance (Maintenance Lead)</option>
-                <option value="David Kim (Thermal Tech)">David Kim (Thermal Tech)</option>
-                <option value="Marcus Vance (Maintenance Lead)">Marcus Vance (Maintenance Lead)</option>
-                <option value="Noah Bennett (Operator)">Noah Bennett (Machine Operator)</option>
+                <option value="">-- Select Technician --</option>
+                {staffOptions.map((emp) => (
+                  <option key={emp.id || emp.employeeId || emp.name} value={emp.name}>
+                    {emp.name}{emp.role ? ` (${emp.role})` : ""}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

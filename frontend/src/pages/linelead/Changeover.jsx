@@ -5,10 +5,16 @@ import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { dashboardService } from "../../services/dashboardService";
+import { masterDataService } from "../../services/masterDataService";
 
 export function Changeover() {
   const { addToast } = useApp();
+  const { currentRole } = useRole();
+
+  const [lines, setLines] = useState([]);
+  const [selectedLineId, setSelectedLineId] = useState("");
 
   const [activeStep, setActiveStep] = useState(0);
   const [changeoverActive, setChangeoverActive] = useState(false);
@@ -33,8 +39,20 @@ export function Changeover() {
   const [currentSKU, setCurrentSKU] = useState({ code: "SKU-5001", name: "500ml Sparkling Citrus Soda" });
   const [targetSKU, setTargetSKU] = useState({ code: "PKG-CAN-330", name: "330ml Slimline Aluminum Cans" });
 
-  // Load current changeover status from API on mount
+  // Load available lines & current changeover status from API on mount
   useEffect(() => {
+    masterDataService.getLines()
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        setLines(list);
+        const userLine = currentRole?.user?.lineId || currentRole?.user?.assignedLineId || currentRole?.user?.assignedLineIds?.[0];
+        if (userLine) {
+          const matched = list.find((l) => l.id === userLine || l.lineCode === userLine);
+          if (matched) setSelectedLineId(matched.id);
+        }
+      })
+      .catch(() => setLines([]));
+
     dashboardService.getChangeoverStatus()
       .then(data => {
         if (data) {
@@ -58,19 +76,19 @@ export function Changeover() {
 
   // ─── Start Changeover → POST /api/v1/dashboards/linelead/changeover/start ───
   const handleStartChangeover = async () => {
+    if (!selectedLineId) {
+      addToast("Please select a production line first.", "warning");
+      return;
+    }
     setStartingChangeover(true);
     try {
-      const res = await dashboardService.startChangeover({ lineId: "LINE-1" });
+      const res = await dashboardService.startChangeover({ lineId: selectedLineId });
       setChangeoverActive(true);
       setActiveStep(0);
       if (res?.steps) setSteps(res.steps);
       addToast(res?.message || "Changeover sequence initiated. HMI Terminal locked.", "warning");
     } catch (err) {
-      // Fallback
-      setChangeoverActive(true);
-      setActiveStep(0);
-      setSteps(prev => prev.map(s => ({ ...s, completed: false })));
-      addToast("Changeover sequence initiated. HMI Terminal locked.", "warning");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to start changeover.", "error");
     } finally {
       setStartingChangeover(false);
     }
@@ -85,10 +103,7 @@ export function Changeover() {
       setActiveStep(idx + 1);
       addToast(res?.message || `Changeover Step "${step.name}" completed.`, "success");
     } catch (err) {
-      // Fallback
-      setSteps(prev => prev.map((s, sIdx) => sIdx === idx ? { ...s, completed: true } : s));
-      setActiveStep(idx + 1);
-      addToast(`Changeover Step "${step.name}" completed.`, "success");
+      addToast(err?.response?.data?.message || err?.message || `Failed to complete step "${step.name}".`, "error");
     } finally {
       setCompletingStep(null);
     }
@@ -96,18 +111,19 @@ export function Changeover() {
 
   // ─── Finish Changeover → POST /api/v1/dashboards/linelead/changeover/finish ─
   const handleFinishChangeover = async () => {
+    if (!selectedLineId) {
+      addToast("Please select a production line first.", "warning");
+      return;
+    }
     setFinishingChangeover(true);
     try {
-      const res = await dashboardService.finishChangeover({ lineId: "LINE-1" });
+      const res = await dashboardService.finishChangeover({ lineId: selectedLineId });
       setChangeoverActive(false);
       setActiveStep(0);
       setSteps(prev => prev.map(s => ({ ...s, completed: false })));
-      addToast(res?.message || "Changeover finished. Line 1 status set to Running.", "success");
+      addToast(res?.message || "Changeover finished. Line status set to Running.", "success");
     } catch (err) {
-      setChangeoverActive(false);
-      setActiveStep(0);
-      setSteps(prev => prev.map(s => ({ ...s, completed: false })));
-      addToast("Changeover finished. Line 1 status set to Running.", "success");
+      addToast(err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || "Failed to finish changeover.", "error");
     } finally {
       setFinishingChangeover(false);
     }
@@ -126,8 +142,7 @@ export function Changeover() {
       addToast(res?.message || `Changeover delay of +${exceededMins} mins logged. Reason: ${delayReason}. Sent to Supervisor.`, "danger");
       setIsDelayModalOpen(false);
     } catch (err) {
-      addToast(`Changeover delay of +${exceededMins} mins logged. Reason: ${delayReason}. Sent to Supervisor.`, "danger");
-      setIsDelayModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to log changeover delay.", "error");
     } finally {
       setLoggingDelay(false);
     }
@@ -142,7 +157,23 @@ export function Changeover() {
           </h1>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <select
+            className="input-field"
+            value={selectedLineId}
+            onChange={(e) => setSelectedLineId(e.target.value)}
+            style={{ width: "auto", minWidth: "180px" }}
+          >
+            <option value="">Select Line...</option>
+            {lines.map((line) => (
+              <option key={line.id} value={line.id}>
+                {line.name || line.lineCode}
+              </option>
+            ))}
+          </select>
+          {!selectedLineId && (
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Select a line to enable changeover</span>
+          )}
           {changeoverActive && (
             <Button
               variant="warning"
@@ -158,7 +189,7 @@ export function Changeover() {
               variant="primary"
               icon={Play}
               onClick={handleStartChangeover}
-              disabled={startingChangeover}
+              disabled={startingChangeover || !selectedLineId}
             >
               {startingChangeover ? "Starting..." : "Start Changeover"}
             </Button>
@@ -167,7 +198,7 @@ export function Changeover() {
               variant="success"
               icon={Check}
               onClick={handleFinishChangeover}
-              disabled={finishingChangeover}
+              disabled={finishingChangeover || !selectedLineId}
             >
               {finishingChangeover ? "Completing..." : "Complete Changeover"}
             </Button>

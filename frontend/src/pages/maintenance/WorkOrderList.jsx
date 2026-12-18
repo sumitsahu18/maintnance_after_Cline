@@ -31,9 +31,15 @@ import { DataTable } from "../../components/tables/DataTable";
 import { Modal } from "../../components/common/Modal";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
+import { useMasterData } from "../../context/MasterDataContext";
 import maintenanceService from "../../services/maintenanceService";
 
 export function WorkOrderList() {
+  const { currentRole } = useRole() || {};
+  const { employees = [] } = useMasterData() || {};
+  const currentUserName = currentRole?.user?.name || "";
+  const staffOptions = employees.filter((e) => e?.name);
   const {
     workOrders = [],
     addWorkOrder,
@@ -106,7 +112,7 @@ export function WorkOrderList() {
     issue: "",
     priority: "P2 - High",
     type: "Corrective",
-    technician: "Marcus Vance",
+    technician: currentUserName,
     dueDate: "2026-09-12"
   });
 
@@ -115,13 +121,13 @@ export function WorkOrderList() {
     issue: "",
     priority: "P2 - High",
     status: "Open",
-    technician: "Marcus Vance",
+    technician: currentUserName,
     dueDate: "2026-09-12",
     actualHours: "0.0",
     estimatedHours: "2.0"
   });
 
-  const [assignTech, setAssignTech] = useState("Marcus Vance");
+  const [assignTech, setAssignTech] = useState(currentUserName);
 
   const [resolveForm, setResolveForm] = useState({
     resolution: "",
@@ -163,7 +169,7 @@ export function WorkOrderList() {
       issue: "",
       priority: "P2 - High",
       type: "Corrective",
-      technician: "Marcus Vance",
+      technician: currentUserName,
       dueDate: new Date(Date.now() + 7 * 86400000).toISOString().substring(0, 10),
       estimatedHours: "2.0"
     });
@@ -199,7 +205,7 @@ export function WorkOrderList() {
         issue: "",
         priority: "P2 - High",
         type: "Corrective",
-        technician: "Marcus Vance",
+        technician: currentUserName,
         dueDate: new Date().toISOString().substring(0, 10),
         estimatedHours: "2.0"
       });
@@ -220,7 +226,7 @@ export function WorkOrderList() {
       issue: wo.description || wo.symptom || "",
       priority: wo.priority || "P2 - High",
       status: wo.status || "Open",
-      technician: wo.assignedTechnician || "Marcus Vance",
+      technician: wo.assignedTechnician || currentUserName,
       dueDate: wo.dueDate || "2026-09-12",
       actualHours: wo.actualHours != null && wo.actualHours !== "" ? String(wo.actualHours) : "0.0",
       estimatedHours: wo.estimatedHours != null && wo.estimatedHours !== "" ? String(wo.estimatedHours) : "2.0"
@@ -280,7 +286,7 @@ export function WorkOrderList() {
 
   const handleOpenAssign = (wo) => {
     setSelectedWO(wo);
-    setAssignTech(wo.assignedTechnician || "Marcus Vance");
+    setAssignTech(wo.assignedTechnician || currentUserName);
     setIsAssignModalOpen(true);
   };
 
@@ -853,10 +859,12 @@ export function WorkOrderList() {
                 value={createForm.technician}
                 onChange={(e) => setCreateForm({ ...createForm, technician: e.target.value })}
               >
-                <option value="Marcus Vance">Marcus Vance (Senior Reliability Tech)</option>
-                <option value="David Kim">David Kim (Hydraulic & Thermal Tech)</option>
-                <option value="Sarah Jenkins">Sarah Jenkins (Electrical Specialist)</option>
-                <option value="Carlos Mendez">Marcus Vance (Maintenance Lead)</option>
+                <option value="">-- Select Technician --</option>
+                {staffOptions.map((emp) => (
+                  <option key={emp.id || emp.employeeId || emp.name} value={emp.name}>
+                    {emp.name}{emp.role ? ` (${emp.role})` : ""}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="form-group">
@@ -1121,10 +1129,12 @@ export function WorkOrderList() {
                 value={assignTech}
                 onChange={(e) => setAssignTech(e.target.value)}
               >
-                <option value="Marcus Vance">Marcus Vance (Senior Reliability Tech)</option>
-                <option value="David Kim">David Kim (Hydraulic & Thermal Tech)</option>
-                <option value="Sarah Jenkins">Sarah Jenkins (Electrical Specialist)</option>
-                <option value="Carlos Mendez">Marcus Vance (Maintenance Lead)</option>
+                <option value="">-- Select Technician --</option>
+                {staffOptions.map((emp) => (
+                  <option key={emp.id || emp.employeeId || emp.name} value={emp.name}>
+                    {emp.name}{emp.role ? ` (${emp.role})` : ""}
+                  </option>
+                ))}
               </select>
             </div>
 

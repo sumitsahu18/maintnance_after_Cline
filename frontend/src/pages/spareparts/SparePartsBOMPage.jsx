@@ -15,12 +15,15 @@ import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { useNavigate } from "react-router-dom";
 
 export function SparePartsBOMPage() {
   const { assets = [], spareParts = [], partsBOM = [], requestSparePart } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
   const navigate = useNavigate();
+  const currentUserName = currentRole?.user?.name || "—";
 
   const [selectedAssetId, setSelectedAssetId] = useState(assets[0]?.id || "FM-001");
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,7 +43,7 @@ export function SparePartsBOMPage() {
         partName: part.name,
         quantity: 1,
         assetId: selectedAssetId,
-        requestedBy: "Marcus Vance"
+        requestedBy: currentUserName
       });
     }
     addToast(`Requisition order submitted for ${part.name} (${part.partNo})!`, "success");

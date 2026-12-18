@@ -20,13 +20,16 @@ import { Button } from "../../components/common/Button";
 import { Stepper } from "../../components/common/Stepper";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import maintenanceService from "../../services/maintenanceService";
 
 export function TroubleshootingWizard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { assets, failureCodes, addVerifiedSolution } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "";
 
   const paramAsset = searchParams.get("assetId") || assets[0]?.id || "FM-001";
   const paramSymptom = searchParams.get("symptom") || "";
@@ -59,7 +62,7 @@ export function TroubleshootingWizard() {
   const [selectedCause, setSelectedCause] = useState("");
   const [repairProcedure, setRepairProcedure] = useState("");
   const [testResult, setTestResult] = useState("");
-  const [verifiedBy, setVerifiedBy] = useState("Marcus Vance (Maintenance Lead)");
+  const [verifiedBy, setVerifiedBy] = useState(currentUserName);
 
   const handleLoadSample = () => {
     setSelectedAssetId(assets[0]?.id || "FM-001");
@@ -69,7 +72,7 @@ export function TroubleshootingWizard() {
     setSelectedCause("Bearing race pitting and micro-spalling due to moisture ingress past degraded labyrinth seal.");
     setRepairProcedure("1. Lock out main electrical supply.\n2. Use hydraulic puller to remove worn bearing BRG-6208.\n3. Install new SKF bearing with induction heater.\n4. Replace Viton shaft seal and laser align to 0.02mm.");
     setTestResult("Conducted 30-min dry run at 300 BPM, followed by 30-min run at 600 BPM. Vibration dropped to 1.1 mm/s RMS. Temperature stable at 54°C.");
-    setVerifiedBy("Maintenance Lead Marcus Vance");
+    setVerifiedBy(currentUserName || "—");
     addToast("Sample scenario loaded into wizard.", "info");
   };
 
@@ -155,10 +158,11 @@ export function TroubleshootingWizard() {
     };
     try {
       await maintenanceService.saveTroubleshootingDraft(draftData);
+      addToast("Troubleshooting draft saved successfully.", "success");
     } catch (err) {
-      console.warn("Draft save notice:", err);
+      console.warn("Draft save error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to save troubleshooting draft.", "error");
     }
-    addToast("Troubleshooting draft saved successfully.", "success");
   };
 
   const handleFinishAndSave = async () => {

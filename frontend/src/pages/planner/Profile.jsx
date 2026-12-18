@@ -8,11 +8,11 @@ import { authService } from "../../services/authService";
 export function Profile() {
   const { addToast } = useApp();
   const [profile, setProfile] = useState({
-    name: "Sarah Miller",
-    initials: "SM",
-    role: "Lead Production Scheduler",
-    otifRate: "98.9%",
-    planningCycles: 240
+    name: "",
+    initials: "—",
+    role: "",
+    otifRate: "—",
+    planningCycles: 0
   });
 
   useEffect(() => {
@@ -21,18 +21,21 @@ export function Profile() {
         const res = await authService.getMe();
         const u = res?.user || res?.data?.user;
         if (u) {
-          const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email?.split("@")[0] || "Sarah Miller";
-          const initials = fullName
-            .split(" ")
-            .map(n => n[0])
-            .join("")
-            .toUpperCase()
-            .substring(0, 2) || "SM";
+          const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email || "—";
+          const initials = fullName !== "—"
+            ? fullName
+                .split(" ")
+                .filter(Boolean)
+                .map(n => n[0])
+                .join("")
+                .toUpperCase()
+                .substring(0, 2)
+            : "—";
           setProfile(prev => ({
             ...prev,
             name: fullName,
-            initials: initials || "SM",
-            role: u.role ? u.role.replace("_", " ") : "Lead Production Scheduler"
+            initials: initials || "—",
+            role: u.role ? u.role.replace("_", " ") : "—"
           }));
         }
       } catch (err) {
@@ -46,8 +49,8 @@ export function Profile() {
     try {
       await authService.getMe();
       addToast(msg, "success");
-    } catch {
-      addToast(msg, "success");
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || "Failed to verify credential.", "error");
     }
   };
 

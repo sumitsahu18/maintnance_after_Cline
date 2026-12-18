@@ -199,10 +199,11 @@ export function ReliabilityAnalytics() {
   const handleExportReport = async () => {
     try {
       await maintenanceService.exportReliabilityReport();
+      addToast("Exporting Reliability Analytics Report (PDF)...", "success");
     } catch (err) {
-      console.warn("Export report notice:", err);
+      console.warn("Export report error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to export reliability report.", "error");
     }
-    addToast("Exporting Reliability Analytics Report (PDF)...", "success");
   };
 
   const handleStartRCA = async (assetId, failureCode) => {
@@ -212,11 +213,12 @@ export function ReliabilityAnalytics() {
         failureCode,
         title: `RCA for ${assetId} - ${failureCode || "Chronic Repeat Failure"}`
       });
+      addToast(`Root Cause Analysis (RCA) initiated for ${assetId}!`, "success");
+      navigate("/ci/rca/investigations");
     } catch (err) {
-      console.warn("Initiate RCA notice:", err);
+      console.warn("Initiate RCA error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to initiate RCA.", "error");
     }
-    addToast(`Root Cause Analysis (RCA) initiated for ${assetId}!`, "success");
-    navigate("/ci/rca/investigations");
   };
 
   return (

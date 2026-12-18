@@ -146,11 +146,11 @@ export function PickLists() {
       setPickLists(prev =>
         prev.map(item => item.id === id ? { ...item, status: "IN_PROGRESS" } : item)
       );
+      navigate("/warehouse/picking/execution");
     } catch (err) {
       console.warn("startPickingList error:", err);
-      addToast(`Pick list ${id} started.`, "success");
+      addToast(err?.response?.data?.message || err?.message || `Failed to start pick list ${id}.`, "error");
     }
-    navigate("/warehouse/picking/execution");
   };
 
   return (

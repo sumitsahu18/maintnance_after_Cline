@@ -107,13 +107,7 @@ export function MaterialCost() {
       setIsUpdateModalOpen(false);
     } catch (err) {
       console.error("Error updating contract rates:", err);
-      setLastUpdatedRecord({
-        lead: purchasingLead,
-        vendor: selectedVendor,
-        date: effectiveDate
-      });
-      addToast("Raw materials supply contract rates updated from ERP.", "success");
-      setIsUpdateModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to update supply contract rates.", "error");
     } finally {
       setUpdating(false);
     }

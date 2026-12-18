@@ -19,12 +19,15 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { useNavigate } from "react-router-dom";
 
 export function BreakdownLog() {
   const { breakdowns = [], reportBreakdown, resolveBreakdown, assets = [], failureCodes = [] } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
   const navigate = useNavigate();
+  const currentUserName = currentRole?.user?.name || "";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -36,7 +39,7 @@ export function BreakdownLog() {
     failureCategory: "Hydraulic / Pressure Loss",
     failureCode: "HYD-002",
     symptom: "",
-    technician: "Marcus Vance"
+    technician: currentUserName
   });
 
   // Resolve Modal
@@ -45,7 +48,7 @@ export function BreakdownLog() {
   const [resolveForm, setResolveForm] = useState({
     repairAction: "",
     rootCause: "",
-    technician: "Marcus Vance",
+    technician: currentUserName,
     productionLossUnits: 2000,
     downtimeCostUSD: 4500
   });
@@ -102,7 +105,7 @@ export function BreakdownLog() {
       failureCategory: "Hydraulic / Pressure Loss",
       failureCode: "HYD-002",
       symptom: "",
-      technician: "Marcus Vance"
+      technician: currentUserName
     });
   };
 

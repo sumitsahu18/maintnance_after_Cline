@@ -32,7 +32,7 @@ import {
 } from "../../../utils/quickCreateNav";
 
 export function LinesPage() {
-  const { lines = [], setLines, addLine, updateLine, deleteLine, plants = [], setPlants, assets = [] } = useMasterData();
+  const { lines = [], setLines, addLine, updateLine, deleteLine, plants = [], setPlants, departments = [], assets = [] } = useMasterData();
   const { currentRole, role: authRole } = useRole() || {};
   const roleIdToken = String(currentRole?.id || currentRole?.code || authRole || "").toLowerCase();
   const canManageMasterData = isAdminRole(currentRole || authRole) || ["plant_manager"].includes(roleIdToken);
@@ -189,6 +189,7 @@ export function LinesPage() {
     lineCode: "",
     name: "",
     plantId: plants[0]?.id || "",
+    departmentId: "",
     ratedSpeed: "",
     type: "Bottling"
   });
@@ -204,7 +205,7 @@ export function LinesPage() {
       const created = await addLine(newLine);
       addToast(`Line "${created?.name || newLine.name}" registered in database!`, "success");
       setIsModalOpen(false);
-      setNewLine({ lineCode: "", name: "", plantId: plants[0]?.id || "", ratedSpeed: "", type: "Bottling" });
+      setNewLine({ lineCode: "", name: "", plantId: plants[0]?.id || "", departmentId: "", ratedSpeed: "", type: "Bottling" });
       await fetchLines();
       if (quickCreateCtx) {
         completeQuickCreateAndReturn(navigate, {
@@ -550,7 +551,7 @@ export function LinesPage() {
                   </div>
                   <select
                     value={newLine.plantId}
-                    onChange={(e) => setNewLine({ ...newLine, plantId: e.target.value })}
+                    onChange={(e) => setNewLine({ ...newLine, plantId: e.target.value, departmentId: "" })}
                     className="form-input"
                     style={{ backgroundColor: "#FFFFFF" }}
                   >
@@ -562,16 +563,35 @@ export function LinesPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="form-label">Rated Speed (BPH)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 36,000 BPH"
-                    value={newLine.ratedSpeed}
-                    onChange={(e) => setNewLine({ ...newLine, ratedSpeed: e.target.value })}
+                  <label className="form-label">Department</label>
+                  <select
+                    value={newLine.departmentId || ""}
+                    onChange={(e) => setNewLine({ ...newLine, departmentId: e.target.value })}
                     className="form-input"
                     style={{ backgroundColor: "#FFFFFF" }}
-                  />
+                  >
+                    <option value="">-- Select Department --</option>
+                    {departments
+                      .filter((d) => !newLine.plantId || !d.plantId || d.plantId === newLine.plantId)
+                      .map((d) => (
+                        <option key={d.id || d.departmentId} value={d.id || d.departmentId}>
+                          {d.name} {d.code ? `(${d.code})` : ""}
+                        </option>
+                      ))}
+                  </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="form-label">Rated Speed (BPH)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 36,000 BPH"
+                  value={newLine.ratedSpeed}
+                  onChange={(e) => setNewLine({ ...newLine, ratedSpeed: e.target.value })}
+                  className="form-input"
+                  style={{ backgroundColor: "#FFFFFF" }}
+                />
               </div>
 
               <div>
@@ -633,6 +653,25 @@ export function LinesPage() {
                   className="form-input"
                   style={{ backgroundColor: "#FFFFFF" }}
                 />
+              </div>
+
+              <div>
+                <label className="form-label">Department</label>
+                <select
+                  value={editingLine.departmentId || ""}
+                  onChange={(e) => setEditingLine({ ...editingLine, departmentId: e.target.value })}
+                  className="form-input"
+                  style={{ backgroundColor: "#FFFFFF" }}
+                >
+                  <option value="">-- Select Department --</option>
+                  {departments
+                    .filter((d) => !editingLine.plantId || !d.plantId || d.plantId === editingLine.plantId)
+                    .map((d) => (
+                      <option key={d.id || d.departmentId} value={d.id || d.departmentId}>
+                        {d.name} {d.code ? `(${d.code})` : ""}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>

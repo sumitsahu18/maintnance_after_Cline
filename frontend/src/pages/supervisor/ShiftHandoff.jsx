@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useProduction } from "../../context/ProductionContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { Card } from "../../components/common/Card";
 import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
@@ -10,7 +11,9 @@ import { dashboardService } from "../../services/dashboardService";
 
 export function ShiftHandoff() {
   const { shiftHandoffs, addShiftHandoff } = useProduction();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
+  const currentUserName = currentRole?.user?.name || "—";
 
   const [stage, setStage] = useState("PROCESSING"); // PROCESSING | PACKAGING | UNIFIED
   const [shiftFrom, setShiftFrom] = useState("Shift A (Day)");
@@ -55,7 +58,7 @@ export function ShiftHandoff() {
     const handoffData = {
       shiftFrom,
       shiftTo,
-      handedOverBy: "Sarah Jenkins (Operations Supervisor)",
+      handedOverBy: currentUserName,
       receivedBy: incomingSuper,
       notes: fullNotes,
       stage
@@ -231,7 +234,7 @@ export function ShiftHandoff() {
         isOpen={isSignModalOpen}
         onClose={() => setIsSignModalOpen(false)}
         title="Electronic Signature & Handoff Lock"
-        subtitle={`Stage: ${stage} | Signee: Sarah Jenkins`}
+        subtitle={`Stage: ${stage} | Signee: ${currentUserName}`}
         maxWidth="480px"
         footer={
           <>

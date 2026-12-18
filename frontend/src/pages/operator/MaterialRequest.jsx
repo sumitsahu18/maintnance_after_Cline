@@ -135,7 +135,7 @@ export function MaterialRequest() {
   const handleCallWarehouseRunner = async () => {
     setCallingRunner(true);
     try {
-      const res = await dashboardService.callWarehouseRunner({ lineId: "LINE-1" });
+      const res = await dashboardService.callWarehouseRunner({});
       addToast(res?.message || "Urgent notification & pager ping sent to Warehouse Staging Kitting Runner.", "warning");
     } catch (err) {
       addToast(`Failed to ping Warehouse Runner: ${err.message}`, "danger");

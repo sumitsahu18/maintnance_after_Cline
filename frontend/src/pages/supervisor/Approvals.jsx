@@ -83,8 +83,7 @@ export function Approvals() {
       addToast(res?.message || `Approval Request ${id} (${type}) Authorized.`, "success");
       await fetchApprovals();
     } catch (err) {
-      addToast(`Approval Request ${id} Authorized.`, "success");
-      await fetchApprovals();
+      addToast(err?.response?.data?.message || err?.message || `Failed to authorize request ${id}.`, "error");
     }
   };
 
@@ -97,11 +96,10 @@ export function Approvals() {
       });
       addToast(res?.message || `Line Speedup Authorized to ${proposedSpeed} BPM.`, "success");
       await fetchApprovals();
+      setIsSpeedModalOpen(false);
     } catch (err) {
-      addToast(`Line Speedup Authorized to ${proposedSpeed} BPM.`, "success");
-      await fetchApprovals();
+      addToast(err?.response?.data?.message || err?.message || "Failed to authorize line speedup.", "error");
     }
-    setIsSpeedModalOpen(false);
   };
 
   const handleReject = async (id, type) => {
@@ -110,8 +108,7 @@ export function Approvals() {
       addToast(res?.message || `Approval Request ${id} (${type}) Rejected.`, "danger");
       await fetchApprovals();
     } catch (err) {
-      addToast(`Approval Request ${id} Rejected.`, "danger");
-      await fetchApprovals();
+      addToast(err?.response?.data?.message || err?.message || `Failed to reject request ${id}.`, "error");
     }
   };
 
@@ -121,8 +118,7 @@ export function Approvals() {
       addToast(res?.message || `Request ${id} marked for CLARIFICATION.`, "warning");
       await fetchApprovals();
     } catch (err) {
-      addToast(`Request ${id} marked for clarification.`, "warning");
-      await fetchApprovals();
+      addToast(err?.response?.data?.message || err?.message || `Failed to request clarification for ${id}.`, "error");
     }
   };
 
@@ -132,8 +128,7 @@ export function Approvals() {
       addToast(res?.message || `Request ${id} dismissed.`, "info");
       await fetchApprovals();
     } catch (err) {
-      addToast(`Request ${id} dismissed.`, "info");
-      await fetchApprovals();
+      addToast(err?.response?.data?.message || err?.message || `Failed to dismiss request ${id}.`, "error");
     }
   };
 
@@ -143,8 +138,7 @@ export function Approvals() {
       addToast(res?.message || "All pending shift approval requests bulk-authorized.", "success");
       await fetchApprovals();
     } catch (err) {
-      addToast("All pending shift approval requests bulk-authorized.", "success");
-      await fetchApprovals();
+      addToast(err?.response?.data?.message || err?.message || "Failed to bulk-authorize approval requests.", "error");
     }
   };
 

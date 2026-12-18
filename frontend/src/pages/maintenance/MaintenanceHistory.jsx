@@ -551,10 +551,10 @@ export function MaintenanceHistory() {
                     try {
                       await maintenanceService.exportHistory(selectedRecord.id);
                       addToast(`Exported formal dossier for ${selectedRecord.id}`, "success");
+                      setSelectedRecord(null);
                     } catch (err) {
-                      addToast(`Exported formal dossier for ${selectedRecord.id}`, "success");
+                      addToast(err?.response?.data?.message || err?.message || "Failed to export formal dossier.", "error");
                     }
-                    setSelectedRecord(null);
                   }}
                 >
                   Print QA Sign-off

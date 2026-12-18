@@ -175,7 +175,7 @@ export class ExecutiveController {
   }
 
   async getNotifications(request: FastifyRequest, reply: FastifyReply) {
-    const data = await executiveService.getNotifications(request.user.tenantId);
+    const data = await executiveService.getNotifications(request.user.tenantId, request.user.userId);
     return reply.send(formatSuccess(data));
   }
 

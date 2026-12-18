@@ -15,6 +15,7 @@ import { finishedGoods, inventoryLots, inventoryTransactions } from "../../db/sc
 import { ciCapaActions, ciLosses } from "../../db/schema/ci.js";
 import { workOrders } from "../../db/schema/maintenance.js";
 import { isValidUuid } from "../../shared/utils/tenantContext.js";
+import { sealQaAudit } from "../../shared/utils/auditHash.js";
 
 let inMemoryAllergenAudits: any[] = [];
 let inMemoryLineReadiness: any[] = [];
@@ -96,18 +97,16 @@ export class QualityService {
     }
   ) {
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId: isValidUuid(tenantId) ? tenantId : null,
         plantId: isValidUuid(plantId || "") ? plantId! : null,
-        eventCode: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
         userName: opts.userName || "QA Officer",
         actionText: opts.actionText,
         entityType: opts.entityType,
         entityId: opts.entityId || "N/A",
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Date.now().toString(36)}`,
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("appendQaAudit warning:", e.message);
     }
@@ -553,13 +552,36 @@ export class QualityService {
           b.status as batch_status,
           s.name as sku_name,
           pl.name as line_name,
-          COALESCE(bqr.ccp_status, 'IN SPEC') as ccp_status,
+          CASE WHEN COALESCE(cc.total, 0) = 0 THEN 'NO CCP CHECKS' WHEN cc.fail > 0 THEN 'CCP FAILURE' ELSE 'IN SPEC' END as ccp_status,
+          COALESCE(hh.open, 0) as open_holds,
+          pre.status as preop_status,
+          alg.status as allergen_status,
           COALESCE(bqr.qa_status, 'AWAITING QA SIGN-OFF') as qa_status
         FROM public.batches b
         LEFT JOIN public.production_orders po ON b.production_order_id = po.id
         LEFT JOIN public.skus s ON po.sku_id = s.id
         LEFT JOIN public.production_lines pl ON po.line_id = pl.id
         LEFT JOIN public.batch_quality_reviews bqr ON b.batch_number = bqr.batch_number AND bqr.tenant_id = b.tenant_id
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE UPPER(c.status) IN ('FAIL', 'FAILED'))::int AS fail
+            FROM public.ccp_checks c
+           WHERE c.tenant_id = b.tenant_id AND c.batch_id = b.id AND c.ccp_code NOT IN ('PRE-OP-CLEARANCE', 'CIP-SAN-LOG')
+        ) cc ON true
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*)::int AS open FROM public.quality_holds h
+           WHERE h.tenant_id = b.tenant_id AND (h.batch_id = b.id OR h.batch = b.batch_number)
+             AND UPPER(h.status) NOT IN ('RELEASED', 'DESTROYED', 'CLOSED')
+        ) hh ON true
+        LEFT JOIN LATERAL (
+          SELECT p.status FROM public.ccp_checks p
+           WHERE p.tenant_id = b.tenant_id AND p.line_id = po.line_id AND p.ccp_code = 'PRE-OP-CLEARANCE'
+           ORDER BY p.checked_at DESC NULLS LAST LIMIT 1
+        ) pre ON true
+        LEFT JOIN LATERAL (
+          SELECT a.status FROM public.allergen_audits a
+           WHERE a.tenant_id = b.tenant_id AND a.line = pl.name
+           ORDER BY a.updated_at DESC NULLS LAST LIMIT 1
+        ) alg ON true
         WHERE b.tenant_id = $1
           AND b.status IN ('QA Pending', 'Completed', 'COMPLETED', 'In Progress')
           AND NOT EXISTS (
@@ -574,15 +596,15 @@ export class QualityService {
         dbId: r.batch_id,
         batchNumber: r.batch_number,
         batch: r.batch_number,
-        skuName: r.sku_name || "Finished Goods SKU",
-        productName: r.sku_name || "Finished Goods SKU",
-        lineName: r.line_name || "Production Line",
-        ccpStatus: r.ccp_status || "VERIFIED",
-        brixStatus: "In Spec",
-        allergenStatus: "PASSED",
-        allergenCheck: "PASSED",
-        preopCheck: "PASSED",
-        openDeviations: "0 Open",
+        skuName: r.sku_name || null,
+        productName: r.sku_name || null,
+        lineName: r.line_name || null,
+        ccpStatus: r.ccp_status,
+        brixStatus: "Not recorded",
+        allergenStatus: r.allergen_status || "Not recorded",
+        allergenCheck: r.allergen_status || "Not recorded",
+        preopCheck: r.preop_status || "Not recorded",
+        openDeviations: `${Number(r.open_holds) || 0} Open`,
       }));
     } catch (e: any) {
       console.warn("listQaReleaseQueue error:", e.message);
@@ -603,7 +625,7 @@ export class QualityService {
               eq(qaReleaseQueue.tenantId, tenantId),
               eq(qaReleaseQueue.status, "AWAITING QA SIGN-OFF")
             )
-          : eq(qaReleaseQueue.status, "AWAITING QA SIGN-OFF")
+          : sql`false`
       );
 
     let dbPendingCount = 0;
@@ -629,39 +651,50 @@ export class QualityService {
     const allCcp = await db
       .select()
       .from(ccpChecks)
-      .where(isValidUuid(tenantId) ? eq(ccpChecks.tenantId, tenantId) : undefined);
+      .where(isValidUuid(tenantId) ? eq(ccpChecks.tenantId, tenantId) : sql`false`);
     const passedCcp = allCcp.filter(c => c.status === "PASS" || c.status === "PASSED");
     const ccpTotal = allCcp.length;
     const ccpPassed = passedCcp.length;
-    const ccpClearanceRate = ccpTotal > 0 ? Math.round((ccpPassed / ccpTotal) * 100) : (pendingBatchesCount > 0 ? 100 : 0);
+    const ccpClearanceRate = ccpTotal > 0 ? Math.round((ccpPassed / ccpTotal) * 100) : 0;
 
     let ccpBadge = "PASSED";
     let ccpSubtitle = "All CCP logs verified";
-    if (ccpTotal === 0 && pendingBatchesCount === 0) {
+    if (ccpTotal === 0) {
       ccpBadge = "NO CHECKS";
-      ccpSubtitle = "No CCP checks logged in DB";
+      ccpSubtitle = "No CCP checks recorded";
     } else {
-      ccpBadge = "PASSED";
-      ccpSubtitle = `${ccpPassed || pendingBatchesCount} verified logs (100% Pass Rate)`;
+      ccpBadge = ccpPassed === ccpTotal ? "PASSED" : "ATTENTION";
+      ccpSubtitle = `${ccpPassed} of ${ccpTotal} CCP checks passed`;
     }
 
     // 3. QA Cycle time statistics from qaApprovedReleases
     const approvedReleasesList = await db
       .select()
       .from(qaApprovedReleases)
-      .where(isValidUuid(tenantId) ? eq(qaApprovedReleases.tenantId, tenantId) : undefined);
+      .where(isValidUuid(tenantId) ? eq(qaApprovedReleases.tenantId, tenantId) : sql`false`);
 
-    const avgCycleTime = approvedReleasesList.length > 0 ? "14 mins" : "--";
-    const avgCycleBadge = approvedReleasesList.length > 0 ? "PASSED" : "TARGET";
-    const avgCycleSubtitle = approvedReleasesList.length > 0 ? `Compliance verified across ${approvedReleasesList.length} lot(s)` : "Standard compliance SLA < 30m";
+    // Cycle time = batch completion -> QA release, measured on this company's releases.
+    const cycle = isValidUuid(tenantId)
+      ? (await pool.query(
+          `SELECT AVG(EXTRACT(EPOCH FROM (r.released_at - b.completed_at)) / 60.0) AS mins, COUNT(*)::int AS n
+             FROM public.qa_releases r JOIN public.batches b ON b.id = r.batch_id
+            WHERE r.tenant_id = $1 AND r.disposition = 'RELEASED' AND b.completed_at IS NOT NULL AND r.released_at >= b.completed_at`,
+          [tenantId]
+        )).rows[0]
+      : null;
+    const cycleN = Number(cycle?.n) || 0;
+    const cycleMins = cycleN > 0 ? Math.round(Number(cycle.mins)) : null;
+    const avgCycleTime = cycleMins === null ? "--" : cycleMins >= 120 ? `${(cycleMins / 60).toFixed(1)} hrs` : `${cycleMins} mins`;
+    const avgCycleBadge = cycleMins === null ? "NO DATA" : "MEASURED";
+    const avgCycleSubtitle = cycleMins === null ? "No QA releases recorded yet" : `Average over ${cycleN} release(s); ${approvedReleasesList.length} approved release record(s)`;
 
     return {
       pendingBatchesCount,
       ccpClearances: {
         rate: `${ccpClearanceRate}%`,
         rawRate: ccpClearanceRate,
-        passedCount: ccpPassed || pendingBatchesCount,
-        totalCount: ccpTotal || pendingBatchesCount,
+        passedCount: ccpPassed,
+        totalCount: ccpTotal,
         badge: ccpBadge,
         subtitle: ccpSubtitle,
       },
@@ -673,94 +706,87 @@ export class QualityService {
     };
   }
 
+  // Release dossier evidence comes from this batch's own records; nothing is assumed to be in spec.
+  private async batchDossierEvidence(tenantId: string, batchId: string, batchNumber: string, lineId: string | null, lineName: string | null) {
+    const one = async (text: string, params: any[]) => (await pool.query(text, params)).rows[0] || {};
+    const ccp = await one(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE UPPER(status) IN ('PASS', 'PASSED'))::int AS pass,
+              COUNT(*) FILTER (WHERE UPPER(status) IN ('FAIL', 'FAILED'))::int AS fail
+         FROM public.ccp_checks
+        WHERE tenant_id = $1 AND batch_id = $2 AND ccp_code NOT IN ('PRE-OP-CLEARANCE', 'CIP-SAN-LOG')`,
+      [tenantId, batchId]
+    );
+    const preop = lineId
+      ? await one(
+          `SELECT status, checked_at FROM public.ccp_checks
+            WHERE tenant_id = $1 AND line_id = $2 AND ccp_code = 'PRE-OP-CLEARANCE'
+            ORDER BY checked_at DESC NULLS LAST LIMIT 1`,
+          [tenantId, lineId]
+        )
+      : {};
+    const allergen = lineName
+      ? await one(
+          `SELECT status FROM public.allergen_audits WHERE tenant_id = $1 AND line = $2 ORDER BY updated_at DESC NULLS LAST LIMIT 1`,
+          [tenantId, lineName]
+        )
+      : {};
+    const holds = await one(
+      `SELECT COUNT(*)::int AS open FROM public.quality_holds
+        WHERE tenant_id = $1 AND (batch_id = $2 OR batch = $3)
+          AND UPPER(status) NOT IN ('RELEASED', 'DESTROYED', 'CLOSED')`,
+      [tenantId, batchId, batchNumber]
+    );
+    const total = Number(ccp.total) || 0;
+    const fail = Number(ccp.fail) || 0;
+    return {
+      ccpTemp: total === 0 ? "No CCP checks recorded" : fail > 0 ? `${fail} of ${total} CCP checks FAILED` : `${Number(ccp.pass) || 0}/${total} CCP checks PASS`,
+      brix: "Not recorded",
+      allergen: allergen.status || "Not recorded",
+      preOp: preop.status || "Not recorded",
+      deviations: Number(holds.open) > 0 ? `${holds.open} open hold(s)` : "None",
+    };
+  }
+
   async getBatchReleaseDossier(tenantId: string, batchId: string) {
+    if (!isValidUuid(tenantId)) throw new ValidationError("Organization context is required.");
+    const ref = String(batchId || "").trim();
+    if (!ref) throw new ValidationError("Batch is required.");
+
+    const bRes = await pool.query(
+      `SELECT b.id, b.batch_number, b.status, s.name AS sku_name, pl.id AS line_id, pl.name AS line_name
+         FROM public.batches b
+         LEFT JOIN public.production_orders po ON b.production_order_id = po.id
+         LEFT JOIN public.skus s ON po.sku_id = s.id
+         LEFT JOIN public.production_lines pl ON po.line_id = pl.id
+        WHERE b.tenant_id = $1 AND (b.batch_number = $2 OR b.id::text = $2)
+        LIMIT 1`,
+      [tenantId, ref]
+    );
+    const b = bRes.rows[0];
+
     const [queueItem] = await db
       .select()
       .from(qaReleaseQueue)
-      .where(
-        and(
-          isValidUuid(tenantId) ? eq(qaReleaseQueue.tenantId, tenantId) : undefined,
-          or(eq(qaReleaseQueue.batchNumber, batchId), eq(qaReleaseQueue.requestId, batchId))
-        )
-      )
+      .where(and(eq(qaReleaseQueue.tenantId, tenantId), or(eq(qaReleaseQueue.batchNumber, b?.batch_number || ref), eq(qaReleaseQueue.requestId, ref))))
       .limit(1);
 
-    if (queueItem) {
-      return {
-        id: queueItem.batchNumber,
-        batch: queueItem.batchNumber,
-        requestId: queueItem.requestId,
-        recipe: queueItem.productName,
-        line: queueItem.lineName,
-        ccpTemp: queueItem.ccpStatus,
-        brix: queueItem.brixStatus,
-        allergen: queueItem.allergenCheck,
-        preOp: queueItem.preopCheck,
-        deviations: queueItem.openDeviations,
-        status: queueItem.status
-      };
-    }
+    if (!b && !queueItem) return null;
 
-    const [reviewItem] = await db
-      .select()
-      .from(batchQualityReviews)
-      .where(
-        and(
-          isValidUuid(tenantId) ? eq(batchQualityReviews.tenantId, tenantId) : undefined,
-          eq(batchQualityReviews.batchNumber, batchId)
-        )
-      )
-      .limit(1);
+    const evidence = b
+      ? await this.batchDossierEvidence(tenantId, b.id, b.batch_number, b.line_id || null, b.line_name || null)
+      : { ccpTemp: "Not recorded", brix: "Not recorded", allergen: "Not recorded", preOp: "Not recorded", deviations: "Not recorded" };
+    const released = String(b?.status || "").toUpperCase() === "RELEASED";
 
-    if (reviewItem) {
-      return {
-        id: reviewItem.batchNumber,
-        batch: reviewItem.batchNumber,
-        requestId: `REL-${reviewItem.batchNumber.replace(/\D/g, "") || "001"}`,
-        recipe: reviewItem.recipeName || "Finished Goods SKU",
-        line: reviewItem.line || "Production Line",
-        ccpTemp: reviewItem.ccpStatus || "Verified In-Spec",
-        brix: "In Spec",
-        allergen: "Allergen Clear",
-        preOp: "PASSED",
-        deviations: "None",
-        status: reviewItem.qaStatus
-      };
-    }
-
-    const client = await pool.connect();
-    try {
-      const bRes = await client.query(`
-        SELECT b.id, b.batch_number, b.status, s.name as sku_name, pl.name as line_name
-        FROM public.batches b
-        LEFT JOIN public.production_orders po ON b.production_order_id = po.id
-        LEFT JOIN public.skus s ON po.sku_id = s.id
-        LEFT JOIN public.production_lines pl ON po.line_id = pl.id
-        WHERE b.tenant_id = $1 AND (b.batch_number = $2 OR b.id::text = $2)
-        LIMIT 1;
-      `, [tenantId, batchId]);
-
-      if (bRes.rows.length > 0) {
-        const b = bRes.rows[0];
-        return {
-          id: b.batch_number,
-          batch: b.batch_number,
-          requestId: `REL-${b.batch_number.replace(/\D/g, "") || "001"}`,
-          recipe: b.sku_name || "Finished Goods SKU",
-          line: b.line_name || "Production Line",
-          ccpTemp: "Verified In-Spec",
-          brix: "In Spec",
-          allergen: "Allergen Clear",
-          preOp: "PASSED",
-          deviations: "None",
-          status: b.status === "Released" ? "RELEASED" : "AWAITING QA SIGN-OFF"
-        };
-      }
-    } finally {
-      client.release();
-    }
-
-    return null;
+    return {
+      id: b?.batch_number || queueItem?.batchNumber,
+      batch: b?.batch_number || queueItem?.batchNumber,
+      requestId: queueItem?.requestId || null,
+      recipe: b?.sku_name || queueItem?.productName || null,
+      line: b?.line_name || queueItem?.lineName || null,
+      ...evidence,
+      status: queueItem?.status || (released ? "RELEASED" : "AWAITING QA SIGN-OFF"),
+    };
   }
 
   async authorizeBatchRelease(tenantId: string, plantId: string, input: any, userId: string, ipAddress?: string) {
@@ -962,7 +988,7 @@ export class QualityService {
     const records = await db
       .select()
       .from(qualityHolds)
-      .where(isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : undefined)
+      .where(isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : sql`false`)
       .orderBy(desc(qualityHolds.createdAt));
 
     return records.map(h => ({
@@ -994,7 +1020,7 @@ export class QualityService {
         const [foundBatch] = await db
           .select()
           .from(batches)
-          .where(isValidUuid(tenantId) ? and(eq(batches.tenantId, tenantId), eq(batches.batchNumber, input.batchId)) : eq(batches.batchNumber, input.batchId))
+          .where(isValidUuid(tenantId) ? and(eq(batches.tenantId, tenantId), eq(batches.batchNumber, input.batchId)) : sql`false`)
           .limit(1);
         if (foundBatch) resolvedBatchId = foundBatch.id;
       }
@@ -1081,7 +1107,7 @@ export class QualityService {
     const records = await db
       .select()
       .from(deviations)
-      .where(isValidUuid(tenantId) ? eq(deviations.tenantId, tenantId) : undefined)
+      .where(isValidUuid(tenantId) ? eq(deviations.tenantId, tenantId) : sql`false`)
       .orderBy(desc(deviations.createdAt));
 
     return records.map(d => ({
@@ -1105,7 +1131,7 @@ export class QualityService {
       resolvedUserId = null;
     }
 
-    const devNumber = input.deviationNumber || `DEV-${Math.floor(800 + Math.random() * 200)}`;
+    const devNumber = input.deviationNumber || `DEV-${randomUUID().slice(0, 8).toUpperCase()}`;
 
     const [dev] = await db
       .insert(deviations)
@@ -1135,7 +1161,7 @@ export class QualityService {
 
   async startInvestigation(tenantId: string, plantId: string, input: any, userId: string) {
     const devId = input.devId || "";
-    const invId = input.invNumber || `INV-${Math.floor(900 + Math.random() * 100)}`;
+    const invId = input.invNumber || `INV-${randomUUID().slice(0, 8).toUpperCase()}`;
     
     // Update deviation in DB if exists
     await db.update(deviations)
@@ -1178,7 +1204,7 @@ export class QualityService {
     const records = await db
       .select()
       .from(qualityInvestigations)
-      .where(isValidUuid(tenantId) ? eq(qualityInvestigations.tenantId, tenantId) : undefined)
+      .where(isValidUuid(tenantId) ? eq(qualityInvestigations.tenantId, tenantId) : sql`false`)
       .orderBy(desc(qualityInvestigations.createdAt));
 
     return records.map(i => ({
@@ -1302,7 +1328,7 @@ export class QualityService {
     const records = await db
       .select()
       .from(ncrs)
-      .where(isValidUuid(tenantId) ? eq(ncrs.tenantId, tenantId) : undefined)
+      .where(isValidUuid(tenantId) ? eq(ncrs.tenantId, tenantId) : sql`false`)
       .orderBy(desc(ncrs.createdAt));
 
     return records.map(n => ({
@@ -1320,7 +1346,7 @@ export class QualityService {
   }
 
   async createNcrReport(tenantId: string, plantId: string, input: any, userId: string) {
-    const ncrNumber = input.ncrNumber || `NCR-${Math.floor(400 + Math.random() * 100)}`;
+    const ncrNumber = input.ncrNumber || `NCR-${randomUUID().slice(0, 8).toUpperCase()}`;
     const [record] = await db
       .insert(ncrs)
       .values({
@@ -1537,12 +1563,17 @@ export class QualityService {
         SELECT b.id as db_id, b.batch_number, b.status as batch_status, b.created_at,
                po.order_number, s.name as sku_name, pl.name as line_name,
                bqr.current_step, bqr.step_number, bqr.total_steps, bqr.progress_percent,
-               bqr.ccp_status, bqr.qa_status
+               COALESCE(bqr.ccp_status, CASE WHEN COALESCE(cc.total, 0) = 0 THEN 'NO CCP CHECKS' WHEN cc.fail > 0 THEN 'CCP FAILURE' ELSE 'IN SPEC' END) AS ccp_status, bqr.qa_status
         FROM public.batches b
         LEFT JOIN public.production_orders po ON b.production_order_id = po.id
         LEFT JOIN public.skus s ON po.sku_id = s.id
         LEFT JOIN public.production_lines pl ON po.line_id = pl.id
         LEFT JOIN public.batch_quality_reviews bqr ON b.batch_number = bqr.batch_number AND bqr.tenant_id = b.tenant_id
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE UPPER(c.status) IN ('FAIL', 'FAILED'))::int AS fail
+            FROM public.ccp_checks c
+           WHERE c.tenant_id = b.tenant_id AND c.batch_id = b.id AND c.ccp_code NOT IN ('PRE-OP-CLEARANCE', 'CIP-SAN-LOG')
+        ) cc ON true
         WHERE b.tenant_id = $1
         ORDER BY b.created_at DESC;
       `, [tenantId]);
@@ -1573,8 +1604,8 @@ export class QualityService {
           progressPercent: r.progress_percent !== null && r.progress_percent !== undefined 
             ? Number(r.progress_percent) 
             : (r.batch_status === "Released" ? 100 : 25),
-          line: r.line_name || "Production Line",
-          ccpStatus: r.ccp_status || "IN SPEC",
+          line: r.line_name || null,
+          ccpStatus: r.ccp_status,
           qaStatus: r.qa_status || (r.batch_status === "Released" ? "RELEASED" : "QA REVIEW IN PROGRESS")
         });
       });
@@ -1591,8 +1622,8 @@ export class QualityService {
             stepNumber: e.step_number || 1,
             totalSteps: e.total_steps || 5,
             progressPercent: Number(e.progress_percent) || 25,
-            line: e.line || "Line 1",
-            ccpStatus: e.ccp_status || "IN SPEC",
+            line: e.line || null,
+            ccpStatus: e.ccp_status || "NO CCP CHECKS",
             qaStatus: e.qa_status || "QA REVIEW IN PROGRESS"
           });
         }
@@ -1627,103 +1658,131 @@ export class QualityService {
     };
   }
 
-  async submitPreOpChecklist(tenantId: string, plantId: string, input: any, userId: string) {
-    let lineId = "c95201ab-a665-40ee-acd8-bd630e901932";
-    const [firstLine] = await db.select().from(productionLines).where(eq(productionLines.tenantId, tenantId)).limit(1);
-    if (firstLine) lineId = firstLine.id;
+  // Checklists are recorded against the line (and batch) the inspector selected, by the signed-in user.
+  private async resolveChecklistContext(tenantId: string, lineRef: any, batchRef: any, userId: string) {
+    if (!isValidUuid(tenantId)) throw new ValidationError("Organization context is required.");
+    if (!userId || !isValidUuid(userId)) throw new UnauthorizedError("An authenticated user is required.");
+    const lr = String(lineRef || "").trim();
+    let lineId: string | null = null;
+    let lineName: string | null = lr || null;
+    if (lr) {
+      const r = await pool.query(
+        `SELECT id, name FROM public.production_lines WHERE tenant_id = $1 AND (id::text = $2 OR name = $2 OR code = $2) LIMIT 1`,
+        [tenantId, lr]
+      );
+      if (!r.rows[0]) throw new NotFoundError("Production line", `Line "${lr}" was not found for this company.`);
+      lineId = r.rows[0].id;
+      lineName = r.rows[0].name;
+    }
+    const br = String(batchRef || "").trim();
+    let batchId: string | null = null;
+    if (br) {
+      const r = await pool.query(`SELECT id FROM public.batches WHERE tenant_id = $1 AND (id::text = $2 OR batch_number = $2) LIMIT 1`, [tenantId, br]);
+      batchId = r.rows[0]?.id || null;
+    }
+    return { lineId, lineName, batchId, batchRef: br || null };
+  }
 
-    let batchId = "f2b711ac-68cd-4111-a6f4-256155a7776a";
-    const [firstBatch] = await db.select().from(batches).where(eq(batches.tenantId, tenantId)).limit(1);
-    if (firstBatch) batchId = firstBatch.id;
+  async submitPreOpChecklist(tenantId: string, plantId: string, input: any, userId: string) {
+    const ctx = await this.resolveChecklistContext(tenantId, input.line, input.batchRun, userId);
+    if (!ctx.lineId) throw new ValidationError("Select the production line being cleared.");
+    const items: any[] = Array.isArray(input.items) ? input.items : [];
+    if (items.length === 0) throw new ValidationError("The checklist has no inspection items.");
+    const pending = items.filter((i) => i?.passed === null || i?.passed === undefined).length;
+    if (pending > 0) throw new ValidationError(`${pending} checklist item(s) are not inspected yet.`);
+    const failed = items.filter((i) => i?.passed === false).length;
+    const passedPct = Math.round(((items.length - failed) / items.length) * 100);
+    const status = failed === 0 ? "PASS" : "FAIL";
 
     const [check] = await db
       .insert(ccpChecks)
       .values({
         tenantId,
         plantId,
-        lineId,
-        batchId,
+        lineId: ctx.lineId,
+        batchId: ctx.batchId,
+        lineName: ctx.lineName,
         ccpCode: "PRE-OP-CLEARANCE",
-        ccpName: `Pre-Op Startup Checklist (${input.line || 'Line 1'})`,
+        ccpName: `Pre-Op Startup Checklist (${ctx.lineName})`,
         targetValue: "100",
-        actualValue: "100",
+        actualValue: String(passedPct),
         uom: "%",
-        status: "PASS",
-        operatorId: userId && isValidUuid(userId) ? userId : "923145ab-8812-4cf3-a12b-bba711200192",
-        notes: `Pre-Op clearance completed by ${input.officer || 'QA Officer'}. Batch: ${input.batchRun || 'Scheduled'}`,
-      })
+        status,
+        operatorId: userId,
+        notes: `Pre-Op checklist: ${items.length - failed}/${items.length} items passed${input.officer ? ` (inspector ${input.officer})` : ""}. Batch: ${ctx.batchRef || "not specified"}`,
+      } as any)
       .returning();
 
-    await this.syncLineReadinessStage(tenantId, {
-      lineName: input.line,
-      safety: "PASSED",
-      sanitation: "PASSED",
-    });
+    if (status === "PASS") {
+      await this.syncLineReadinessStage(tenantId, { lineName: ctx.lineName || undefined, safety: "PASSED", sanitation: "PASSED" });
+    }
 
     await this.appendQaAudit(tenantId, plantId, {
-      userName: input.officer || userId || "QA Officer",
-      actionText: `Cleared Pre-Op Startup Checklist for ${input.line || "Production Line"}`,
+      userName: input.officer || userId,
+      actionText: `Pre-Op Startup Checklist ${status} for ${ctx.lineName} (${passedPct}%)`,
       entityType: "PREOP",
-      entityId: String(input.line || input.batchRun || "Line"),
+      entityId: String(ctx.lineName),
     });
 
     await this.pushQaAlert(tenantId, plantId, {
-      title: `Pre-Op Approved — ${input.line || "Line"}`,
-      msg: `Pre-Op startup checklist passed and cleared by ${input.officer || "QA Officer"}.`,
+      title: `Pre-Op ${status === "PASS" ? "Approved" : "FAILED"} — ${ctx.lineName}`,
+      msg: status === "PASS"
+        ? `Pre-Op startup checklist passed for ${ctx.lineName}.`
+        : `Pre-Op startup checklist failed (${failed} item(s)) on ${ctx.lineName}. Line must not start.`,
       path: "/quality/sanitation/readiness",
-      severity: "INFO",
+      severity: status === "PASS" ? "INFO" : "CRITICAL",
       targetRole: "SUPERVISOR",
       linkUrl: "/supervisor/dept-schedule",
     });
 
     return {
       success: true,
-      message: "Pre-Op Checklist successfully cleared and logged to compliance vault.",
+      status,
+      message: status === "PASS" ? `Pre-Op checklist for ${ctx.lineName} passed and recorded.` : `Pre-Op checklist for ${ctx.lineName} FAILED and was recorded.`,
       checkRecord: check
     };
   }
 
   async submitSanitationChecklist(tenantId: string, plantId: string, input: any, userId: string) {
-    let lineId = "c95201ab-a665-40ee-acd8-bd630e901932";
-    const [firstLine] = await db.select().from(productionLines).where(eq(productionLines.tenantId, tenantId)).limit(1);
-    if (firstLine) lineId = firstLine.id;
-
-    let batchId = "f2b711ac-68cd-4111-a6f4-256155a7776a";
-    const [firstBatch] = await db.select().from(batches).where(eq(batches.tenantId, tenantId)).limit(1);
-    if (firstBatch) batchId = firstBatch.id;
+    const ctx = await this.resolveChecklistContext(tenantId, input.line || input.lineId, input.batchRun, userId);
+    const steps: any[] = Array.isArray(input.steps) ? input.steps : [];
+    if (steps.length === 0) throw new ValidationError("The sanitation cycle has no verification steps.");
+    const done = steps.filter((st) => st?.completed === true || st?.done === true || st?.checked === true || String(st?.status || "").toUpperCase() === "COMPLETED").length;
+    if (done < steps.length) throw new ValidationError(`${steps.length - done} sanitation step(s) are not completed yet.`);
+    const loop = String(input.loop || "").trim();
+    if (!loop) throw new ValidationError("The CIP loop is required.");
 
     const [check] = await db
       .insert(ccpChecks)
       .values({
         tenantId,
         plantId,
-        lineId,
-        batchId,
+        lineId: ctx.lineId,
+        batchId: ctx.batchId,
+        lineName: ctx.lineName,
         ccpCode: "CIP-SAN-LOG",
-        ccpName: `CIP Sanitation (${input.loop || 'CIP Loop 01'})`,
-        targetValue: "100",
-        actualValue: "100",
-        uom: "%",
+        ccpName: `CIP Sanitation (${loop})`,
+        targetValue: String(steps.length),
+        actualValue: String(done),
+        uom: "steps",
         status: "PASS",
-        operatorId: userId && isValidUuid(userId) ? userId : "923145ab-8812-4cf3-a12b-bba711200192",
-        notes: `CIP Sanitation cycle completed and verified by ${input.operator || 'QA Lead'}. Protocol: ${input.protocol || '5-Step CIP'}`,
-      })
+        operatorId: userId,
+        notes: `CIP sanitation ${input.protocol ? `(${input.protocol}) ` : ""}completed: ${done}/${steps.length} steps${input.operator ? ` by ${input.operator}` : ""}.`,
+      } as any)
       .returning();
 
-    await this.syncLineReadinessStage(tenantId, {
-      sanitation: "PASSED",
-    });
+    await this.syncLineReadinessStage(tenantId, { sanitation: "PASSED", ...(ctx.lineName ? { lineName: ctx.lineName } : {}) } as any);
 
     await this.appendQaAudit(tenantId, plantId, {
-      userName: input.operator || userId || "QA Lead",
-      actionText: `Completed CIP Sanitation Cycle (${input.loop || "CIP Loop"})`,
+      userName: input.operator || userId,
+      actionText: `Completed CIP Sanitation Cycle (${loop})`,
       entityType: "SANITATION",
-      entityId: String(input.loop || "CIP-LOOP"),
+      entityId: loop,
     });
 
     return {
       success: true,
-      message: "CIP Sanitation verification logs submitted and verified.",
+      message: `CIP sanitation for ${loop} recorded (${done}/${steps.length} steps).`,
       record: check
     };
   }
@@ -1796,7 +1855,7 @@ export class QualityService {
       await client.query(`
         UPDATE public.allergen_audits
         SET status = 'AUDIT CLEARED', timestamp_str = $1, updated_at = NOW()
-        WHERE tenant_id = $2 OR tenant_id IS NULL;
+        WHERE tenant_id = $2;
       `, [timeStr, tenantId]);
     } catch (err: any) {
       console.warn("DB clearAllAllergenAudits error:", err.message);
@@ -2248,7 +2307,7 @@ export class QualityService {
       await client.query(`
         UPDATE public.process_checks
         SET status = $1, timestamp_str = $2, updated_at = NOW()
-        WHERE (id = $3 OR name = $4) AND (tenant_id = $5 OR tenant_id IS NULL);
+        WHERE (id = $3 OR name = $4) AND tenant_id = $5;
       `, [newStatus, timestamp, checkId || -1, input.name || "", tenantId]);
 
       const refreshed = await this.listProcessChecks(tenantId);
@@ -2280,7 +2339,7 @@ export class QualityService {
       await client.query(`
         UPDATE public.process_checks
         SET status = 'OK', timestamp_str = $1, updated_at = NOW()
-        WHERE tenant_id = $2 OR tenant_id IS NULL;
+        WHERE tenant_id = $2;
       `, [timestamp, tenantId]);
 
       const refreshed = await this.listProcessChecks(tenantId);
@@ -2374,7 +2433,7 @@ export class QualityService {
           .returning();
         savedRecord = updated;
       } else {
-        const code = checkId && checkId.startsWith("CHK-") ? checkId : `CHK-${Math.floor(1000 + Math.random() * 9000)}`;
+        const code = checkId && checkId.startsWith("CHK-") ? checkId : `CHK-${randomUUID().slice(0, 8).toUpperCase()}`;
         const [inserted] = await db
           .insert(productChecks)
           .values({
@@ -2653,7 +2712,7 @@ export class QualityService {
       await client.query(`
         UPDATE public.quality_specs
         SET ccp = $1, is_ccp = $2, criticality = $3, updated_at = NOW()
-        WHERE (id::text = $4 OR parameter = $5) AND (tenant_id = $6 OR tenant_id IS NULL);
+        WHERE (id::text = $4 OR parameter = $5) AND tenant_id = $6;
       `, [newCcp, isCcp, isCcp ? 'CRITICAL' : 'STANDARD', specId ? String(specId) : '', input.parameter || '', tenantId]);
 
       const refreshed = await this.listQualitySpecs(tenantId);
@@ -2885,7 +2944,7 @@ export class QualityService {
       .from(qualityHolds)
       .where(
         and(
-          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : undefined,
+          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : sql`false`,
           or(eq(qualityHolds.status, "ACTIVE_HOLD"), eq(qualityHolds.status, "HOLD"), eq(qualityHolds.status, "Active"))
         )
       )
@@ -2909,7 +2968,7 @@ export class QualityService {
       .from(qualityHolds)
       .where(
         and(
-          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : undefined,
+          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : sql`false`,
           or(eq(qualityHolds.status, "ACTIVE_HOLD"), eq(qualityHolds.status, "HOLD"), eq(qualityHolds.status, "REWORK_SCHEDULED"), eq(qualityHolds.status, "Active"))
         )
       )
@@ -2939,7 +2998,7 @@ export class QualityService {
       .from(qualityHolds)
       .where(
         and(
-          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : undefined,
+          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : sql`false`,
           or(eq(qualityHolds.status, "ACTIVE_HOLD"), eq(qualityHolds.status, "HOLD"), eq(qualityHolds.status, "Active"))
         )
       )
@@ -2967,7 +3026,7 @@ export class QualityService {
       .from(qualityHolds)
       .where(
         and(
-          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : undefined,
+          isValidUuid(tenantId) ? eq(qualityHolds.tenantId, tenantId) : sql`false`,
           or(eq(qualityHolds.status, "ACTIVE_HOLD"), eq(qualityHolds.status, "HOLD"), eq(qualityHolds.status, "Active"))
         )
       )
@@ -3037,18 +3096,16 @@ export class QualityService {
 
     // 3. Log to qa_audit_trail in PostgreSQL (21 CFR Part 11)
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId: isValidUuid(tenantId) ? tenantId : null,
         plantId: isValidUuid(plantId) ? plantId : null,
-        eventCode: `AUD-${Math.floor(9900 + Math.random() * 90)}`,
         userName: userId || "",
         actionText: `Authorized Batch Disposition (${action} Lot ${holdId} / ${batchId})`,
         entityType: "DISPOSITION",
         entityId: batchId,
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("Insert qaAuditTrail error:", e.message);
     }
@@ -3172,18 +3229,16 @@ export class QualityService {
 
     // 3. Log to qa_audit_trail
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId: isValidUuid(tenantId) ? tenantId : null,
         plantId: isValidUuid(plantId) ? plantId : null,
-        eventCode: `AUD-${Math.floor(9900 + Math.random() * 90)}`,
         userName: userId || "",
         actionText: `Authorized Rework Protocol for Batch ${batchId} (${protocol})`,
         entityType: "REWORK",
         entityId: batchId,
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("Insert qaAuditTrail rework error:", e.message);
     }
@@ -3262,18 +3317,16 @@ export class QualityService {
 
     // 3. Log to qa_audit_trail
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId: isValidUuid(tenantId) ? tenantId : null,
         plantId: isValidUuid(plantId) ? plantId : null,
-        eventCode: `AUD-${Math.floor(9900 + Math.random() * 90)}`,
         userName: userId || "",
         actionText: `Authorized Certified Scrap / Destruction for Batch ${batchId} (${protocol})`,
         entityType: "SCRAP",
         entityId: batchId,
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("Insert qaAuditTrail scrap error:", e.message);
     }
@@ -3364,18 +3417,16 @@ export class QualityService {
 
     // 3. Log to qa_audit_trail
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId: isValidUuid(tenantId) ? tenantId : null,
         plantId: isValidUuid(plantId) ? plantId : null,
-        eventCode: `AUD-${Math.floor(9900 + Math.random() * 90)}`,
         userName: userId || "",
         actionText: `Authorized Batch Downgrade to "${targetGrade}" for ${batchId}`,
         entityType: "DOWNGRADE",
         entityId: batchId,
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("Insert qaAuditTrail downgrade error:", e.message);
     }
@@ -3417,7 +3468,7 @@ export class QualityService {
       .select()
       .from(capaRecords)
       .where(
-        isValidUuid(tenantId) ? eq(capaRecords.tenantId, tenantId) : undefined
+        isValidUuid(tenantId) ? eq(capaRecords.tenantId, tenantId) : sql`false`
       )
       .orderBy(desc(capaRecords.id));
 
@@ -3437,7 +3488,7 @@ export class QualityService {
   }
 
   async saveCapaRecord(tenantId: string, plantId: string, input: any, userId: string) {
-    const capaNumber = `CAPA-2026-0${Math.floor(10 + Math.random() * 90)}`;
+    const capaNumber = `CAPA-2026-0${randomUUID().slice(0, 8).toUpperCase()}`;
     const rootCause = input.rootCause || "Sensor calibration drift";
     const correctiveAction = input.correctiveAction || input.corrective || "Immediate component replacement";
     const preventiveAction = input.preventiveAction || input.preventive || "Preventative maintenance SOP updated";
@@ -3479,18 +3530,16 @@ export class QualityService {
 
     // Audit log
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId: isValidUuid(tenantId) ? tenantId : null,
         plantId: isValidUuid(plantId) ? plantId : null,
-        eventCode: `AUD-${Math.floor(9900 + Math.random() * 90)}`,
         userName: userId || "",
         actionText: `Created and linked ${capaNumber} to investigation ${invId}`,
         entityType: "CAPA_RECORD",
         entityId: capaNumber,
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("Insert audit trail for CAPA error:", e.message);
     }
@@ -3598,7 +3647,7 @@ export class QualityService {
       .select()
       .from(qaAuditTrail)
       .where(
-        isValidUuid(tenantId) ? eq(qaAuditTrail.tenantId, tenantId) : undefined
+        isValidUuid(tenantId) ? eq(qaAuditTrail.tenantId, tenantId) : sql`false`
       )
       .orderBy(desc(qaAuditTrail.id));
 
@@ -3625,7 +3674,7 @@ export class QualityService {
       .select()
       .from(qaReports)
       .where(
-        isValidUuid(tenantId) ? eq(qaReports.tenantId, tenantId) : undefined
+        isValidUuid(tenantId) ? eq(qaReports.tenantId, tenantId) : sql`false`
       )
       .orderBy(desc(qaReports.id));
 
@@ -3706,12 +3755,11 @@ export class QualityService {
   // ==========================================
 
   async listNotifications(tenantId: string) {
+    if (!isValidUuid(tenantId)) throw new ValidationError("Organization context is required.");
     const rows = await db
       .select()
       .from(qaNotifications)
-      .where(
-        isValidUuid(tenantId) ? eq(qaNotifications.tenantId, tenantId) : undefined
-      )
+      .where(eq(qaNotifications.tenantId, tenantId))
       .orderBy(desc(qaNotifications.id));
 
     return rows.map(n => ({
@@ -3727,57 +3775,47 @@ export class QualityService {
     }));
   }
 
-  async markNotificationRead(tenantId: string, input: any) {
-    const notifId = input.id;
-    if (!notifId || notifId === "ALL") {
-      await db
-        .update(qaNotifications)
-        .set({ isRead: true, updatedAt: new Date() })
-        .where(
-          isValidUuid(tenantId) ? eq(qaNotifications.tenantId, tenantId) : undefined
-        );
-      return {
-        success: true,
-        id: "ALL",
-        message: "All QA notifications marked as read in database"
-      };
-    }
+  // Every read/clear is limited to the caller's company: a missing tenant is an error, never "all rows".
+  private qaNotificationScope(tenantId: string, notifId?: string) {
+    if (!isValidUuid(tenantId)) throw new ValidationError("Organization context is required.");
+    const own = eq(qaNotifications.tenantId, tenantId);
+    if (!notifId || notifId === "ALL") return own;
+    const byRef = /^\d+$/.test(String(notifId))
+      ? or(eq(qaNotifications.notifCode, String(notifId)), eq(qaNotifications.id, Number(notifId)))
+      : eq(qaNotifications.notifCode, String(notifId));
+    return and(own, byRef);
+  }
 
-    await db
+  async markNotificationRead(tenantId: string, input: any) {
+    const notifId = input?.id;
+    const all = !notifId || notifId === "ALL";
+    const rows = await db
       .update(qaNotifications)
       .set({ isRead: true, updatedAt: new Date() })
-      .where(eq(qaNotifications.notifCode, notifId));
-
+      .where(this.qaNotificationScope(tenantId, notifId))
+      .returning({ id: qaNotifications.id });
+    if (!all && rows.length === 0) throw new NotFoundError("Notification", `Notification ${notifId} was not found.`);
     return {
       success: true,
-      id: notifId,
-      message: `Notification ${notifId} marked as read in database`
+      id: all ? "ALL" : notifId,
+      count: rows.length,
+      message: all ? "All QA notifications marked as read." : `Notification ${notifId} marked as read.`
     };
   }
 
   async clearNotifications(tenantId: string, input: any) {
     const notifId = input?.id;
-    if (!notifId || notifId === "ALL") {
-      await db
-        .delete(qaNotifications)
-        .where(
-          isValidUuid(tenantId) ? eq(qaNotifications.tenantId, tenantId) : undefined
-        );
-      return {
-        success: true,
-        id: "ALL",
-        message: "All QA notifications cleared from database"
-      };
-    }
-
-    await db
+    const all = !notifId || notifId === "ALL";
+    const rows = await db
       .delete(qaNotifications)
-      .where(eq(qaNotifications.notifCode, notifId));
-
+      .where(this.qaNotificationScope(tenantId, notifId))
+      .returning({ id: qaNotifications.id });
+    if (!all && rows.length === 0) throw new NotFoundError("Notification", `Notification ${notifId} was not found.`);
     return {
       success: true,
-      id: notifId,
-      message: `Notification ${notifId} removed from database`
+      id: all ? "ALL" : notifId,
+      count: rows.length,
+      message: all ? "All QA notifications cleared." : `Notification ${notifId} removed.`
     };
   }
 
@@ -3884,7 +3922,7 @@ export class QualityService {
           updatedAt: new Date()
         })
         .where(
-          isValidUuid(tenantId) ? eq(qaProfiles.tenantId, tenantId) : undefined
+          isValidUuid(tenantId) ? eq(qaProfiles.tenantId, tenantId) : sql`false`
         );
     }
 
@@ -4402,7 +4440,7 @@ export class QualityService {
     const records = await db
       .select()
       .from(batchQualityRecords)
-      .where(isValidUuid(tenantId) ? eq(batchQualityRecords.tenantId, tenantId) : undefined)
+      .where(isValidUuid(tenantId) ? eq(batchQualityRecords.tenantId, tenantId) : sql`false`)
       .orderBy(asc(batchQualityRecords.recordId));
 
     return records.map(r => ({
@@ -4451,7 +4489,7 @@ export class QualityService {
     try {
       await client.query(`
         DELETE FROM ccp_checks 
-        WHERE (id::text = $1 OR ccp_code = $1) AND (tenant_id = $2 OR tenant_id IS NULL);
+        WHERE (id::text = $1 OR ccp_code = $1) AND tenant_id = $2;
       `, [id, tenantId]);
     } catch (err: any) {
       console.warn("deleteCcpCheck DB error:", err.message);

@@ -19,14 +19,17 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 import { useInventory } from "../../../context/InventoryContext";
 import { INITIAL_INVENTORY_LOTS } from "../../../data/mockInventory";
 import warehouseService from "../../../services/warehouseService";
 
 export function BinsRacks() {
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
   const navigate = useNavigate();
   const { lots, setLots, zones, transferLotLocation, putAwayHistory } = useInventory();
+  const currentUserName = currentRole?.user?.name || "—";
 
   // Active view: QUEUE or HISTORY
   const [activeTab, setActiveTab] = useState("QUEUE");
@@ -90,6 +93,7 @@ export function BinsRacks() {
   const handlePutAwayAll = async () => {
     if (stagedLots.length === 0) return;
     const defaultBin = backendBinsData?.bins?.[0]?.binCode || "A-01-01";
+    let failed = 0;
     for (const lot of stagedLots) {
       const bin = selectedBins[lot.lotNumber] || lot.recommendedBin || defaultBin;
       try {
@@ -101,10 +105,17 @@ export function BinsRacks() {
         transferLotLocation(lot.lotNumber, bin);
       } catch (e) {
         console.warn("Putaway API err:", e);
+        failed++;
       }
     }
     fetchBinsData();
-    addToast(`All ${stagedLots.length} staged lots successfully allocated and stored.`, "success");
+    if (failed > 0 && failed === stagedLots.length) {
+      addToast("Failed to allocate staged lots to bins.", "error");
+    } else if (failed > 0) {
+      addToast(`Allocated ${stagedLots.length - failed} lots; ${failed} failed.`, "warning");
+    } else {
+      addToast(`All ${stagedLots.length} staged lots successfully allocated and stored.`, "success");
+    }
   };
 
   const handleResetDemoLots = () => {
@@ -454,7 +465,7 @@ export function BinsRacks() {
               </p>
             </div>
             <span style={{ fontSize: "12px", fontWeight: 750, color: "#059669", background: "rgba(5, 150, 105, 0.1)", padding: "4px 10px", borderRadius: "20px" }}>
-              Logged by Sarah Jenkins
+              Logged by {currentUserName}
             </span>
           </div>
 

@@ -8,14 +8,20 @@ import { productionLines, skus, staff, shifts, assets, bomItems } from "../../db
 import { apsSchedules } from "../../db/schema/planning.js";
 import { plants } from "../../db/schema/tenants.js";
 import { exceptions, shiftApprovals, documents, notifications } from "../../db/schema/common.js";
+import { auditLogs } from "../../db/schema/audit.js";
 import { pmShiftHandoffs, pmHbLogs, pmRecoveryPlans, pmExceptions } from "../../db/schema/plantManager.js";
 import { users } from "../../db/schema/users.js";
 import { calculateOEE } from "../../shared/engines/oeeEngine.js";
 import { isValidUuid, requireTenantId, requirePlantRef, resolvePlantId } from "../../shared/utils/tenantContext.js";
 import { notifyHandoff } from "../../shared/utils/notifyHandoff.js";
+import { computeOeeSince, startOfToday } from "../../shared/utils/oeeMetrics.js";
 import { authService } from "../auth/auth.service.js";
-import { UnauthorizedError, BusinessRuleError, ValidationError, NotFoundError } from "../../shared/errors/AppError.js";
+import { productionService } from "../production/production.service.js";
+import { recordBatchCcpCheckSchema } from "../production/production.schema.js";
+import { qualityService } from "../quality/quality.service.js";
+import { UnauthorizedError, BusinessRuleError, ValidationError, NotFoundError, ForbiddenError } from "../../shared/errors/AppError.js";
 import { eq, and, or, inArray, ilike, desc, asc, sql } from "drizzle-orm";
+import { sealQaAudit } from "../../shared/utils/auditHash.js";
 
 function formatRelativeTime(dateInput: any): string {
   if (!dateInput) return "Just now";
@@ -89,542 +95,951 @@ async function createLiveNotification(payload: {
   }
 }
 
+
+/** Plant of this company for a dashboard filter, or null for all of the company's plants. */
+async function dashboardPlantScope(tenantId: string, plantId?: string | null): Promise<string | null> {
+  if (!plantId || !isValidUuid(plantId)) return null;
+  const r = await pool.query(`SELECT id FROM plants WHERE id = $1 AND tenant_id = $2`, [plantId, tenantId]);
+  if (!r.rowCount) throw new ValidationError("Selected plant does not belong to your organization.");
+  return plantId;
+}
+
+/** OEE for today from recorded production (see shared/utils/oeeMetrics). */
+async function computeTodayOee(tenantId: string, plantId: string | null) {
+  return (await computeOeeSince(tenantId, plantId, startOfToday())).total;
+}
+
+// ─── Operator production-entry helpers (company-scoped, real records only) ───────────────────
+type OperatorUser = { userId?: string; role?: string; plantId?: string | null; email?: string; name?: string };
+
+const opRows = async (text: string, params: any[] = []): Promise<any[]> => (await pool.query(text, params)).rows;
+const CLOSED_ORDER_STATUSES = ["COMPLETED", "CANCELLED", "CLOSED"];
+const RELEASED_LOT_STATUSES = ["RELEASED", "AVAILABLE", "ACTIVE", "APPROVED"];
+
+function requireOperatorUser(user?: OperatorUser) {
+  if (!user?.userId || !isValidUuid(user.userId)) throw new UnauthorizedError("An authenticated user is required.");
+  return user.userId;
+}
+
+function nonNegativeInt(value: any, label: string) {
+  const n = value === undefined || value === null || value === "" ? 0 : Number(value);
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) throw new ValidationError(`${label} must be a whole number of 0 or more.`);
+  return n;
+}
+
+function shiftLabel(d = new Date()) {
+  const h = d.getHours();
+  if (h >= 6 && h < 14) return "Shift A (Day)";
+  if (h >= 14 && h < 22) return "Shift B (Evening)";
+  return "Shift C (Night)";
+}
+
+async function operatorOrder(tenantId: string, ref?: string | null) {
+  const r = String(ref || "").trim();
+  if (!r) throw new ValidationError("orderNumber is required.");
+  const rows = await opRows(
+    `SELECT po.id, po.order_number, po.order_type, po.status, po.plant_id, po.line_id, po.sku_id,
+            po.produced_quantity, po.scrap_quantity, s.uom AS sku_uom, s.sku_code, s.name AS sku_name
+       FROM public.production_orders po
+       LEFT JOIN public.skus s ON s.id = po.sku_id
+      WHERE po.tenant_id = $1 AND (po.id::text = $2 OR po.order_number = $2)
+      LIMIT 1`,
+    [tenantId, r]
+  );
+  if (!rows[0]) throw new NotFoundError(`Production order "${r}"`);
+  return rows[0];
+}
+
+function assertOrderOpen(order: any) {
+  if (CLOSED_ORDER_STATUSES.includes(String(order.status || "").toUpperCase())) {
+    throw new BusinessRuleError(`Production order ${order.order_number} is ${order.status}; output can no longer be recorded against it.`);
+  }
+}
+
+function assertOperatorPlant(user: OperatorUser | undefined, plantId: string | null) {
+  if (user?.plantId && isValidUuid(user.plantId) && plantId && String(plantId) !== String(user.plantId)) {
+    throw new ForbiddenError("This record belongs to another plant.");
+  }
+}
+
+async function operatorBatch(tenantId: string, payload: any) {
+  const ref = String(payload?.batchNumber || payload?.batchId || "").trim();
+  const cols = `b.id, b.batch_number, b.status, b.sku_id, b.plant_id, b.production_order_id`;
+  if (ref) {
+    const rows = await opRows(
+      `SELECT ${cols} FROM public.batches b WHERE b.tenant_id = $1 AND (b.id::text = $2 OR b.batch_number = $2) LIMIT 1`,
+      [tenantId, ref]
+    );
+    if (!rows[0]) throw new NotFoundError(`Processing batch "${ref}"`);
+    return rows[0];
+  }
+  const orderRef = payload?.orderNumber || payload?.orderId;
+  if (!orderRef) throw new ValidationError("batchNumber (or orderNumber) is required to identify the processing batch.");
+  const order = await operatorOrder(tenantId, orderRef);
+  const rows = await opRows(
+    `SELECT ${cols} FROM public.batches b WHERE b.tenant_id = $1 AND b.production_order_id = $2 ORDER BY b.created_at DESC LIMIT 1`,
+    [tenantId, order.id]
+  );
+  if (!rows[0]) throw new NotFoundError(`Processing batch for order "${order.order_number}"`);
+  return rows[0];
+}
+
+async function writeOperatorAudit(tenantId: string, userId: string | undefined, action: string, entityType: string, entityId: string | null, values: any) {
+  await pool.query(
+    `INSERT INTO public.audit_logs (tenant_id, user_id, action, entity_type, entity_id, new_values) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [tenantId, userId && isValidUuid(userId) ? userId : null, action, entityType, entityId ? String(entityId).slice(0, 255) : "n/a", JSON.stringify(values ?? {})]
+  );
+}
+
+// ─── Self profile (Line Lead / Operator / Supervisor) ──────────────────────────
+// A profile is always the signed-in user's own row (id + company), never a demo person and
+// never "all users of the company". Missing data stays null instead of an invented value.
+type SelfProfile = {
+  userId: string; name: string | null; email: string | null; phone: string | null;
+  plant: string | null; shift: string | null; title: string | null; employeeId: string | null;
+  staffId: string | null; certifications: any;
+};
+
+async function loadSelfProfile(tenantId: string, user?: OperatorUser): Promise<SelfProfile> {
+  const tid = requireTenantId(tenantId);
+  const userId = requireOperatorUser(user);
+  const urows = await opRows(
+    `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.shift, u.plant_location, p.name AS plant_name
+       FROM public.users u
+       LEFT JOIN public.plants p ON p.id = u.plant_id AND p.tenant_id = u.tenant_id
+      WHERE u.id = $1 AND u.tenant_id = $2
+      LIMIT 1`,
+    [userId, tid]
+  );
+  const u = urows[0];
+  if (!u) throw new NotFoundError("User profile");
+  const srows = u.email
+    ? await opRows(
+        `SELECT id, employee_code, name, designation, shift_code, phone, certifications
+           FROM public.staff
+          WHERE tenant_id = $1 AND LOWER(email) = LOWER($2)
+          ORDER BY created_at ASC
+          LIMIT 1`,
+        [tid, u.email]
+      )
+    : [];
+  const s = srows[0];
+  const fullName = `${u.first_name || ""} ${u.last_name || ""}`.trim();
+  return {
+    userId: u.id,
+    name: fullName || s?.name || null,
+    email: u.email || null,
+    phone: u.phone || s?.phone || null,
+    plant: u.plant_name || u.plant_location || null,
+    shift: s?.shift_code || u.shift || null,
+    title: s?.designation || null,
+    employeeId: s?.employee_code || null,
+    staffId: s?.id || null,
+    certifications: s?.certifications ?? null,
+  };
+}
+
+async function updateSelfProfile(tenantId: string, user: OperatorUser | undefined, payload: any): Promise<SelfProfile> {
+  const tid = requireTenantId(tenantId);
+  const current = await loadSelfProfile(tid, user);
+  const p = payload || {};
+
+  const name = typeof p.name === "string" ? p.name.trim() : undefined;
+  if (name !== undefined && !name) throw new ValidationError("Name cannot be empty.");
+  if (name !== undefined && name.length > 200) throw new ValidationError("Name is too long.");
+  const email = typeof p.email === "string" ? p.email.trim().toLowerCase() : undefined;
+  if (email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError("A valid email address is required.");
+  const phone = typeof p.phone === "string" ? p.phone.trim() : undefined;
+  if (phone !== undefined && phone.length > 50) throw new ValidationError("Phone number is too long.");
+  const shift = typeof p.shift === "string" ? p.shift.trim() : undefined;
+  if (shift !== undefined && shift.length > 100) throw new ValidationError("Shift is too long.");
+
+  if (email && email !== (current.email || "").toLowerCase()) {
+    const taken = await opRows(`SELECT 1 FROM public.users WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1`, [email, current.userId]);
+    if (taken.length) throw new BusinessRuleError("This email address is already used by another account.");
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const parts = name ? name.split(/\s+/) : [];
+    await client.query(
+      `UPDATE public.users
+          SET first_name = COALESCE($3::text, first_name),
+              last_name  = CASE WHEN $3::text IS NULL THEN last_name ELSE $4::text END,
+              email      = COALESCE($5::text, email),
+              phone      = CASE WHEN $6::text IS NULL THEN phone ELSE NULLIF($6::text, '') END,
+              shift      = CASE WHEN $7::text IS NULL THEN shift ELSE NULLIF($7::text, '') END,
+              updated_at = NOW()
+        WHERE id = $1::uuid AND tenant_id = $2::uuid`,
+      [current.userId, tid, name ? parts[0] : null, name ? parts.slice(1).join(" ") : null, email ?? null, phone ?? null, shift ?? null]
+    );
+    if (current.staffId) {
+      await client.query(
+        `UPDATE public.staff
+            SET name       = COALESCE($3::text, name),
+                email      = COALESCE($4::text, email),
+                phone      = CASE WHEN $5::text IS NULL THEN phone ELSE NULLIF($5::text, '') END,
+                shift_code = CASE WHEN $6::text IS NULL THEN shift_code ELSE NULLIF($6::text, '') END,
+                updated_at = NOW()
+          WHERE id = $1::uuid AND tenant_id = $2::uuid`,
+        [current.staffId, tid, name ?? null, email ?? null, phone ?? null, shift ?? null]
+      );
+    }
+    await client.query(
+      `INSERT INTO public.audit_logs (tenant_id, user_id, action, entity_type, entity_id, new_values, created_at)
+       VALUES ($1::uuid, $2::uuid, 'PROFILE_UPDATED', 'user', $2::text, $3::jsonb, NOW())`,
+      [tid, current.userId, JSON.stringify({ name, email, phone, shift })]
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+  return loadSelfProfile(tid, user);
+}
+
+async function findStaffMember(tenantId: string, ref: { employeeId?: string; employee?: string; id?: string }) {
+  const code = String(ref?.employeeId || "").trim();
+  const name = String(ref?.employee || "").trim();
+  const id = String(ref?.id || "").trim();
+  if (!code && !name && !isValidUuid(id)) throw new ValidationError("The employee (employee ID or full name) is required.");
+  const rows = await opRows(
+    `SELECT id, name, employee_code, certifications
+       FROM public.staff
+      WHERE tenant_id = $1
+        AND (($2 <> '' AND (employee_code = $2 OR id::text = $2))
+          OR ($3 <> '' AND (LOWER(name) = LOWER($3) OR employee_code = $3))
+          OR ($4 <> '' AND id::text = $4))
+      ORDER BY CASE WHEN $2 <> '' AND employee_code = $2 THEN 0 ELSE 1 END, created_at ASC
+      LIMIT 2`,
+    [tenantId, code, name, isValidUuid(id) ? id : ""]
+  );
+  if (!rows.length) throw new NotFoundError("Employee", `Employee "${code || name || id}" was not found for this company`);
+  return rows[0];
+}
+
+// ─── Recovery plans (pm_recovery_plans) ─────────────────────────────────────────
+function recoveryPlanInput(payload: any) {
+  const name = String(payload?.name || payload?.scenarioName || "").trim();
+  if (!name) throw new ValidationError("Recovery action name is required.");
+  const units = Number(payload?.projectedRecoveryUnits);
+  if (!Number.isInteger(units) || units <= 0) throw new ValidationError("Projected recovery units must be a whole number greater than 0.");
+  const num = (v: any, label: string, max: number) => {
+    if (v === undefined || v === null || v === "") return 0;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > max) throw new ValidationError(`${label} must be between 0 and ${max}.`);
+    return n;
+  };
+  return {
+    name: name.slice(0, 200),
+    type: String(payload?.type || "").trim() || null,
+    units,
+    speedBoostPercent: num(payload?.speedBoostPercent, "Speed boost %", 50),
+    overtimeHours: num(payload?.overtimeHours, "Overtime hours", 12),
+    // Stored as given; 0 when the requester did not supply them (columns are NOT NULL).
+    feasibilityPercent: num(payload?.feasibilityPercent, "Feasibility %", 100),
+    estimatedCostUsd: num(payload?.estimatedCostUsd, "Estimated cost", 10_000_000),
+  };
+}
+
+async function recoveryPlantRef(tenantId: string, user?: OperatorUser) {
+  if (user?.plantId && isValidUuid(user.plantId)) return user.plantId;
+  return await resolvePlantId(tenantId);
+}
+
 export class DashboardsService {
 
   // ─── LINE LEAD DASHBOARD ────────────────────────────────────────────────────
 
-  async getLineLeadDashboard(tenantId: string) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
+  // ─── Line Lead: live view of this company's line from recorded data ─────────────────────────
+  // The "active" batch / order is the one the dashboard shows: the most recent in-progress record of the
+  // company (and of the user's plant when the user has one). No demo batches, SKUs or figures.
+  private async activeLineContext(tid: string, plantId?: string | null) {
+    const scope = await dashboardPlantScope(tid, plantId);
+    const batch = (await opRows(
+      `SELECT b.id, b.batch_number, b.status, b.sku_id, b.plant_id, b.production_order_id, b.tank_number, b.recipe_version,
+              b.target_volume, b.actual_volume, b.uom, b.current_step, b.progress_percent
+         FROM public.batches b
+        WHERE b.tenant_id = $1 AND ($2::text IS NULL OR b.plant_id::text = $2::text)
+        ORDER BY CASE WHEN UPPER(b.status) IN ('PROCESSING', 'IN_PROGRESS', 'IN_PROCESS') THEN 0 ELSE 1 END, b.created_at DESC
+        LIMIT 1`,
+      [tid, scope]
+    ))[0] || null;
+    const order = (await opRows(
+      `SELECT po.id, po.order_number, po.status, po.line_id, po.plant_id, po.sku_id, po.target_quantity, po.produced_quantity,
+              po.scrap_quantity, s.name AS sku_name, s.sku_code, pl.name AS line_name, pl.nominal_speed_bpm
+         FROM public.production_orders po
+         LEFT JOIN public.skus s ON s.id = po.sku_id
+         LEFT JOIN public.production_lines pl ON pl.id = po.line_id
+        WHERE po.tenant_id = $1 AND ($2::text IS NULL OR po.plant_id::text = $2::text)
+          AND UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED')
+        ORDER BY CASE WHEN UPPER(po.status) IN ('RUNNING', 'IN_PROGRESS') THEN 0 ELSE 1 END, po.updated_at DESC NULLS LAST
+        LIMIT 1`,
+      [tid, scope]
+    ))[0] || null;
+    return { scope, batch, order };
+  }
 
-    // 1. Processing Stage: Batches & Recipe Steps
-    const dbBatches = await db.select().from(batches).where(eq(batches.tenantId, validTenant)).orderBy(desc(batches.createdAt));
-    const activeBatch = dbBatches.find(b => b.status === "IN_PROGRESS" || b.status === "CHARGING" || b.status === "MIXING") || dbBatches[0] || null;
-
-    let dbRecipeSteps: any[] = [];
-    if (activeBatch) {
-      dbRecipeSteps = await db.select().from(batchSteps).where(eq(batchSteps.batchId, activeBatch.id)).orderBy(asc(batchSteps.stepNumber));
+  private async requireActiveBatch(tid: string, payload: any, user?: OperatorUser) {
+    if (payload?.batchId || payload?.batchNumber) return operatorBatch(tid, payload);
+    const { batch } = await this.activeLineContext(tid, user?.plantId);
+    if (!batch || !["PROCESSING", "IN_PROGRESS", "IN_PROCESS"].includes(String(batch.status || "").toUpperCase())) {
+      throw new BusinessRuleError("No batch is in processing on this plant.");
     }
+    return batch;
+  }
 
-    // 2. Ingredients & BOM Items for Batch Weighing
-    const dbBomItems = await db.select().from(bomItems).orderBy(asc(bomItems.sequence));
-
-    // 3. CCP Checks & Quality Telemetry
-    const dbCcps = await db.select().from(ccpChecks).where(eq(ccpChecks.tenantId, validTenant)).orderBy(desc(ccpChecks.checkedAt)).limit(10);
-
-    // 4. Packaging Runs & Orders
-    const dbOrders = await db.select().from(productionOrders).where(eq(productionOrders.tenantId, validTenant)).orderBy(desc(productionOrders.createdAt));
-    const activePackagingRun = dbOrders.find(o => o.status === "RUNNING" || o.status === "IN_PROGRESS") || dbOrders[0] || null;
-
-    let skuDisplayName = "Hickory Smoked Sliced Bacon (Formula #82B)";
-    if (activePackagingRun?.skuId) {
-      const [matchedSku] = await db.select().from(skus).where(eq(skus.id, activePackagingRun.skuId));
-      if (matchedSku?.name) {
-        skuDisplayName = matchedSku.name;
-      }
+  private async requireLine(tid: string, lineRef: any, user?: OperatorUser) {
+    const ref = String(lineRef || "").trim();
+    if (ref) {
+      const r = (await opRows(
+        `SELECT id, name, plant_id, nominal_speed_bpm FROM public.production_lines WHERE tenant_id = $1 AND (id::text = $2 OR code = $2 OR name = $2) LIMIT 1`,
+        [tid, ref]
+      ))[0];
+      if (!r) throw new NotFoundError(`Production line "${ref}"`);
+      return r;
     }
+    const { order } = await this.activeLineContext(tid, user?.plantId);
+    if (!order?.line_id) throw new ValidationError("Select the production line (no order is running on a line).");
+    return { id: order.line_id, name: order.line_name, plant_id: order.plant_id, nominal_speed_bpm: order.nominal_speed_bpm };
+  }
 
-    // 5. Line Clearance & Preop Checks
-    const dbPreops = await db.select().from(preopChecks).where(eq(preopChecks.tenantId, validTenant)).orderBy(desc(preopChecks.createdAt)).limit(10);
+  async getLineLeadDashboard(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const { scope, batch, order } = await this.activeLineContext(tid, plantId);
+    const P = [tid, scope];
+    const pf = "($2::text IS NULL OR plant_id::text = $2::text)";
+    const today = startOfToday();
 
-    // 6. Downtime & Micro-stops
-    const dbDowntimes = await db.select().from(downtimeLogs).where(eq(downtimeLogs.tenantId, validTenant)).orderBy(desc(downtimeLogs.startTime));
-    const totalDowntimeMins = dbDowntimes.reduce((sum, d) => sum + (Number(d.durationMinutes) || 0), 0);
+    const steps = batch
+      ? await opRows(
+          `SELECT id, step_name, sequence, status
+             FROM public.processing_batch_steps WHERE processing_batch_id = $1 ORDER BY sequence ASC`,
+          [batch.id]
+        ).catch(() => [] as any[])
+      : [];
+    const weighings = batch
+      ? await opRows(
+          `SELECT re.component_name, re.sku_code, re.required_quantity, re.uom, bw.actual_weighed_quantity, bw.status
+             FROM public.recipe_executions re
+             LEFT JOIN LATERAL (SELECT actual_weighed_quantity, status FROM public.batch_weighings w
+                                 WHERE w.recipe_execution_id = re.id ORDER BY w.created_at DESC LIMIT 1) bw ON true
+            WHERE re.tenant_id = $1 AND re.processing_batch_id = $2 ORDER BY re.sequence ASC`,
+          [tid, batch.id]
+        ).catch(() => [] as any[])
+      : [];
+    const ccps = await opRows(
+      `SELECT id, ccp_name, ccp_code, location, critical_limit, target_value, actual_value, uom, status, checked_at
+         FROM public.ccp_checks WHERE tenant_id = $1 AND ${pf} AND ccp_code NOT IN ('PRE-OP-CLEARANCE', 'CIP-SAN-LOG')
+        ORDER BY checked_at DESC NULLS LAST LIMIT 10`,
+      P
+    );
+    const preops = await opRows(
+      `SELECT name, passed, inspector_name, created_at FROM public.preop_checks WHERE tenant_id = $1 AND ${pf}
+        ORDER BY created_at DESC LIMIT 10`,
+      P
+    );
+    const hb = (await opRows(
+      `SELECT COALESCE(SUM(actual_units), 0)::int AS actual, COALESCE(SUM(target_units), 0)::int AS target, COUNT(*)::int AS hours
+         FROM pm_hb_logs WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id = $2::text) AND logged_date = CURRENT_DATE::text`,
+      P
+    ))[0] || {};
+    const oee = await computeTodayOee(tid, scope);
+    const seal = (await opRows(
+      `SELECT new_values, created_at FROM public.audit_logs WHERE tenant_id = $1 AND action = 'PACKAGING_SEAL_LABEL_CHECK'
+        ORDER BY created_at DESC LIMIT 1`,
+      [tid]
+    ))[0] || null;
+    const staffing = (await opRows(
+      `SELECT COALESCE(SUM(assigned), 0)::int AS present, COALESCE(SUM(required), 0)::int AS total, COUNT(*)::int AS n
+         FROM public.labour_allocations WHERE tenant_id = $1`,
+      [tid]
+    ).catch(() => [{}] as any[]))[0] || {};
+    const nextCo = order?.line_id
+      ? (await opRows(
+          `SELECT a.start_time, s.sku_code, s.name FROM public.aps_schedules a LEFT JOIN public.skus s ON s.id = a.sku_id
+            WHERE a.tenant_id = $1 AND a.line_id = $2 AND a.start_time > NOW() AND a.sku_id IS DISTINCT FROM $3
+            ORDER BY a.start_time ASC LIMIT 1`,
+          [tid, order.line_id, order.sku_id]
+        ))[0] || null
+      : null;
+    const down = (await opRows(
+      `SELECT COALESCE(SUM(CASE WHEN end_time IS NULL THEN EXTRACT(EPOCH FROM (NOW() - GREATEST(start_time, $3))) / 60.0
+                                ELSE duration_minutes END), 0)::int AS minutes,
+              COUNT(*) FILTER (WHERE end_time IS NULL)::int AS open
+         FROM public.downtime_logs WHERE tenant_id = $1 AND ${pf} AND COALESCE(end_time, NOW()) >= $3`,
+      [tid, scope, today]
+    ))[0] || {};
+    const holds = (await opRows(
+      `SELECT COUNT(DISTINCT COALESCE(batch_id::text, batch, lot_number))::int AS n FROM public.quality_holds
+        WHERE tenant_id = $1 AND UPPER(status) NOT IN ('RELEASED', 'DESTROYED', 'CLOSED')`,
+      [tid]
+    ))[0] || {};
+    const lastCcp = ccps[0] || null;
+    const wo = (await opRows(
+      `SELECT COUNT(*) FILTER (WHERE UPPER(status) NOT IN ('COMPLETED', 'CLOSED', 'CANCELLED'))::int AS open,
+              COUNT(*) FILTER (WHERE UPPER(status) NOT IN ('COMPLETED', 'CLOSED', 'CANCELLED') AND UPPER(COALESCE(priority, '')) IN ('P1', 'P1_CRITICAL', 'CRITICAL', 'URGENT', 'EMERGENCY'))::int AS p1
+         FROM public.work_orders WHERE tenant_id = $1`,
+      [tid]
+    ).catch(() => [{}] as any[]))[0] || {};
 
-    // Dynamic Recipe Steps formulation
-    const recipeSteps = dbRecipeSteps.length > 0 ? dbRecipeSteps.map(s => {
-      const params = (s.parameters && typeof s.parameters === 'object') ? s.parameters : {};
-      return {
-        id: s.id,
-        stepNumber: s.stepNumber,
-        stepName: s.stepName,
-        status: s.status,
-        targetTemp: (params as any).targetTemp || "71.0°C",
-        actualTemp: (params as any).actualTemp || "71.8°C",
-        durationMins: (params as any).durationMins || 30,
-      };
-    }) : [
-      { id: "STEP-1", stepNumber: 1, stepName: "Raw Pork Bellies Inspection & Green Weight Check (≤ 4.0°C)", status: "COMPLETED", targetTemp: "≤ 4.0°C", actualTemp: "3.6°C", durationMins: 15 },
-      { id: "STEP-2", stepNumber: 2, stepName: "Automated Brine Injection & Curing (Pump Target: 8.5% - 10.0% @ 1.8 bar)", status: "COMPLETED", targetTemp: "4.0°C", actualTemp: "3.9°C", durationMins: 30 },
-      { id: "STEP-3", stepNumber: 3, stepName: "Smokehouse Thermal Cooking & Hardwood Smoke Hold (CCP1 ≥ 71.0°C)", status: "IN_PROGRESS", targetTemp: "71.0°C", actualTemp: "71.8°C", durationMins: 90 },
-      { id: "STEP-4", stepNumber: 4, stepName: "Rapid Blast Chilling (< 4.0°C) & Variovac Thermoform Vacuum Sealing", status: "PENDING", targetTemp: "2.0°C", actualTemp: "--", durationMins: 30 },
-    ];
-
-    // Dynamic Weighing Tolerance from DB BOM Items
-    const weighingTolerance = dbBomItems.length > 0 ? dbBomItems.map(item => ({
-      ingredient: item.componentName || item.skuCode || "Raw Pork Meat",
-      targetKg: Number(item.quantity) || 450.0,
-      actualKg: Number(item.quantity) || 450.0,
-      tolerancePercent: Number(item.scrapPercentage) || 0.5,
-      status: "PASS"
-    })) : [
-      { ingredient: "Fresh Grade A Pork Bellies (Initial Green Weight)", targetKg: 450.0, actualKg: 450.2, tolerancePercent: 0.5, status: "PASS" },
-      { ingredient: "Complete Bacon Cure Formula #002 Seasoning Blend", targetKg: 15.0, actualKg: 15.0, tolerancePercent: 0.2, status: "PASS" },
-      { ingredient: "Complete Bacon Cure Sure Cure (Sodium Nitrite 6.25%)", targetKg: 2.4, actualKg: 2.4, tolerancePercent: 0.1, status: "PASS" },
-      { ingredient: "Pure Dark Brown Cane Sugar", targetKg: 10.0, actualKg: 10.0, tolerancePercent: 0.2, status: "PASS" },
-    ];
-
-    // Dynamic CCP Telemetry from DB CCP Checks
-    const ccpMonitoring = dbCcps.length > 0 ? dbCcps.map(c => ({
-      id: c.id,
-      ccpName: c.ccpName || "CCP Check",
-      parameter: c.location || "Line Sensor",
-      target: c.criticalLimit || `${c.targetValue} ${c.uom}`,
-      actual: `${c.actualValue} ${c.uom}`,
-      status: c.status || "PASS",
-      verifiedAt: formatRelativeTime(c.checkedAt)
-    })) : [
-      { id: "CCP-1", ccpName: "CCP 1 — Smokehouse Core Thermal Lethality", parameter: "Smokehouse Bay 02", target: "Internal Core Meat Temp ≥ 71.0°C", actual: "71.8°C", status: "PASS", verifiedAt: "10 mins ago" },
-      { id: "CCP-2", ccpName: "CCP 2 — Raw Meat Defrosting Cold Chain", parameter: "Raw Meat Staging", target: "Meat Temp ≤ 4.0°C", actual: "3.6°C", status: "PASS", verifiedAt: "25 mins ago" },
-      { id: "CCP-3", ccpName: "CCP 3 — Dehydration Room Water Activity (Aw)", parameter: "Dry Room 02", target: "Aw ≤ 0.850 (0.760 - 0.780)", actual: "0.772 Aw", status: "PASS", verifiedAt: "40 mins ago" },
-      { id: "CCP-4", ccpName: "CCP 4 — Inline Metal Detection & Reject Trap", parameter: "Variovac Sealer Discharge", target: "0 mm Defect Tolerance", actual: "CLEAR (0.0mm)", status: "PASS", verifiedAt: "55 mins ago" },
-    ];
-
-    // Dynamic Line Clearance Items
-    const lineClearanceItems = dbPreops.length > 0 ? dbPreops.map(p => ({
-      check: p.name,
-      passed: p.passed !== false
-    })) : [
-      { check: "Prior Meat SKU Labels & Outer Cartons Removed", passed: true },
-      { check: "Brine Injector Needles Inspected (Intact & Clean)", passed: true },
-      { check: "Smokehouse Trolleys Cleaned & ATP Swab Verified", passed: true },
-      { check: "Variovac Sealer & Metal Detector E-Stop Test Passed", passed: true },
-    ];
-
-    let hbActual = 0;
-    let hbTarget = 0;
-    let hbPaceBPM = 0;
-    try {
-      const hbRows = await db.select().from(pmHbLogs);
-      if (hbRows && hbRows.length > 0) {
-        hbActual = hbRows.reduce((s: number, r: any) => s + (Number(r.actualOutput) || 0), 0);
-        hbTarget = hbRows.reduce((s: number, r: any) => s + (Number(r.targetOutput) || 0), 0);
-        hbPaceBPM = Math.round(hbActual / (hbRows.length * 60));
-      }
-    } catch (_) {}
+    const hbActual = Number(hb.actual) || 0;
+    const hbTarget = Number(hb.target) || 0;
+    const hbHours = Number(hb.hours) || 0;
+    const sealVals = seal?.new_values || null;
+    const preopAllPassed = preops.length > 0 && preops.every((p: any) => p.passed !== false);
 
     return {
       kpi: {
         currentHB: {
-          actual: hbActual > 0 ? hbActual : (activePackagingRun ? Number(activePackagingRun.producedQuantity) || 0 : 0),
-          target: hbTarget > 0 ? hbTarget : (activePackagingRun ? Number(activePackagingRun.targetQuantity) || 0 : 0),
-          paceBPM: hbPaceBPM,
-          targetPaceBPM: hbTarget > 0 ? Math.round(hbTarget / 60) : 0,
-          remainingHours: 3.5
+          actual: hbHours > 0 ? hbActual : Number(order?.produced_quantity) || 0,
+          target: hbHours > 0 ? hbTarget : Number(order?.target_quantity) || 0,
+          paceBPM: hbHours > 0 ? Math.round(hbActual / (hbHours * 60)) : 0,
+          targetPaceBPM: hbHours > 0 ? Math.round(hbTarget / (hbHours * 60)) : 0,
+          remainingHours: null,
         },
-        eodProjection: hbActual >= hbTarget ? "On Target" : "Behind Schedule",
-        recoveryPaceBPM: hbTarget > hbActual ? Math.round((hbTarget - hbActual) / (3.5 * 60)) : 0,
+        eodProjection: hbHours === 0 ? "No hourly data" : hbActual >= hbTarget ? "On Target" : "Behind Schedule",
+        recoveryPaceBPM: null,
       },
       processing: {
-        activeBatch: activeBatch ? {
-          id: activeBatch.id,
-          batchNumber: activeBatch.batchNumber,
-          tankNumber: activeBatch.tankNumber || "SMK-BAY-02",
-          recipeVersion: activeBatch.recipeVersion || "Formula #82B (Hickory Bacon)",
-          targetVolume: Number(activeBatch.targetVolume) || 5000,
-          actualVolume: Number(activeBatch.actualVolume) || 4850,
-          uom: activeBatch.uom || "Kg",
-          status: activeBatch.status || "IN_PROGRESS",
-          stage: activeBatch.status === "IN_PROGRESS" ? "SMOKEHOUSE_COOKING" : "READY_FOR_PACKAGING"
-        } : {
-          id: "BAT-MEAT-2026-01",
-          batchNumber: "BAT-MEAT-2026-01",
-          tankNumber: "SMK-BAY-02",
-          recipeVersion: "Formula #82B (Hickory Bacon)",
-          targetVolume: 5000,
-          actualVolume: 4850,
-          uom: "Kg",
-          status: "IN_PROGRESS",
-          stage: "SMOKEHOUSE_COOKING"
-        },
-        recipeSteps,
-        weighingTolerance,
-        ccpMonitoring
+        activeBatch: batch
+          ? {
+              id: batch.id,
+              batchNumber: batch.batch_number,
+              tankNumber: batch.tank_number || null,
+              recipeVersion: batch.recipe_version || null,
+              targetVolume: Number(batch.target_volume) || 0,
+              actualVolume: batch.actual_volume === null ? null : Number(batch.actual_volume),
+              uom: batch.uom || null,
+              status: batch.status,
+              currentStep: batch.current_step,
+              progressPercent: Number(batch.progress_percent) || 0,
+            }
+          : null,
+        recipeSteps: steps.map((s: any) => ({
+          id: s.id,
+          stepNumber: s.sequence,
+          stepName: s.step_name,
+          status: s.status,
+          durationMins: null,
+        })),
+        weighingTolerance: weighings.map((w: any) => {
+          const target = Number(w.required_quantity) || 0;
+          const actual = w.actual_weighed_quantity === null || w.actual_weighed_quantity === undefined ? null : Number(w.actual_weighed_quantity);
+          return {
+            ingredient: w.component_name || w.sku_code,
+            targetKg: target,
+            actualKg: actual,
+            uom: w.uom,
+            tolerancePercent: actual === null || target === 0 ? null : Number((Math.abs(actual - target) / target * 100).toFixed(2)),
+            status: actual === null ? "PENDING" : (w.status || "WEIGHED"),
+          };
+        }),
+        ccpMonitoring: ccps.map((c: any) => ({
+          id: c.id,
+          ccpName: c.ccp_name || c.ccp_code,
+          parameter: c.location || c.ccp_code,
+          target: c.critical_limit || (c.target_value !== null && c.target_value !== undefined ? `${c.target_value} ${c.uom || ""}`.trim() : null),
+          actual: c.actual_value !== null && c.actual_value !== undefined ? `${c.actual_value} ${c.uom || ""}`.trim() : null,
+          status: c.status,
+          verifiedAt: formatRelativeTime(c.checked_at),
+        })),
       },
       packaging: {
-        activeRun: activePackagingRun ? {
-          id: activePackagingRun.id,
-          orderNumber: activePackagingRun.orderNumber,
-          skuName: skuDisplayName,
-          targetQty: Number(activePackagingRun.targetQuantity) || 10000,
-          producedQty: Number(activePackagingRun.producedQuantity) || 8450,
-          scrapQty: Number(activePackagingRun.scrapQuantity) || 25,
-          speedBpm: 580,
-          oeePercent: 88.4,
-          status: activePackagingRun.status || "RUNNING"
-        } : {
-          id: "PO-MEAT-2026-01",
-          orderNumber: "PO-MEAT-2026-01",
-          skuName: skuDisplayName,
-          targetQty: 10000,
-          producedQty: 8450,
-          scrapQty: 25,
-          speedBpm: 580,
-          oeePercent: 88.4,
-          status: "RUNNING"
-        },
+        activeRun: order
+          ? {
+              id: order.id,
+              orderNumber: order.order_number,
+              skuName: order.sku_name || order.sku_code,
+              targetQty: Number(order.target_quantity) || 0,
+              producedQty: Number(order.produced_quantity) || 0,
+              scrapQty: Number(order.scrap_quantity) || 0,
+              speedBpm: null,
+              oeePercent: oee.oee,
+              status: order.status,
+            }
+          : null,
         lineClearance: {
-          status: "APPROVED",
-          checkedBy: dbPreops[0]?.inspectorName || "Liam Carter (Line Lead)",
-          checkedAt: dbPreops[0]?.createdAt ? formatRelativeTime(dbPreops[0].createdAt) : "1 hour ago",
-          items: lineClearanceItems
+          status: preops.length === 0 ? "NOT RECORDED" : preopAllPassed ? "APPROVED" : "FAILED",
+          checkedBy: preops[0]?.inspector_name || null,
+          checkedAt: preops[0]?.created_at ? formatRelativeTime(preops[0].created_at) : null,
+          items: preops.map((p: any) => ({ check: p.name, passed: p.passed !== false })),
         },
-        sealVerification: {
-          cappingTorqueNm: 1.85,
-          torqueRangeNm: "1.80 - 2.00 Nm",
-          inductionSealStatus: "INTACT_SEALED",
-          labelBarcodeStatus: "VERIFIED_MATCH (PASS)",
-          lastCheckedAt: "12 mins ago"
-        },
-        wipConsumption: {
-          sourceTank: activeBatch?.tankNumber || "SMK-BAY-02",
-          batchNumber: activeBatch ? activeBatch.batchNumber : "BAT-MEAT-2026-01",
-          initialVolumeLiters: Number(activeBatch?.targetVolume) || 5000,
-          transferredLiters: 3790,
-          remainingLiters: 1210,
-          consumptionPercent: 75.8,
-          lossWastageLiters: 15
-        }
+        sealVerification: sealVals
+          ? {
+              cappingTorqueNm: sealVals.cappingTorqueNm ?? null,
+              torqueRangeNm: null,
+              inductionSealStatus: sealVals.sealStatus || null,
+              labelBarcodeStatus: sealVals.barcodeScan || null,
+              result: sealVals.result || null,
+              lastCheckedAt: formatRelativeTime(seal.created_at),
+            }
+          : { cappingTorqueNm: null, torqueRangeNm: null, inductionSealStatus: "Not checked", labelBarcodeStatus: "Not checked", lastCheckedAt: null },
+        wipConsumption: batch
+          ? {
+              sourceTank: batch.tank_number || null,
+              batchNumber: batch.batch_number,
+              initialVolumeLiters: Number(batch.target_volume) || 0,
+              transferredLiters: null,
+              remainingLiters: null,
+              consumptionPercent: null,
+              lossWastageLiters: null,
+            }
+          : null,
       },
-      staffing: { present: 5, total: 5, status: "Fully Staffed" },
-      nextChangeover: { minutesAway: 45, toSKU: "SKU-PEP-201 - Smoked Pepperoni Sticks" },
-      downtime: { totalMinutes: totalDowntimeMins || 35, microStopsActive: true },
-      materialAlert: { lotId: "LOT-MEAT-09", lowStockItem: "Variovac Thermoform Film", supplyStatus: "Good" },
-      qualityHolds: { activeBatches: 0, lastCheckTime: "14:00", lastCheckResult: "PASSED" },
-      maintenance: { openWorkOrders: 3, escalatedP1: 1 },
+      staffing: Number(staffing.n) > 0
+        ? { present: Number(staffing.present), total: Number(staffing.total), status: Number(staffing.present) >= Number(staffing.total) ? "Fully Staffed" : "Understaffed" }
+        : null,
+      nextChangeover: nextCo
+        ? { minutesAway: Math.max(0, Math.round((new Date(nextCo.start_time).getTime() - Date.now()) / 60000)), toSKU: `${nextCo.sku_code || ""} - ${nextCo.name || ""}`.trim() }
+        : null,
+      downtime: { totalMinutes: Number(down.minutes) || 0, microStopsActive: Number(down.open) > 0 },
+      materialAlert: null,
+      qualityHolds: {
+        activeBatches: Number(holds.n) || 0,
+        lastCheckTime: lastCcp?.checked_at ? new Date(lastCcp.checked_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null,
+        lastCheckResult: lastCcp?.status || null,
+      },
+      maintenance: { openWorkOrders: Number(wo.open) || 0, escalatedP1: Number(wo.p1) || 0 },
     };
   }
 
-  async logBatchIngredientWeighing(tenantId: string, payload: { batchId?: string; ingredient: string; targetKg: number; actualKg: number }) {
-    const { validTenant } = await resolveValidTenantAndPlant(tenantId);
-    const diff = Math.abs(payload.actualKg - payload.targetKg);
-    const tolPercent = ((diff / payload.targetKg) * 100).toFixed(2);
-    const isPass = Number(tolPercent) <= 2.0;
-
-    return {
-      success: true,
-      ingredient: payload.ingredient,
-      targetKg: payload.targetKg,
-      actualKg: payload.actualKg,
-      tolerancePercent: tolPercent,
-      status: isPass ? "PASS" : "ALARM",
-      message: `Ingredient '${payload.ingredient}' weighed: ${payload.actualKg} kg (${tolPercent}% variance - ${isPass ? "PASS" : "ALARM"}).`
-    };
+  async logBatchIngredientWeighing(tenantId: string, payload: { batchId?: string; batchNumber?: string; ingredient?: string; targetKg?: number; actualKg?: number; uom?: string; lotBarcode?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const batch = await this.requireActiveBatch(tid, payload, user);
+    return this.weighProcessingIngredient(tid, {
+      batchNumber: batch.batch_number,
+      ingredient: payload?.ingredient,
+      actualKg: payload?.actualKg,
+      uom: payload?.uom,
+      lotBarcode: payload?.lotBarcode,
+    }, user);
   }
 
-  async advanceRecipeStep(tenantId: string, payload: { stepId: string; status: string }) {
-    const { validTenant } = await resolveValidTenantAndPlant(tenantId);
-    try {
-      await db.execute(sql`UPDATE public.batch_steps SET status = ${payload.status} WHERE id::text = ${payload.stepId}`);
-    } catch (e: any) {
-      console.warn("advanceRecipeStep SQL update:", e.message);
+  async advanceRecipeStep(tenantId: string, payload: { stepId?: string; status?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const stepId = String(payload?.stepId || "").trim();
+    if (!stepId) throw new ValidationError("stepId is required.");
+    const step = (await opRows(
+      `SELECT s.id, s.step_name, b.id AS batch_id, b.batch_number, b.plant_id
+         FROM public.processing_batch_steps s JOIN public.batches b ON b.id = s.processing_batch_id
+        WHERE b.tenant_id = $1 AND s.id::text = $2 LIMIT 1`,
+      [tid, stepId]
+    ))[0];
+    if (!step) throw new NotFoundError(`Batch step "${stepId}"`);
+    assertOperatorPlant(user, step.plant_id);
+    const status = String(payload?.status || "").trim().toUpperCase();
+    const ctx = { userId, userName: user?.name || user?.email, email: user?.email, role: user?.role, plantId: user?.plantId || null };
+    let result: any;
+    if (status === "IN_PROGRESS" || status === "STARTED") {
+      result = await productionService.startBatchStepProcessingTime(tid, step.batch_id, step.id, {}, ctx);
+    } else if (status === "COMPLETED" || status === "DONE") {
+      result = await productionService.stopBatchStepProcessingTime(tid, step.batch_id, step.id, {}, ctx);
+    } else {
+      throw new ValidationError("Status must be IN_PROGRESS (start the step) or COMPLETED (finish the step).");
     }
-
     return {
-      stepId: payload.stepId,
-      status: payload.status,
+      ...(result || {}),
+      stepId: step.id,
+      status,
+      batchNumber: step.batch_number,
       updatedAt: new Date().toISOString(),
-      message: `Recipe step ${payload.stepId} status updated to ${payload.status}.`
+      message: `Step "${step.step_name}" of ${step.batch_number} ${status === "COMPLETED" || status === "DONE" ? "completed" : "started"}.`,
     };
   }
 
-  async logCcpCheck(tenantId: string, payload: { ccpName: string; parameterName: string; actualValue: string; targetValue: string; uom: string }) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    try {
-      const dbLines = await db.select().from(productionLines).where(eq(productionLines.tenantId, validTenant));
-      const lineId = dbLines[0]?.id;
-      const dbBatches = await db.select().from(batches).where(eq(batches.tenantId, validTenant));
-      const batchId = dbBatches[0]?.id;
-      const dbUsers = await db.select().from(users).where(eq(users.tenantId, validTenant));
-      const operatorId = dbUsers[0]?.id;
-
-      if (lineId && batchId && operatorId) {
-        await db.insert(ccpChecks).values({
-          tenantId: validTenant,
-          plantId: validPlant,
-          lineId: lineId,
-          batchId: batchId,
-          ccpCode: "CCP-1",
-          ccpName: payload.ccpName || "CCP Check",
-          targetValue: payload.targetValue || "83.5",
-          actualValue: payload.actualValue || "83.5",
-          uom: payload.uom || "°C",
-          status: "PASS",
-          operatorId: operatorId
-        });
-      }
-    } catch (e: any) {
-      console.warn("logCcpCheck DB insert:", e.message);
+  async logCcpCheck(tenantId: string, payload: { batchId?: string; batchNumber?: string; ccpName?: string; ccpCode?: string; parameterName?: string; actualValue?: string | number; uom?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const batch = await this.requireActiveBatch(tid, payload, user);
+    const raw = payload?.actualValue;
+    const measured = typeof raw === "number" ? raw : parseFloat(String(raw ?? "").replace(/[^0-9.\-]/g, ""));
+    if (!Number.isFinite(measured)) throw new ValidationError("A numeric measured value is required for the CCP check.");
+    const specs = await opRows(
+      `SELECT id, spec_id, parameter_name, parameter, uom FROM public.quality_specs
+        WHERE tenant_id = $1 AND sku_id = $2 AND (is_ccp = true OR criticality ILIKE '%CCP%' OR spec_id ILIKE '%CCP%')
+        ORDER BY updated_at DESC NULLS LAST`,
+      [tid, batch.sku_id]
+    );
+    const wanted = [payload?.ccpCode, payload?.ccpName, payload?.parameterName].filter(Boolean).map((v) => String(v).toLowerCase());
+    let spec = specs.find((s: any) => [s.spec_id, s.parameter_name, s.parameter].filter(Boolean).some((v: string) => {
+      const val = String(v).toLowerCase();
+      return wanted.some((w) => w === val || w.includes(val));
+    }));
+    if (!spec && specs.length === 1) spec = specs[0];
+    if (!spec) {
+      throw new ValidationError(specs.length === 0
+        ? "Quality has not defined a CCP specification for this product yet."
+        : `Select which CCP is being checked: ${specs.map((s: any) => s.spec_id || s.parameter_name || s.parameter).join(", ")}.`);
     }
-
+    const input = recordBatchCcpCheckSchema.parse({
+      ccpCode: spec.spec_id || spec.parameter_name || spec.parameter,
+      ccpName: spec.parameter_name || spec.parameter || spec.spec_id,
+      specId: spec.id,
+      measuredValue: measured,
+      uom: spec.uom || undefined,
+    });
+    const result: any = await productionService.recordBatchCcpCheck(tid, batch.id, input, {
+      userId, email: user?.email, name: user?.name || user?.email, role: user?.role, plantId: user?.plantId || null,
+    });
+    const status = String(result?.status || result?.result || "PENDING").toUpperCase();
     return {
       success: true,
-      ccpName: payload.ccpName,
-      actualValue: payload.actualValue,
-      status: "PASS",
+      batchNumber: batch.batch_number,
+      ccpName: input.ccpName,
+      actualValue: measured,
+      status,
+      criticalLimitMin: result?.criticalLimitMin ?? null,
+      criticalLimitMax: result?.criticalLimitMax ?? null,
       loggedAt: new Date().toISOString(),
-      message: `CCP Check '${payload.ccpName}' logged live: ${payload.actualValue} ${payload.uom} (PASS).`
+      message: status === "PASS"
+        ? `CCP ${input.ccpCode} = ${measured} is within limits (PASS).`
+        : `CCP ${input.ccpCode} = ${measured} is ${status}; a deviation is recorded for Quality.`,
     };
   }
 
-  async saveLineClearance(tenantId: string, payload: { lineId?: string; inspector?: string; notes?: string }) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    try {
+  async saveLineClearance(tenantId: string, payload: { lineId?: string; notes?: string; items?: Array<{ check?: string; name?: string; passed?: boolean }> }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    requireOperatorUser(user);
+    const line = await this.requireLine(tid, payload?.lineId, user);
+    const items = Array.isArray(payload?.items) && payload!.items!.length > 0
+      ? payload!.items!.map((i) => ({ name: String(i.check || i.name || "").trim(), passed: i.passed }))
+      : [{ name: "Line Clearance Inspection", passed: true }];
+    if (items.some((i) => !i.name || typeof i.passed !== "boolean")) throw new ValidationError("Each clearance item needs a name and a pass/fail result.");
+    const inspector = user?.name || user?.email || null;
+    for (const i of items) {
       await db.insert(preopChecks).values({
-        tenantId: validTenant,
-        plantId: validPlant,
+        tenantId: tid,
+        plantId: line.plant_id,
+        lineId: line.id,
+        lineName: line.name,
         category: "LINE_CLEARANCE",
-        name: "Line Clearance Inspection",
-        spec: "PASSED",
-        passed: true,
-        inspectorName: payload.inspector || "Line Lead",
-        notes: payload.notes || "Line Clearance Verified — All prior SKU items removed"
-      });
-    } catch (e: any) {
-      console.warn("saveLineClearance DB insert:", e.message);
+        name: i.name,
+        spec: i.passed ? "PASSED" : "FAILED",
+        passed: i.passed,
+        inspectorName: inspector,
+        notes: payload?.notes || null,
+      } as any);
     }
-
+    const failed = items.filter((i) => !i.passed).length;
     return {
       success: true,
-      checkedBy: payload.inspector || "Line Lead",
+      lineName: line.name,
+      status: failed === 0 ? "APPROVED" : "FAILED",
+      checkedBy: inspector,
       timestamp: new Date().toISOString(),
-      message: "Electronic Line Clearance audit saved to database."
+      message: failed === 0
+        ? `Line clearance for ${line.name} recorded (${items.length} item(s) passed).`
+        : `Line clearance for ${line.name} FAILED (${failed} item(s)); the line must not start.`,
     };
   }
 
-  async saveSealVerification(tenantId: string, payload: { cappingTorqueNm: number; barcodeResult: string }) {
-    const { validTenant } = await resolveValidTenantAndPlant(tenantId);
+  async saveSealVerification(tenantId: string, payload: { orderNumber?: string; cappingTorqueNm?: number; barcodeResult?: string; sealStatus?: string; metalDetectorStatus?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const order = payload?.orderNumber ? await operatorOrder(tid, payload.orderNumber) : (await this.activeLineContext(tid, user?.plantId)).order;
+    if (!order) throw new BusinessRuleError("No packaging order is running on this plant.");
+    const barcode = String(payload?.barcodeResult || "").trim().toUpperCase();
+    if (!barcode) throw new ValidationError("The barcode verification result is required.");
+    const torque = payload?.cappingTorqueNm === undefined || payload?.cappingTorqueNm === null || (payload?.cappingTorqueNm as any) === "" ? null : Number(payload.cappingTorqueNm);
+    if (torque !== null && !Number.isFinite(torque)) throw new ValidationError("Capping torque must be a number.");
+    const barcodeOk = barcode.startsWith("VERIFIED") || barcode.startsWith("PASS");
+    const seal = String(payload?.sealStatus || "").trim().toUpperCase() || null;
+    const sealOk = seal === null ? null : seal.startsWith("INTACT") || seal === "PASS";
+    const result = barcodeOk && sealOk !== false ? "PASS" : "FAIL";
+    await writeOperatorAudit(tid, userId, "PACKAGING_SEAL_LABEL_CHECK", "PRODUCTION_ORDER", order.id, {
+      orderNumber: order.order_number, barcodeScan: barcode, sealStatus: seal, metalDetectorStatus: payload?.metalDetectorStatus || null, cappingTorqueNm: torque, result,
+    });
     return {
       success: true,
-      cappingTorqueNm: payload.cappingTorqueNm,
-      barcodeResult: payload.barcodeResult,
-      status: "VERIFIED_PASS",
+      orderNumber: order.order_number,
+      cappingTorqueNm: torque,
+      barcodeResult: barcode,
+      status: result,
       timestamp: new Date().toISOString(),
-      message: `Seal & Barcode verification saved: Torque ${payload.cappingTorqueNm} Nm (PASS).`
+      message: `Seal/barcode check recorded on ${order.order_number}: ${result}.`,
     };
   }
 
-  async logWipConsumption(tenantId: string, payload: { sourceTank: string; transferredLiters: number }) {
-    const { validTenant } = await resolveValidTenantAndPlant(tenantId);
+  async logWipConsumption(tenantId: string, payload: { batchNumber?: string; sourceTank?: string; transferredLiters?: number }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const batch = payload?.batchNumber ? await operatorBatch(tid, payload) : (await this.activeLineContext(tid, user?.plantId)).batch;
+    if (!batch) throw new BusinessRuleError("No batch found to draw WIP from.");
+    const qty = Number(payload?.transferredLiters);
+    if (!Number.isFinite(qty) || qty <= 0) throw new ValidationError("Transferred quantity must be greater than 0.");
+    await writeOperatorAudit(tid, userId, "WIP_TRANSFER_LOGGED", "BATCH", batch.id, {
+      batchNumber: batch.batch_number, sourceTank: payload?.sourceTank || batch.tank_number || null, quantity: qty, uom: batch.uom || null,
+    });
     return {
       success: true,
-      sourceTank: payload.sourceTank,
-      transferredLiters: payload.transferredLiters,
+      batchNumber: batch.batch_number,
+      sourceTank: payload?.sourceTank || batch.tank_number || null,
+      transferredLiters: qty,
       timestamp: new Date().toISOString(),
-      message: `WIP Tank Draw: ${payload.transferredLiters} Liters transferred from ${payload.sourceTank} to Packaging Line.`
+      message: `WIP transfer of ${qty} ${batch.uom || ""} from batch ${batch.batch_number} recorded.`.replace("  ", " "),
     };
   }
 
-  async getMaterialLog(tenantId: string) {
+  async getMaterialLog(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const { order } = await this.activeLineContext(tid, plantId);
+    if (!order?.sku_id) return { lotId: null, lowStockAlert: null, items: [] };
+    const rows = await opRows(
+      `SELECT bi.component_name, bi.sku_code, bi.quantity AS per_batch, COALESCE(NULLIF(b.batch_size, 0), 1) AS batch_size, bi.uom,
+              cs.id AS component_sku_id,
+              (SELECT il.lot_number FROM public.inventory_lots il WHERE il.tenant_id = $1 AND il.sku_id = cs.id
+                 AND UPPER(il.status) IN ('RELEASED', 'AVAILABLE', 'ACTIVE', 'APPROVED') AND il.current_quantity > 0
+                 ORDER BY il.expiry_date ASC NULLS LAST LIMIT 1) AS lot,
+              (SELECT COALESCE(SUM(il.current_quantity - COALESCE(il.reserved_quantity, 0)), 0) FROM public.inventory_lots il
+                WHERE il.tenant_id = $1 AND il.sku_id = cs.id AND UPPER(il.status) IN ('RELEASED', 'AVAILABLE', 'ACTIVE', 'APPROVED')) AS available
+         FROM public.boms b
+         JOIN public.bom_items bi ON bi.bom_id = b.id
+         LEFT JOIN public.skus cs ON cs.tenant_id = $1 AND (cs.id = bi.component_sku_id OR cs.sku_code = bi.sku_code)
+        WHERE b.tenant_id = $1 AND b.sku_id = $2
+        ORDER BY bi.sequence ASC`,
+      [tid, order.sku_id]
+    ).catch(() => [] as any[]);
+    const remaining = Math.max(0, (Number(order.target_quantity) || 0) - (Number(order.produced_quantity) || 0));
+    const items = rows.map((r: any) => {
+      const needed = (Number(r.per_batch) || 0) / (Number(r.batch_size) || 1) * remaining;
+      const available = Number(r.available) || 0;
+      return {
+        name: r.component_name || r.sku_code,
+        lot: r.lot || null,
+        qty: `${available.toLocaleString()} ${r.uom || ""}`.trim(),
+        neededForRemaining: Number(needed.toFixed(2)),
+        status: available <= 0 ? "Out of Stock" : available < needed ? "Low Stock" : "Sufficient",
+      };
+    });
+    const low = items.find((i: any) => i.status !== "Sufficient") || null;
     return {
-      lotId: "LOT-ORG-442",
-      lowStockAlert: { item: "Orange Screw Caps (500ml PET)", remainingMinutes: 45, paceBPM: 580 },
-      items: [
-        { name: "Orange Screw Caps (500ml PET)", lot: "LOT-CAP-901", qty: "1,200 caps", status: "Low Stock" },
-        { name: "Organic Cold-Pressed Juice Base", lot: "LOT-ORG-442", qty: "8,400 Liters", status: "Optimal" },
-        { name: "500ml Clear PET Bottles", lot: "LOT-BOT-112", qty: "22,000 units", status: "Optimal" },
-        { name: "Carton Outer Boxes (12x500ml)", lot: "LOT-BOX-880", qty: "4,500 boxes", status: "Optimal" },
-      ],
+      orderNumber: order.order_number,
+      lotId: items[0]?.lot || null,
+      lowStockAlert: low ? { item: low.name, status: low.status, remainingMinutes: null, paceBPM: null } : null,
+      items,
     };
   }
 
-  async getQualityLog(tenantId: string) {
+  async getQualityLog(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await dashboardPlantScope(tid, plantId);
+    const checks = await opRows(
+      `SELECT ccp_name, ccp_code, critical_limit, target_value, actual_value, uom, status, checked_at
+         FROM public.ccp_checks WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id::text = $2::text)
+        ORDER BY checked_at DESC NULLS LAST LIMIT 10`,
+      [tid, scope]
+    );
+    const holds = (await opRows(
+      `SELECT COUNT(DISTINCT COALESCE(batch_id::text, batch, lot_number))::int AS n FROM public.quality_holds
+        WHERE tenant_id = $1 AND UPPER(status) NOT IN ('RELEASED', 'DESTROYED', 'CLOSED')`,
+      [tid]
+    ))[0] || {};
+    const anyFail = checks.some((c: any) => ["FAIL", "FAILED"].includes(String(c.status || "").toUpperCase()));
+    const onHold = Number(holds.n) || 0;
     return {
-      activeBatchesOnHold: 0,
-      overallStatus: "Green",
-      checkpoints: [
-        { ccp: "CCP 1 — Pasteurizer Thermal Limit", target: "83.5°C (Min 82.0°C)", actual: "83.5°C", time: "14:00", result: "PASSED" },
-        { ccp: "CCP 2 — Brix Sugar Concentration", target: "11.9 °BX (Range 11.5 - 12.2)", actual: "11.9 °BX", time: "13:45", result: "PASSED" },
-        { ccp: "Quality Check — Bottle pH Value", target: "3.72 pH (Range 3.60 - 3.85)", actual: "3.72 pH", time: "13:45", result: "PASSED" },
-        { ccp: "Nozzle Seal & Capping Torque", target: "1.8 Nm ± 0.2", actual: "1.85 Nm", time: "13:30", result: "PASSED" },
-      ],
+      activeBatchesOnHold: onHold,
+      overallStatus: checks.length === 0 && onHold === 0 ? "No data" : anyFail || onHold > 0 ? "Red" : "Green",
+      checkpoints: checks.map((c: any) => ({
+        ccp: c.ccp_name || c.ccp_code,
+        target: c.critical_limit || (c.target_value !== null && c.target_value !== undefined ? `${c.target_value} ${c.uom || ""}`.trim() : null),
+        actual: c.actual_value !== null && c.actual_value !== undefined ? `${c.actual_value} ${c.uom || ""}`.trim() : null,
+        time: c.checked_at ? new Date(c.checked_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null,
+        result: c.status,
+      })),
     };
   }
 
-  async logQaSampleCheck(tenantId: string, payload: { lineId?: string; notes?: string }) {
-    const timestamp = new Date().toISOString();
+  async logQaSampleCheck(tenantId: string, payload: { lineId?: string; notes?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const line = await this.requireLine(tid, payload?.lineId, user);
+    // A line lead requests a QA sample; the result is entered by Quality, not assumed here.
+    await writeOperatorAudit(tid, userId, "QA_SAMPLE_REQUESTED", "PRODUCTION_LINE", line.id, { lineName: line.name, notes: payload?.notes || null });
+    await notifyHandoff({
+      tenantId: tid,
+      plantId: line.plant_id,
+      title: `QA sample requested — ${line.name}`,
+      message: `${user?.name || user?.email || "Line lead"} requested a QA sample check on ${line.name}.${payload?.notes ? ` Notes: ${payload.notes}` : ""}`,
+      category: "QUALITY",
+      severity: "INFO",
+      targetRole: "QUALITY",
+      linkUrl: "/quality/dashboard",
+    });
     return {
-      id: `QA-${Date.now()}`,
-      lineId: payload.lineId || "LINE-1",
-      result: "PASSED",
-      loggedAt: timestamp,
-      message: "QA sample check logged successfully. All CCP limits within range.",
+      lineId: line.id,
+      lineName: line.name,
+      result: "REQUESTED",
+      loggedAt: new Date().toISOString(),
+      message: `QA sample check requested for ${line.name}; Quality has been notified.`,
     };
   }
 
-  async acknowledgeMicroStop(tenantId: string, payload: { lineId?: string; reason?: string }) {
-    const timestamp = new Date().toISOString();
+  async acknowledgeMicroStop(tenantId: string, payload: { lineId?: string; reason?: string; durationMinutes?: number }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const line = await this.requireLine(tid, payload?.lineId, user);
+    const reason = String(payload?.reason || "").trim();
+    if (!reason) throw new ValidationError("The micro-stop reason is required.");
+    const minutes = payload?.durationMinutes === undefined || payload?.durationMinutes === null ? 0 : Number(payload.durationMinutes);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 30) throw new ValidationError("Micro-stop duration must be 0-30 whole minutes.");
+    const { order } = await this.activeLineContext(tid, user?.plantId);
+    const row = (await opRows(
+      `INSERT INTO public.downtime_logs (tenant_id, plant_id, line_id, order_id, reason_code, category, start_time, end_time, duration_minutes, comments, logged_by)
+       VALUES ($1, $2, $3, $4, $5, 'MICRO_STOP', NOW() - make_interval(mins => $6::int), NOW(), $6, $7, $8) RETURNING id`,
+      [tid, line.plant_id, line.id, order?.line_id === line.id ? order.id : null, reason.slice(0, 100), minutes, `Micro-stop acknowledged by ${user?.name || user?.email || "line lead"}`, userId]
+    ))[0];
     return {
-      id: `DT-${Date.now()}`,
-      lineId: payload.lineId || "LINE-1",
+      id: row.id,
+      lineId: line.id,
+      lineName: line.name,
       type: "Micro-Stop",
-      reason: payload.reason || "Jam acknowledged by Line Lead",
-      acknowledgedAt: timestamp,
-      message: "Micro-stop jam acknowledged & logged in Downtime Ledger.",
+      reason,
+      durationMinutes: minutes,
+      acknowledgedAt: new Date().toISOString(),
+      message: `Micro-stop on ${line.name} (${reason}, ${minutes} min) recorded in the downtime log.`,
     };
   }
 
-  async requestStockReplenishment(tenantId: string, payload: { item: string; lotId: string; requestedBy?: string }) {
-    const timestamp = new Date().toISOString();
-    return {
-      requestId: `SR-${Date.now()}`,
-      item: payload.item,
-      lotId: payload.lotId,
-      requestedAt: timestamp,
-      sentTo: "Warehouse",
-      status: "Expedited",
-      message: `Expedited material request for ${payload.item} sent to Warehouse.`,
-    };
+  async requestStockReplenishment(tenantId: string, payload: { item?: string; lotId?: string; qty?: number; priority?: string }, user?: OperatorUser) {
+    const item = String(payload?.item || "").trim();
+    if (!item) throw new ValidationError("The material to replenish is required.");
+    const qty = Number(payload?.qty);
+    if (!Number.isFinite(qty) || qty <= 0) throw new ValidationError("Requested quantity must be greater than 0.");
+    const res: any = await this.submitMaterialRequisition(tenantId, { sku: item, qty, priority: payload?.priority || "Expedite" }, user);
+    return { ...res, item, lotId: payload?.lotId || null, sentTo: "Warehouse" };
   }
 
-  async proposeLineSpeedUp(tenantId: string, payload: { proposedBPM: number; lineId?: string; requestedBy?: string }) {
-    const timestamp = new Date().toISOString();
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    const id = `APP-${Math.floor(905 + Math.random() * 90)}-${Date.now().toString().slice(-3)}`;
-    const lineRef = payload.lineId || "LINE-1";
-
-    try {
-      await db.insert(shiftApprovals).values({
-        id,
-        tenantId: validTenant,
-        plantId: validPlant,
-        approvalCode: id,
-        type: "Line Speed-Up",
-        details: `Proposed speed increase on ${lineRef} to ${payload.proposedBPM} BPM`,
-        status: "PENDING",
-        requestedBy: payload.requestedBy || "Line Lead",
-        proposedSpeed: Number(payload.proposedBPM) || 600,
-        createdAt: new Date(),
-      });
-
-      await notifyHandoff({
-        tenantId: validTenant,
-        plantId: validPlant,
-        title: `Speed-Up Approval Needed: ${lineRef}`,
-        message: `Proposed line speed increase to ${payload.proposedBPM} BPM awaiting supervisor approval.`,
-        category: "PRODUCTION",
-        severity: "WARNING",
-        targetRole: "SUPERVISOR",
-        linkUrl: "/supervisor/approvals",
-      });
-    } catch (e: any) {
-      console.warn("proposeLineSpeedUp shiftApprovals insert warn:", e.message);
-    }
-
+  async proposeLineSpeedUp(tenantId: string, payload: { proposedBPM?: number; lineId?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    requireOperatorUser(user);
+    const proposed = Number(payload?.proposedBPM);
+    if (!Number.isFinite(proposed) || proposed <= 0) throw new ValidationError("Proposed speed must be greater than 0.");
+    const line = await this.requireLine(tid, payload?.lineId, user);
+    const current = line.nominal_speed_bpm === null || line.nominal_speed_bpm === undefined ? null : Number(line.nominal_speed_bpm);
+    const id = `APP-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const requestedBy = user?.name || user?.email || "Line Lead";
+    await db.insert(shiftApprovals).values({
+      id,
+      tenantId: tid,
+      plantId: line.plant_id,
+      approvalCode: id,
+      type: "Line Speed-Up",
+      details: `Proposed speed on ${line.name}: ${proposed} BPM${current !== null ? ` (current nominal ${current} BPM)` : ""}`,
+      status: "PENDING",
+      requestedBy,
+      proposedSpeed: proposed,
+      createdAt: new Date(),
+    } as any);
+    await notifyHandoff({
+      tenantId: tid,
+      plantId: line.plant_id,
+      title: `Speed-Up Approval Needed: ${line.name}`,
+      message: `${requestedBy} proposed ${proposed} BPM on ${line.name}; awaiting supervisor approval.`,
+      category: "PRODUCTION",
+      severity: "WARNING",
+      targetRole: "SUPERVISOR",
+      linkUrl: "/supervisor/approvals",
+    });
     return {
       proposalId: id,
-      lineId: lineRef,
-      proposedBPM: payload.proposedBPM,
-      currentBPM: 580,
-      submittedAt: timestamp,
+      lineId: line.id,
+      lineName: line.name,
+      proposedBPM: proposed,
+      currentBPM: current,
+      submittedAt: new Date().toISOString(),
       status: "Pending Supervisor Approval",
-      message: `Proposed speed increase to ${payload.proposedBPM} BPM submitted to Supervisor for authorization.`,
+      message: `Proposed speed ${proposed} BPM on ${line.name} sent to Supervisor for approval.`,
     };
   }
 
-  // ─── H/B (HOUR-BY-HOUR) MANAGEMENT (POSTGRESQL CONNECTED) ───────────────────
-
-  async getHbLogs(tenantId: string) {
-    try {
-      const validTenant = requireTenantId(tenantId);
-      const rows = await db
-        .select()
-        .from(pmHbLogs)
-        .where(eq(pmHbLogs.tenantId, validTenant))
-        .orderBy(asc(pmHbLogs.createdAt));
-
-      const logs = rows.map((r) => {
-        const target = r.targetUnits || 0;
-        const actual = r.actualUnits || 0;
-        const variance = r.delta !== null && r.delta !== undefined ? r.delta : actual - target;
-        const costImpact = variance < 0 ? Math.abs(variance) * 0.85 : 0;
-        return {
-          id: r.id,
-          hour: r.hourWindow,
-          target,
-          actual,
-          variance,
-          lossDriver: r.varianceReason || (variance < 0 ? "Loss" : "None"),
-          status: variance >= 0 ? "PASSED" : "FAILED",
-          costImpact: costImpact > 0 ? `-$${costImpact.toFixed(2)}` : "$0.00",
-          notes: r.correctiveAction || "",
-          recordedAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString()
-        };
-      });
-
+  // ─── H/B (HOUR-BY-HOUR) MANAGEMENT ─────────────────────────────────────────
+  async getHbLogs(tenantId: string, plantId?: string | null) {
+    const tid = requireTenantId(tenantId);
+    const scope = await dashboardPlantScope(tid, plantId);
+    const rows = await opRows(
+      `SELECT id, hour_window, target_units, actual_units, delta, variance_reason, corrective_action, created_at
+         FROM pm_hb_logs
+        WHERE tenant_id = $1 AND ($2::text IS NULL OR plant_id = $2::text) AND logged_date = CURRENT_DATE::text
+        ORDER BY created_at ASC NULLS FIRST`,
+      [tid, scope]
+    );
+    const logs = rows.map((r: any) => {
+      const target = Number(r.target_units) || 0;
+      const actual = Number(r.actual_units) || 0;
+      const variance = r.delta !== null && r.delta !== undefined ? Number(r.delta) : actual - target;
       return {
-        shiftDate: new Date().toISOString().split("T")[0],
-        lineId: "LINE-1",
-        logs,
-        summary: {
-          totalTarget: logs.reduce((s, l) => s + l.target, 0),
-          totalActual: logs.reduce((s, l) => s + l.actual, 0),
-          totalVariance: logs.reduce((s, l) => s + l.variance, 0),
-          passedHours: logs.filter((l) => l.status === "PASSED").length,
-          failedHours: logs.filter((l) => l.status === "FAILED").length,
-        },
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in getHbLogs:", err);
-      return {
-        shiftDate: new Date().toISOString().split("T")[0],
-        lineId: "LINE-1",
-        logs: [],
-        summary: { totalTarget: 0, totalActual: 0, totalVariance: 0, passedHours: 0, failedHours: 0 }
-      };
-    }
-  }
-
-  async saveHbRecord(tenantId: string, payload: { hour: string; target: number; actual: number; lossDriver?: string; notes?: string }) {
-    try {
-      const validTenant = requireTenantId(tenantId);
-      const target = Number(payload.target) || 3000;
-      const actual = Number(payload.actual) || 0;
-      const variance = actual - target;
-      const newId = `HB-${Date.now()}`;
-      const lossDriver = variance < 0 ? (payload.lossDriver || "None") : "None";
-      const status = variance >= 0 ? "PASSED" : "FAILED";
-      const costImpact = variance < 0 ? Math.abs(variance) * 0.85 : 0;
-
-      await db.insert(pmHbLogs).values({
-        id: newId,
-        tenantId: validTenant,
-        plantId: "PLT-01",
-        pitchId: `PITCH-${new Date().getHours()}`,
-        hourWindow: payload.hour || "06:00 - 07:00",
-        targetUnits: target,
-        actualUnits: actual,
-        delta: variance,
-        cumulativeDelta: variance,
-        varianceReason: lossDriver,
-        correctiveAction: payload.notes || "",
-        shiftCode: "Shift A",
-        loggedDate: new Date().toISOString().split("T")[0],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-
-      return {
-        id: newId,
-        hour: payload.hour,
+        id: r.id,
+        hour: r.hour_window,
         target,
         actual,
         variance,
-        lossDriver,
-        status,
-        costImpact: costImpact > 0 ? `-$${costImpact.toFixed(2)}` : "$0.00",
-        notes: payload.notes || "",
-        message: `Hour log for ${payload.hour} saved to PostgreSQL database (pm_hb_logs).`,
+        lossDriver: r.variance_reason || (variance < 0 ? "Not recorded" : "None"),
+        status: variance >= 0 ? "PASSED" : "FAILED",
+        costImpact: null,
+        notes: r.corrective_action || "",
+        recordedAt: r.created_at ? new Date(r.created_at).toISOString() : null,
       };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in saveHbRecord:", err);
-      throw err;
-    }
+    });
+    return {
+      shiftDate: startOfToday().toLocaleDateString("en-CA"),
+      lineId: null,
+      logs,
+      summary: {
+        totalTarget: logs.reduce((s: number, l: any) => s + l.target, 0),
+        totalActual: logs.reduce((s: number, l: any) => s + l.actual, 0),
+        totalVariance: logs.reduce((s: number, l: any) => s + l.variance, 0),
+        passedHours: logs.filter((l: any) => l.status === "PASSED").length,
+        failedHours: logs.filter((l: any) => l.status === "FAILED").length,
+      },
+    };
+  }
+
+  async saveHbRecord(tenantId: string, payload: { hour?: string; target?: number; actual?: number; lossDriver?: string; notes?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    requireOperatorUser(user);
+    const lossDriver = payload?.lossDriver && payload.lossDriver !== "None" ? payload.lossDriver : undefined;
+    const row: any = await productionService.createHbLog(tid, user?.plantId || null, {
+      hourWindow: payload?.hour,
+      targetUnits: payload?.target,
+      actualUnits: payload?.actual,
+      reason: lossDriver,
+      correctiveAction: payload?.notes,
+      shift: shiftLabel(),
+    });
+    const variance = Number(row.delta);
+    return {
+      id: row.id,
+      hour: row.hourWindow,
+      target: Number(row.targetUnits),
+      actual: Number(row.actualUnits),
+      variance,
+      lossDriver: row.varianceReason || "None",
+      status: variance >= 0 ? "PASSED" : "FAILED",
+      costImpact: null,
+      notes: payload?.notes || "",
+      message: `Hour ${row.hourWindow} recorded (${variance >= 0 ? "+" : ""}${variance} vs target).`,
+    };
   }
 
   async updateHbRecord(tenantId: string, id: string, payload: { hour?: string; target?: number; actual?: number; lossDriver?: string; notes?: string }) {
     try {
-      const target = payload.target !== undefined ? Number(payload.target) : 3000;
-      const actual = payload.actual !== undefined ? Number(payload.actual) : 0;
+      const validTenant = requireTenantId(tenantId);
+      const [existing] = await db
+        .select({ targetUnits: pmHbLogs.targetUnits, actualUnits: pmHbLogs.actualUnits })
+        .from(pmHbLogs)
+        .where(and(eq(pmHbLogs.id, id), eq(pmHbLogs.tenantId, validTenant)))
+        .limit(1);
+      if (!existing) {
+        throw new NotFoundError(`Hour record '${id}' not found`);
+      }
+
+      const target = payload.target !== undefined ? Number(payload.target) : Number(existing.targetUnits || 0);
+      const actual = payload.actual !== undefined ? Number(payload.actual) : Number(existing.actualUnits || 0);
       const variance = actual - target;
       const lossDriver = variance < 0 ? (payload.lossDriver || "None") : "None";
       const status = variance >= 0 ? "PASSED" : "FAILED";
@@ -639,7 +1054,7 @@ export class DashboardsService {
       if (payload.lossDriver !== undefined) updateData.varianceReason = lossDriver;
       if (payload.notes !== undefined) updateData.correctiveAction = payload.notes;
 
-      await db.update(pmHbLogs).set(updateData).where(eq(pmHbLogs.id, id));
+      await db.update(pmHbLogs).set(updateData).where(and(eq(pmHbLogs.id, id), eq(pmHbLogs.tenantId, validTenant)));
 
       return {
         id,
@@ -674,60 +1089,149 @@ export class DashboardsService {
 
   async recalculateCatchUp(tenantId: string, payload: { lineId?: string }) {
     const validTenant = requireTenantId(tenantId);
-    const rows = await db.select().from(pmHbLogs).where(eq(pmHbLogs.tenantId, validTenant));
-    const totalTarget = rows.reduce((s, l) => s + (l.targetUnits || 0), 0);
-    const totalActual = rows.reduce((s, l) => s + (l.actualUnits || 0), 0);
-    const deficit = Math.max(0, totalTarget - totalActual);
-    const remainingHours = 3;
-    const catchUpTarget = deficit > 0 ? Math.ceil(3000 + deficit / remainingHours) : 3000;
+    const line = await this.resolveTenantLine(validTenant, payload?.lineId);
+    const today = new Date().toLocaleDateString("en-CA");
+
+    // 1. Today's pm_hb_logs for this tenant/plant
+    const hbRows = await db
+      .select({ actualUnits: pmHbLogs.actualUnits, plantId: pmHbLogs.plantId })
+      .from(pmHbLogs)
+      .where(and(eq(pmHbLogs.tenantId, validTenant), eq(pmHbLogs.loggedDate, today)));
+
+    const filteredHb = line.plantId
+      ? hbRows.filter((r) => !r.plantId || String(r.plantId) === String(line.plantId))
+      : hbRows;
+    const producedToday = filteredHb.reduce((s, l) => s + (Number(l.actualUnits) || 0), 0);
+
+    // 2. Active production order target for this line today
+    const [activeOrder] = await db
+      .select({
+        id: productionOrders.id,
+        targetQuantity: productionOrders.targetQuantity,
+        status: productionOrders.status,
+      })
+      .from(productionOrders)
+      .where(
+        and(
+          eq(productionOrders.tenantId, validTenant),
+          eq(productionOrders.lineId, line.id),
+          inArray(productionOrders.status, ["RUNNING", "IN_PROGRESS", "PLANNED"])
+        )
+      )
+      .orderBy(desc(productionOrders.createdAt))
+      .limit(1);
+
+    const target = Number(activeOrder?.targetQuantity || 0);
+    if (!activeOrder || target <= 0) {
+      throw new BusinessRuleError("No active production target for this line today.");
+    }
+
+    // 3. Current shift from tenant's shifts table
+    const shiftRows = await db
+      .select()
+      .from(shifts)
+      .where(
+        and(
+          eq(shifts.tenantId, validTenant),
+          eq(shifts.isActive, true),
+          ...(line.plantId ? [eq(shifts.plantId, line.plantId)] : [])
+        )
+      );
+
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const parseHm = (hm: string) => {
+      const [h, m] = String(hm || "").split(":").map(Number);
+      return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+    };
+
+    let remainingMins: number | null = null;
+    for (const sh of shiftRows) {
+      const startMins = parseHm(sh.startTime);
+      const endMins = parseHm(sh.endTime);
+      if (startMins === null || endMins === null) continue;
+      if (endMins > startMins) {
+        if (nowMins >= startMins && nowMins < endMins) {
+          remainingMins = endMins - nowMins;
+          break;
+        }
+      } else if (endMins < startMins) {
+        // Overnight shift
+        if (nowMins >= startMins) {
+          remainingMins = 24 * 60 - nowMins + endMins;
+          break;
+        } else if (nowMins < endMins) {
+          remainingMins = endMins - nowMins;
+          break;
+        }
+      }
+    }
+
+    if (remainingMins === null || remainingMins <= 0) {
+      throw new BusinessRuleError("No active shift found covering the current time.");
+    }
+
+    const remainingHours = Math.round((remainingMins / 60) * 100) / 100;
+    const gap = Math.max(0, target - producedToday);
+    const requiredRate = remainingHours > 0 ? Math.ceil(gap / remainingHours) : 0;
+
     return {
-      lineId: payload.lineId || "LINE-1",
-      currentDeficit: deficit,
-      recommendedHourlyTarget: catchUpTarget,
+      lineId: line.id,
+      lineCode: line.code,
+      target,
+      produced: producedToday,
+      gap,
       remainingHours,
-      message: `Catch-up schedule calculated from live DB: Target re-baselined to ${catchUpTarget.toLocaleString()} units/hr.`,
+      requiredRate,
+      currentDeficit: gap,
+      recommendedHourlyTarget: requiredRate,
+      message: `Catch-up schedule calculated from live DB: Required rate ${requiredRate.toLocaleString()} units/hr.`,
       calculatedAt: new Date().toISOString(),
     };
   }
 
-  async bulkReconcileShift(tenantId: string, payload: { lineId?: string; submittedBy?: string }) {
-    const validTenant = requireTenantId(tenantId);
-    const rows = await db.select().from(pmHbLogs).where(eq(pmHbLogs.tenantId, validTenant));
-    const totalTarget = rows.reduce((s, l) => s + (l.targetUnits || 0), 0);
-    const totalActual = rows.reduce((s, l) => s + (l.actualUnits || 0), 0);
+  async bulkReconcileShift(tenantId: string, payload: { lineId?: string; submittedBy?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const today = new Date().toLocaleDateString("en-CA");
+    const plant = user?.plantId && isValidUuid(user.plantId) ? user.plantId : null;
+    const rows = await opRows(
+      `SELECT id, target_units, actual_units FROM public.pm_hb_logs
+        WHERE tenant_id = $1 AND logged_date = $2 AND ($3::text IS NULL OR plant_id::text = $3::text)`,
+      [tid, today, plant]
+    );
+    if (!rows.length) throw new BusinessRuleError("No hour-by-hour records were logged today, so there is nothing to reconcile.");
+    const totalTarget = rows.reduce((s: number, l: any) => s + Number(l.target_units || 0), 0);
+    const totalActual = rows.reduce((s: number, l: any) => s + Number(l.actual_units || 0), 0);
     const totalVariance = totalActual - totalTarget;
-
-    try {
-      await db.insert(notifications).values({
-        tenantId: validTenant,
-        title: `Shift H/B Reconciled: ${payload.lineId || "Line 1"}`,
-        message: `${payload.submittedBy || "Line Lead"} has reconciled ${rows.length} hourly logs. Target: ${totalTarget.toLocaleString()}, Produced: ${totalActual.toLocaleString()}, Variance: ${totalVariance >= 0 ? "+" : ""}${totalVariance.toLocaleString()} units.`,
-        category: "PRODUCTION",
-        severity: totalVariance < 0 ? "WARNING" : "INFO",
-        targetRole: "SUPERVISOR",
-        isRead: false,
-        linkUrl: "/supervisor/hb-management",
-        createdAt: new Date(),
-      });
-    } catch (notifErr: any) {
-      console.warn("[DashboardsService] Notification trigger skipped:", notifErr?.message);
-    }
-
+    const by = user?.name || user?.email || "Line Lead";
+    const reconcileId = `RCN-${randomUUID().slice(0, 8).toUpperCase()}`;
+    await db.insert(notifications).values({
+      tenantId: tid,
+      title: `Shift H/B reconciled (${today})`,
+      message: `${by} reconciled ${rows.length} hourly logs. Target: ${totalTarget.toLocaleString()}, Produced: ${totalActual.toLocaleString()}, Variance: ${totalVariance >= 0 ? "+" : ""}${totalVariance.toLocaleString()} units.`,
+      category: "PRODUCTION",
+      severity: totalVariance < 0 ? "WARNING" : "INFO",
+      targetRole: "SUPERVISOR",
+      isRead: false,
+      linkUrl: "/supervisor/hb-management",
+      createdAt: new Date(),
+    } as any);
+    await writeOperatorAudit(tid, userId, "HB_SHIFT_RECONCILED", "pm_hb_logs", reconcileId, { reconcileId, shiftDate: today, hours: rows.length, totalTarget, totalActual, totalVariance });
     return {
-      reconcileId: `REC-${Date.now()}`,
-      lineId: payload.lineId || "LINE-1",
-      submittedBy: payload.submittedBy || "Line Lead",
+      reconcileId,
+      shiftDate: today,
+      lineId: payload?.lineId || null,
+      submittedBy: by,
       totalHoursReconciled: rows.length,
       totalTarget,
       totalActual,
       totalVariance,
       submittedAt: new Date().toISOString(),
       status: "Submitted to Supervisor Queue",
-      message: `All ${rows.length} shift H/B hour records reconciled from PostgreSQL and submitted to Supervisor queue.`,
+      message: `${rows.length} hour-by-hour records of ${today} reconciled and sent to the supervisor.`,
     };
   }
-
-  // ─── DOWNTIME & LOSS (RCA 2.0) ───────────────────────────────────────────────
 
   async getDowntimeLogs(tenantId: string) {
     const validTenant = requireTenantId(tenantId);
@@ -852,7 +1356,7 @@ export class DashboardsService {
 
       return {
         id: created.id,
-        assetId: matchedAsset?.assetCode || "AST-L1",
+        assetId: matchedAsset?.assetCode || null,
         assetDbId: matchedAsset?.id,
         assetName: matchedAsset?.name || payload.assetName,
         failureCategory: created.category,
@@ -1020,14 +1524,122 @@ export class DashboardsService {
 
   // ─── CHANGEOVER CONTROL ──────────────────────────────────────────────────────
 
-  private changeoverSession: any = {
-    active: false,
-    activeStep: 0,
-    startedAt: null,
-    currentSKU: "SKU-5001 - 500ml Sparkling Citrus Soda",
-    targetSKU: "PKG-CAN-330 - 330ml Slimline Aluminum Cans",
-    steps: [],
-  };
+  private async resolveTenantLine(tenantId: string, lineRef?: string) {
+    const ref = String(lineRef || "").trim();
+    if (!ref) {
+      throw new ValidationError("lineId is required.");
+    }
+    const condition = isValidUuid(ref)
+      ? and(eq(productionLines.tenantId, tenantId), or(eq(productionLines.id, ref), sql`upper(${productionLines.code}) = upper(${ref})`))
+      : and(eq(productionLines.tenantId, tenantId), sql`upper(${productionLines.code}) = upper(${ref})`);
+    const [line] = await db.select().from(productionLines).where(condition).limit(1);
+    if (!line) {
+      throw new NotFoundError("ProductionLine", "Production line not found in your organization.");
+    }
+    return line;
+  }
+
+  private async resolveTenantSku(tenantId: string, skuRef?: string) {
+    const ref = String(skuRef || "").trim();
+    if (!ref) {
+      throw new ValidationError("targetSkuId is required.");
+    }
+    const condition = isValidUuid(ref)
+      ? and(eq(skus.tenantId, tenantId), or(eq(skus.id, ref), sql`upper(${skus.skuCode}) = upper(${ref})`))
+      : and(eq(skus.tenantId, tenantId), sql`upper(${skus.skuCode}) = upper(${ref})`);
+    const [matched] = await db.select().from(skus).where(condition).limit(1);
+    if (!matched) {
+      throw new NotFoundError("SKU", "Target SKU not found in your organization.");
+    }
+    return matched;
+  }
+
+  private async rebuildChangeoverSessionForLine(tenantId: string, line: any) {
+    const rows = await db
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.tenantId, tenantId),
+          eq(auditLogs.entityType, "CHANGEOVER"),
+          eq(auditLogs.entityId, String(line.id)),
+          inArray(auditLogs.action, ["CHANGEOVER_STARTED", "CHANGEOVER_STEP_COMPLETED", "CHANGEOVER_FINISHED"])
+        )
+      )
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(100);
+
+    const startedIdx = rows.findIndex((r) => r.action === "CHANGEOVER_STARTED");
+    if (startedIdx === -1) {
+      return {
+        active: false,
+        sessionId: null,
+        activeStep: 0,
+        startedAt: null,
+        lineId: line.id,
+        lineCode: line.code,
+        lineName: line.name,
+        currentSKU: null,
+        targetSKU: null,
+        steps: [],
+      };
+    }
+
+    const startedRow = rows[startedIdx];
+    const hasLaterFinish = rows.slice(0, startedIdx).some((r) => r.action === "CHANGEOVER_FINISHED");
+    if (hasLaterFinish) {
+      return {
+        active: false,
+        sessionId: null,
+        activeStep: 0,
+        startedAt: null,
+        lineId: line.id,
+        lineCode: line.code,
+        lineName: line.name,
+        currentSKU: null,
+        targetSKU: null,
+        steps: [],
+      };
+    }
+
+    const startDetails = (startedRow.newValues as any) || {};
+    const sessionId = startDetails.sessionId || startedRow.id;
+    const baseSteps: any[] = Array.isArray(startDetails.steps) ? startDetails.steps : [];
+
+    const completedMap = new Map<string, string>();
+    for (const r of rows.slice(0, startedIdx)) {
+      if (r.action === "CHANGEOVER_STEP_COMPLETED") {
+        const d = (r.newValues as any) || {};
+        if (!d.sessionId || d.sessionId === sessionId) {
+          if (d.stepId) {
+            completedMap.set(String(d.stepId), d.completedAt || r.createdAt.toISOString());
+          }
+        }
+      }
+    }
+
+    const steps = baseSteps.map((s: any) => {
+      const completedAt = completedMap.get(String(s.id));
+      return completedAt
+        ? { ...s, completed: true, completedAt }
+        : { ...s, completed: false };
+    });
+
+    const activeStep = steps.filter((s: any) => s.completed).length;
+
+    return {
+      active: true,
+      sessionId,
+      activeStep,
+      startedAt: startDetails.startedAt || startedRow.createdAt.toISOString(),
+      lineId: line.id,
+      lineCode: line.code,
+      lineName: line.name,
+      currentSKU: startDetails.currentSKU || null,
+      targetSKU: startDetails.targetSKU || null,
+      steps,
+    };
+  }
 
   private getDynamicStepsForSKU(toSkuName: string, category: string = ""): any[] {
     const text = (toSkuName + " " + category).toLowerCase();
@@ -1071,123 +1683,323 @@ export class DashboardsService {
     ];
   }
 
-  async getChangeoverStatus(tenantId: string, targetSkuId?: string) {
+  async getChangeoverStatus(tenantId: string, opts?: string | { lineId?: string; targetSkuId?: string }) {
     const validTenant = requireTenantId(tenantId);
-    try {
-      const skusRes = await db.execute(sql`SELECT id, sku_code, name, category FROM skus WHERE tenant_id = ${validTenant}`);
-      const ordersRes = await db.execute(sql`SELECT id, order_number, sku_id, status FROM production_orders WHERE tenant_id = ${validTenant}`);
+    const lineId = typeof opts === "object" ? opts?.lineId : undefined;
+    const targetSkuId = typeof opts === "string" ? opts : opts?.targetSkuId;
 
-      const allSkus: any[] = skusRes.rows || [];
-      const orders: any[] = ordersRes.rows || [];
+    let line: any = null;
+    if (lineId) {
+      line = await this.resolveTenantLine(validTenant, lineId);
+    } else {
+      const recentEvents = await db
+        .select()
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.tenantId, validTenant),
+            eq(auditLogs.entityType, "CHANGEOVER"),
+            inArray(auditLogs.action, ["CHANGEOVER_STARTED", "CHANGEOVER_FINISHED"])
+          )
+        )
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(50);
 
-      if (allSkus.length > 0) {
-        const runningOrder = orders.find(o => o.status === "RUNNING") || orders[0];
-        const activeSku = runningOrder ? allSkus.find(s => s.id === runningOrder.sku_id) : allSkus[0];
-
-        let targetSku = targetSkuId ? allSkus.find(s => s.id === targetSkuId || s.sku_code === targetSkuId) : null;
-        if (!targetSku) {
-          targetSku = allSkus.find(s => s.id !== activeSku?.id) || allSkus[1] || allSkus[0];
+      const finishedIds = new Set<string>();
+      let openEntityId: string | null = null;
+      for (const ev of recentEvents) {
+        if (ev.action === "CHANGEOVER_FINISHED") {
+          finishedIds.add(String(ev.entityId));
+        } else if (ev.action === "CHANGEOVER_STARTED" && !finishedIds.has(String(ev.entityId))) {
+          openEntityId = String(ev.entityId);
+          break;
         }
-
-        if (activeSku) {
-          const skuCode = activeSku.sku_code || activeSku.skuCode || activeSku.id;
-          this.changeoverSession.currentSKU = `${skuCode} - ${activeSku.name}`;
-        }
-        if (targetSku) {
-          const targetCode = targetSku.sku_code || targetSku.skuCode || targetSku.id;
-          this.changeoverSession.targetSKU = `${targetCode} - ${targetSku.name}`;
-          // Generate dynamic checklist steps matching target SKU
-          this.changeoverSession.steps = this.getDynamicStepsForSKU(targetSku.name, targetSku.category || "");
-        }
-      } else {
-        this.changeoverSession.steps = this.getDynamicStepsForSKU("330ml Slimline Aluminum Cans", "PACKAGING");
       }
-    } catch (e: any) {
-      console.warn("[getChangeoverStatus] DB lookup notice:", e.message);
-      if (!this.changeoverSession.steps || this.changeoverSession.steps.length === 0) {
-        this.changeoverSession.steps = this.getDynamicStepsForSKU("Default", "");
+
+      if (openEntityId && isValidUuid(openEntityId)) {
+        const [foundLine] = await db
+          .select()
+          .from(productionLines)
+          .where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, openEntityId)))
+          .limit(1);
+        line = foundLine || null;
       }
     }
 
-    return { ...this.changeoverSession };
-  }
-
-  async startChangeover(tenantId: string, payload: { lineId?: string; targetSkuId?: string }) {
-    const validTenant = requireTenantId(tenantId);
-    this.changeoverSession.active = true;
-    this.changeoverSession.activeStep = 0;
-    this.changeoverSession.startedAt = new Date().toISOString();
-
-    if (payload?.targetSkuId) {
-      const [matchedSku] = await db.select().from(skus).where(and(eq(skus.tenantId, validTenant), eq(skus.id, payload.targetSkuId)));
-      if (matchedSku) {
-        this.changeoverSession.targetSKU = `${matchedSku.skuCode} - ${matchedSku.name}`;
-        this.changeoverSession.steps = this.getDynamicStepsForSKU(matchedSku.name, matchedSku.category || "");
+    if (line) {
+      const session = await this.rebuildChangeoverSessionForLine(validTenant, line);
+      if (session.active) {
+        return session;
       }
+      if (targetSkuId) {
+        const matchedSku = await this.resolveTenantSku(validTenant, targetSkuId);
+        return {
+          ...session,
+          targetSKU: `${matchedSku.skuCode} - ${matchedSku.name}`,
+          steps: this.getDynamicStepsForSKU(matchedSku.name, matchedSku.category || ""),
+        };
+      }
+      return session;
     }
 
-    this.changeoverSession.steps = this.changeoverSession.steps.map((s: any) => ({ ...s, completed: false }));
-
-    try {
-      await db
-        .update(productionLines)
-        .set({ status: "CHANGEOVER" })
-        .where(eq(productionLines.tenantId, validTenant));
-    } catch (e: any) {
-      console.warn("[startChangeover] DB update notice:", e.message);
+    if (targetSkuId) {
+      const matchedSku = await this.resolveTenantSku(validTenant, targetSkuId);
+      return {
+        active: false,
+        sessionId: null,
+        activeStep: 0,
+        startedAt: null,
+        lineId: null,
+        currentSKU: null,
+        targetSKU: `${matchedSku.skuCode} - ${matchedSku.name}`,
+        steps: this.getDynamicStepsForSKU(matchedSku.name, matchedSku.category || ""),
+      };
     }
 
     return {
-      ...this.changeoverSession,
-      message: "Changeover sequence initiated. Line status set to CHANGEOVER in PostgreSQL.",
+      active: false,
+      sessionId: null,
+      activeStep: 0,
+      startedAt: null,
+      lineId: null,
+      currentSKU: null,
+      targetSKU: null,
+      steps: [],
     };
   }
 
-  async completeChangeoverStep(tenantId: string, stepId: string) {
-    const idx = this.changeoverSession.steps.findIndex((s: any) => s.id === stepId);
-    if (idx === -1) throw new Error(`Changeover step ${stepId} not found`);
-    this.changeoverSession.steps[idx].completed = true;
-    this.changeoverSession.steps[idx].completedAt = new Date().toISOString();
-    this.changeoverSession.activeStep = idx + 1;
-    return {
-      stepId,
-      stepName: this.changeoverSession.steps[idx].name,
-      activeStep: this.changeoverSession.activeStep,
-      totalSteps: this.changeoverSession.steps.length,
-      message: `Changeover Step "${this.changeoverSession.steps[idx].name}" completed.`,
-    };
-  }
-
-  async finishChangeover(tenantId: string, payload: { lineId?: string }) {
+  async startChangeover(
+    tenantId: string,
+    payload: { lineId?: string; targetSkuId?: string; targetSku?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
     const validTenant = requireTenantId(tenantId);
+    const line = await this.resolveTenantLine(validTenant, payload?.lineId);
+
+    const existingSession = await this.rebuildChangeoverSessionForLine(validTenant, line);
+    if (existingSession.active || String(line.status || "").toUpperCase() === "CHANGEOVER") {
+      throw new BusinessRuleError(`Production line "${line.code}" is already in changeover.`);
+    }
+
+    const matchedSku = await this.resolveTenantSku(validTenant, payload?.targetSkuId || payload?.targetSku);
+    const steps = this.getDynamicStepsForSKU(matchedSku.name, matchedSku.category || "");
+    const targetSKU = `${matchedSku.skuCode} - ${matchedSku.name}`;
+
+    // Resolve current SKU from an active running production order on this line (if any)
+    let currentSKU: string | null = null;
+    const [runningOrder] = await db
+      .select({
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+      })
+      .from(productionOrders)
+      .leftJoin(skus, eq(productionOrders.skuId, skus.id))
+      .where(
+        and(
+          eq(productionOrders.tenantId, validTenant),
+          eq(productionOrders.lineId, line.id),
+          eq(productionOrders.status, "RUNNING")
+        )
+      )
+      .limit(1);
+    if (runningOrder?.skuName) {
+      currentSKU = `${runningOrder.skuCode || ""} - ${runningOrder.skuName}`.replace(/^ - /, "");
+    }
+
+    const sessionId = randomUUID();
+    const startedAt = new Date().toISOString();
+
+    await db.insert(auditLogs).values({
+      tenantId: validTenant,
+      plantId: line.plantId || null,
+      userId: actor?.userId && isValidUuid(actor.userId) ? actor.userId : null,
+      action: "CHANGEOVER_STARTED",
+      entityType: "CHANGEOVER",
+      entityId: String(line.id),
+      newValues: {
+        sessionId,
+        lineId: line.id,
+        lineCode: line.code,
+        targetSkuId: matchedSku.id,
+        targetSKU,
+        currentSKU,
+        steps,
+        startedAt,
+        user: actor?.name || actor?.email || null,
+        userId: actor?.userId || null,
+      },
+    });
+
+    await db
+      .update(productionLines)
+      .set({ status: "CHANGEOVER" })
+      .where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, line.id)));
+
+    return {
+      active: true,
+      sessionId,
+      activeStep: 0,
+      startedAt,
+      lineId: line.id,
+      lineCode: line.code,
+      lineName: line.name,
+      currentSKU,
+      targetSKU,
+      steps,
+      message: `Changeover sequence initiated for ${line.code}. Line status set to CHANGEOVER in PostgreSQL.`,
+    };
+  }
+
+  async completeChangeoverStep(
+    tenantId: string,
+    stepId: string,
+    payload?: { lineId?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    const cleanStepId = String(stepId || "").trim();
+    if (!cleanStepId) {
+      throw new ValidationError("stepId is required.");
+    }
+
+    let line: any = null;
+    if (payload?.lineId) {
+      line = await this.resolveTenantLine(validTenant, payload.lineId);
+    } else {
+      const recentEvents = await db
+        .select()
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.tenantId, validTenant),
+            eq(auditLogs.entityType, "CHANGEOVER"),
+            inArray(auditLogs.action, ["CHANGEOVER_STARTED", "CHANGEOVER_FINISHED"])
+          )
+        )
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(50);
+
+      const finishedIds = new Set<string>();
+      let openEntityId: string | null = null;
+      for (const ev of recentEvents) {
+        if (ev.action === "CHANGEOVER_FINISHED") {
+          finishedIds.add(String(ev.entityId));
+        } else if (ev.action === "CHANGEOVER_STARTED" && !finishedIds.has(String(ev.entityId))) {
+          openEntityId = String(ev.entityId);
+          break;
+        }
+      }
+
+      if (openEntityId && isValidUuid(openEntityId)) {
+        const [foundLine] = await db
+          .select()
+          .from(productionLines)
+          .where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, openEntityId)))
+          .limit(1);
+        line = foundLine || null;
+      }
+    }
+
+    if (!line) {
+      throw new BusinessRuleError("No open changeover session found.");
+    }
+
+    const session = await this.rebuildChangeoverSessionForLine(validTenant, line);
+    if (!session.active) {
+      throw new BusinessRuleError(`No open changeover session found for line "${line.code}".`);
+    }
+
+    const step = session.steps.find((s: any) => s.id === cleanStepId);
+    if (!step) {
+      throw new NotFoundError("ChangeoverStep", `Changeover step ${cleanStepId} not found in this line's open session.`);
+    }
+    if (step.completed) {
+      throw new BusinessRuleError(`Changeover step "${step.name}" is already completed.`);
+    }
+
+    const completedAt = new Date().toISOString();
+    await db.insert(auditLogs).values({
+      tenantId: validTenant,
+      plantId: line.plantId || null,
+      userId: actor?.userId && isValidUuid(actor.userId) ? actor.userId : null,
+      action: "CHANGEOVER_STEP_COMPLETED",
+      entityType: "CHANGEOVER",
+      entityId: String(line.id),
+      newValues: {
+        sessionId: session.sessionId,
+        lineId: line.id,
+        lineCode: line.code,
+        stepId: cleanStepId,
+        stepName: step.name,
+        targetSKU: session.targetSKU,
+        completedAt,
+        user: actor?.name || actor?.email || null,
+        userId: actor?.userId || null,
+      },
+    });
+
+    const updatedSession = await this.rebuildChangeoverSessionForLine(validTenant, line);
+
+    return {
+      ...updatedSession,
+      stepId: cleanStepId,
+      stepName: step.name,
+      totalSteps: updatedSession.steps.length,
+      message: `Changeover Step "${step.name}" completed.`,
+    };
+  }
+
+  async finishChangeover(
+    tenantId: string,
+    payload: { lineId?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    const line = await this.resolveTenantLine(validTenant, payload?.lineId);
+
+    const session = await this.rebuildChangeoverSessionForLine(validTenant, line);
+    if (!session.active) {
+      throw new BusinessRuleError(`No open changeover session found for line "${line.code}".`);
+    }
+
     const finishedAt = new Date().toISOString();
 
-    try {
-      await db
-        .update(productionLines)
-        .set({ status: "RUNNING" })
-        .where(eq(productionLines.tenantId, validTenant));
-    } catch (e: any) {
-      console.warn("[finishChangeover] DB update notice:", e.message);
-    }
+    await db.insert(auditLogs).values({
+      tenantId: validTenant,
+      plantId: line.plantId || null,
+      userId: actor?.userId && isValidUuid(actor.userId) ? actor.userId : null,
+      action: "CHANGEOVER_FINISHED",
+      entityType: "CHANGEOVER",
+      entityId: String(line.id),
+      newValues: {
+        sessionId: session.sessionId,
+        lineId: line.id,
+        lineCode: line.code,
+        fromSKU: session.currentSKU,
+        toSKU: session.targetSKU,
+        startedAt: session.startedAt,
+        finishedAt,
+        user: actor?.name || actor?.email || null,
+        userId: actor?.userId || null,
+      },
+    });
 
-    const result = {
-      changeoverSessionId: `CO-${Date.now().toString().slice(-6)}`,
-      lineId: payload.lineId || "LINE-1",
-      fromSKU: this.changeoverSession.currentSKU,
-      toSKU: this.changeoverSession.targetSKU,
-      startedAt: this.changeoverSession.startedAt,
+    await db
+      .update(productionLines)
+      .set({ status: "RUNNING" })
+      .where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, line.id)));
+
+    return {
+      changeoverSessionId: session.sessionId,
+      lineId: line.id,
+      lineCode: line.code,
+      fromSKU: session.currentSKU,
+      toSKU: session.targetSKU,
+      startedAt: session.startedAt,
       finishedAt,
       status: "Completed",
-      message: "Changeover finished. Line status set to RUNNING in PostgreSQL.",
+      message: `Changeover finished for ${line.code}. Line status set to RUNNING in PostgreSQL.`,
     };
-
-    // Reset session
-    this.changeoverSession.active = false;
-    this.changeoverSession.activeStep = 0;
-    this.changeoverSession.startedAt = null;
-    this.changeoverSession.steps = this.changeoverSession.steps.map((s: any) => ({ ...s, completed: false }));
-    return result;
   }
 
   async logChangeoverDelay(tenantId: string, payload: { exceededMins: number; reason: string; stepName?: string }) {
@@ -1223,75 +2035,55 @@ export class DashboardsService {
   // ─── PLANT MANAGER COMMAND CENTER ───────────────────────────────────────────
 
   async getPlantManagerCommandCenter(tenantId: string, plantId?: string) {
+    const tId = requireTenantId(tenantId);
+    const scope = await dashboardPlantScope(tId, plantId);
+    const P = [tId, scope];
+    const plantFilter = "($2::text IS NULL OR plant_id::text = $2::text)";
     const client = await pool.connect();
     try {
-      // 1. Fetch live Hour-by-Hour pitch logs with stage
+      // 1. Hour-by-hour pitch log of today (company / plant)
       const hbRes = await client.query(
         `SELECT pitch_id as "pitchId", hour_window as "hour", target_units as "target", actual_units as "actual",
                 delta, cumulative_delta as "cumulativeDelta", stage, variance_reason as "reason",
                 corrective_action as "action",
                 CASE WHEN delta >= 0 THEN 'Ahead' ELSE 'Behind' END as status
-         FROM pm_hb_logs
-         WHERE plant_id = $1 OR $1 IS NULL
-         ORDER BY id ASC;`,
-        [plantId || 'PLT-01']
+           FROM pm_hb_logs
+          WHERE tenant_id = $1 AND ${plantFilter} AND COALESCE(logged_date::date, created_at::date) = CURRENT_DATE
+          ORDER BY created_at ASC`,
+        P
       );
-
-      const hourlyLedger = hbRes.rows.map((r: any) => ({
-        ...r,
-        delta: (Number(r.delta) > 0 ? `+${r.delta}` : `${r.delta}`)
-      }));
-
-      const totalTarget = hbRes.rows.reduce((s: number, r: any) => s + Number(r.target || 0), 0);
-      const totalActual = hbRes.rows.reduce((s: number, r: any) => s + Number(r.actual || 0), 0);
+      const hourlyLedger = hbRes.rows.map((r: any) => ({ ...r, delta: Number(r.delta) > 0 ? `+${r.delta}` : `${r.delta}` }));
+      const sum = (rows: any[], k: string) => rows.reduce((s: number, r: any) => s + Number(r[k] || 0), 0);
+      const totalTarget = sum(hbRes.rows, "target");
+      const totalActual = sum(hbRes.rows, "actual");
       const netVariance = totalActual - totalTarget;
-
-      const processingLogs = hbRes.rows.filter((r: any) => (r.stage || '').toUpperCase() === 'PROCESSING');
-      const packagingLogs = hbRes.rows.filter((r: any) => (r.stage || '').toUpperCase() !== 'PROCESSING');
-      const hasStageLogs = processingLogs.length > 0 && packagingLogs.length > 0;
-
-      const processingTarget = hasStageLogs
-        ? processingLogs.reduce((s: number, r: any) => s + Number(r.target || 0), 0)
-        : Math.round(totalTarget * 0.48);
-      const processingActual = hasStageLogs
-        ? processingLogs.reduce((s: number, r: any) => s + Number(r.actual || 0), 0)
-        : Math.round(totalActual * 0.49);
-
-      const packagingTarget = hasStageLogs
-        ? packagingLogs.reduce((s: number, r: any) => s + Number(r.target || 0), 0)
-        : totalTarget - processingTarget;
-      const packagingActual = hasStageLogs
-        ? packagingLogs.reduce((s: number, r: any) => s + Number(r.actual || 0), 0)
-        : totalActual - processingActual;
-
+      const processingLogs = hbRes.rows.filter((r: any) => (r.stage || "").toUpperCase() === "PROCESSING");
+      const packagingLogs = hbRes.rows.filter((r: any) => (r.stage || "").toUpperCase() !== "PROCESSING");
+      const stageSummary = (rows: any[]) => {
+        const target = sum(rows, "target"), actual = sum(rows, "actual");
+        return {
+          target,
+          actual,
+          variance: actual - target,
+          recoveryPace: rows.length ? `${actual.toLocaleString()} Units` : "No data",
+          eodProjection: actual,
+          status: !rows.length ? "Idle" : actual >= target ? "Ahead" : "Behind",
+        };
+      };
       const hbSummary = {
-        processing: {
-          target: processingTarget,
-          actual: processingActual,
-          variance: processingActual - processingTarget,
-          recoveryPace: processingActual > 0 ? `${processingActual.toLocaleString()} Units` : "0 units/hr",
-          eodProjection: processingActual,
-          status: processingActual >= processingTarget && processingTarget > 0 ? "Ahead" : (processingActual > 0 ? "On Track" : "Idle"),
-        },
-        packaging: {
-          target: packagingTarget,
-          actual: packagingActual,
-          variance: packagingActual - packagingTarget,
-          recoveryPace: packagingActual > 0 ? "On Pace" : "0 units/hr",
-          eodProjection: packagingActual,
-          status: packagingActual >= packagingTarget && packagingTarget > 0 ? "Ahead" : (packagingActual > 0 ? "On Track" : "Idle"),
-        },
+        processing: stageSummary(processingLogs),
+        packaging: stageSummary(packagingLogs),
         total: {
           target: totalTarget,
           actual: totalActual,
-          netVariance: netVariance,
-          shiftPacing: totalTarget > 0 ? `${((totalActual / totalTarget) * 100).toFixed(1)}% Shift Pace` : "0.0% Shift Pace",
+          netVariance,
+          shiftPacing: totalTarget > 0 ? `${((totalActual / totalTarget) * 100).toFixed(1)}% Shift Pace` : "No hour-by-hour data",
           eodProjection: totalActual,
-          status: netVariance >= 0 && totalTarget > 0 ? "Ahead" : (totalActual > 0 ? "On Track" : "Idle"),
+          status: totalTarget === 0 ? "Idle" : netVariance >= 0 ? "Ahead" : "Behind",
         },
       };
 
-      // 2. Machine Telemetry partitioned by Processing Hall and Packaging Lines
+      // 2. Machine telemetry (company / plant)
       const teleRowsRes = await client.query(
         `SELECT id, machine_code as "machineCode", name, line_id as "lineId", stage, status,
                 speed_bph as "speedBph", rated_speed_bph as "ratedSpeedBph",
@@ -1299,229 +2091,162 @@ export class DashboardsService {
                 runtime_hours as "runtimeHours", downtime_minutes as "downtimeMinutes",
                 efficiency_percent as "efficiencyPercent", current_order as "currentOrder",
                 operator, process_parameters as "processParameters", updated_at as "updatedAt"
-         FROM pm_machine_telemetry
-         WHERE plant_id = $1 OR $1 IS NULL
-         ORDER BY id ASC;`,
-        [plantId || 'PLT-01']
+           FROM pm_machine_telemetry WHERE tenant_id = $1 AND ${plantFilter} ORDER BY id ASC`,
+        P
       );
-      const processingMachines = teleRowsRes.rows.filter((m: any) => (m.stage || '').toUpperCase() === 'PROCESSING');
-      const packagingMachines = teleRowsRes.rows.filter((m: any) => (m.stage || '').toUpperCase() !== 'PROCESSING');
+      const processingMachines = teleRowsRes.rows.filter((m: any) => (m.stage || "").toUpperCase() === "PROCESSING");
+      const packagingMachines = teleRowsRes.rows.filter((m: any) => (m.stage || "").toUpperCase() !== "PROCESSING");
 
-      // 3. Holding Tanks & WIP Buffers
+      // 3. Holding tanks / WIP buffers of this company's plants (storage resources are keyed by plant)
       const tankRes = await client.query(
         `SELECT id, resource_id as "resourceId", resource_code as "resourceCode", name,
                 resource_type as "resourceType", zone, total_capacity as "totalCapacity",
                 capacity_unit as "capacityUnit", capacity, current_occupancy as "currentOccupancy",
                 temperature_zone as "temperatureZone", status, updated_at as "updatedAt"
-         FROM storage_resources
-         WHERE resource_type ILIKE '%tank%' OR resource_type ILIKE '%silo%' OR resource_type ILIKE '%buffer%'
-            OR zone ILIKE '%tank%' OR zone ILIKE '%processing%' OR zone ILIKE '%wip%'
-            OR name ILIKE '%tank%' OR name ILIKE '%silo%' OR name ILIKE '%buffer%'
-         ORDER BY resource_code ASC;`
+           FROM storage_resources
+          WHERE plant_id::text IN (SELECT id::text FROM plants WHERE tenant_id = $1 AND ($2::text IS NULL OR id::text = $2::text))
+            AND (resource_type ILIKE '%tank%' OR resource_type ILIKE '%silo%' OR resource_type ILIKE '%buffer%'
+                 OR zone ILIKE '%tank%' OR zone ILIKE '%processing%' OR zone ILIKE '%wip%'
+                 OR name ILIKE '%tank%' OR name ILIKE '%silo%' OR name ILIKE '%buffer%')
+          ORDER BY resource_code ASC`,
+        P
       );
-      const holdingTanks = tankRes.rows.map((t: any) => ({
-        ...t,
-        qaStatus: t.status || 'Active',
-        cipStatus: '—',
-        activeLot: null,
-      }));
+      const holdingTanks = tankRes.rows.map((t: any) => ({ ...t, qaStatus: t.status || "Active", cipStatus: "—", activeLot: null }));
 
-      // 4. Telemetry and OEE summary from DB
-      const teleRes = await client.query(
-        `SELECT count(*) as total,
-                COALESCE(avg(efficiency_percent), 0) as avg_eff,
-                COALESCE(sum(produced_count), 0) as total_produced,
-                COALESCE(sum(scrap_count), 0) as total_scrap
-         FROM pm_machine_telemetry WHERE plant_id = $1 OR $1 IS NULL;`,
-        [plantId || 'PLT-01']
-      );
-      const tele = teleRes.rows[0];
-
-      // Exceptions categorized by stage
+      // 4. Open exceptions
       const exDetailRes = await client.query(
         `SELECT id, title, stage, severity, category, asset_or_order as "assetOrOrder",
                 impact_description as "impactDescription", owner, escalation_level as "escalationLevel",
                 status, created_at as "createdAt"
-         FROM pm_exceptions
-         WHERE (plant_id = $1 OR $1 IS NULL) AND status != 'Resolved'
-         ORDER BY created_at DESC;`,
-        [plantId || 'PLT-01']
+           FROM pm_exceptions
+          WHERE tenant_id = $1 AND ${plantFilter} AND status != 'Resolved'
+          ORDER BY created_at DESC`,
+        P
       );
-      const processingExceptions = exDetailRes.rows.filter((e: any) => (e.stage || '').toUpperCase() === 'PROCESSING');
-      const packagingExceptions = exDetailRes.rows.filter((e: any) => (e.stage || '').toUpperCase() !== 'PROCESSING');
-      const p1Count = exDetailRes.rows.filter((e: any) => e.severity === 'P1').length;
+      const processingExceptions = exDetailRes.rows.filter((e: any) => (e.stage || "").toUpperCase() === "PROCESSING");
+      const packagingExceptions = exDetailRes.rows.filter((e: any) => (e.stage || "").toUpperCase() !== "PROCESSING");
+      const p1Count = exDetailRes.rows.filter((e: any) => e.severity === "P1").length;
 
-      // Counts from real tables
-      let activeHoldsCount = 0;
-      let pendingWOCount = 0;
-      let totalLotsCount = 0;
-      let totalStaffCount = 0;
-      let activeStaffCount = 0;
-      let totalProducedOrders = 0;
+      // 5. Company counts
+      const one = async (text: string) => (await client.query(text, P)).rows[0] || {};
+      const holds = await one(`SELECT COUNT(*)::int AS c FROM quality_holds WHERE tenant_id = $1 AND ${plantFilter} AND UPPER(COALESCE(status,'')) IN ('ACTIVE','ACTIVE_HOLD','OPEN','ON_HOLD','HOLD')`);
+      const ccp = await one(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE UPPER(status) = 'PASS')::int AS passed FROM ccp_checks WHERE tenant_id = $1 AND ${plantFilter} AND checked_at >= CURRENT_DATE - INTERVAL '7 days'`);
+      const wos = await one(`SELECT COUNT(*)::int AS c FROM work_orders WHERE tenant_id = $1 AND ${plantFilter} AND status IN ('OPEN','ASSIGNED','IN_PROGRESS','WAITING_FOR_PARTS')`);
+      const lots = await one(`SELECT COUNT(*) FILTER (WHERE current_quantity > 0 AND UPPER(COALESCE(status,'')) <> 'DEPLETED')::int AS active,
+                                      COUNT(*) FILTER (WHERE current_quantity > 0 AND expiry_date < CURRENT_DATE)::int AS expired
+                                 FROM inventory_lots WHERE tenant_id = $1 AND ${plantFilter}`);
+      const staffRow = await one(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'Active' OR is_available = true)::int AS active FROM staff WHERE tenant_id = $1 AND ${plantFilter}`);
+      const failures = await one(`SELECT COUNT(*)::int AS n, COALESCE(SUM(COALESCE(NULLIF(duration_minutes,0), EXTRACT(EPOCH FROM (COALESCE(end_time, NOW()) - start_time)) / 60)),0) AS mins
+                                    FROM downtime_logs WHERE tenant_id = $1 AND ${plantFilter} AND asset_id IS NOT NULL AND start_time >= NOW() - INTERVAL '30 days'`);
+      const assetCount = await one(`SELECT COUNT(*)::int AS c FROM assets WHERE tenant_id = $1 AND ${plantFilter}`);
+      const todayLoss = await one(`SELECT COALESCE(SUM(scrap_quantity),0)::int AS scrap FROM production_orders WHERE tenant_id = $1 AND ${plantFilter} AND updated_at >= CURRENT_DATE`);
+      const todayDown = await one(`SELECT COALESCE(SUM(COALESCE(NULLIF(duration_minutes,0), EXTRACT(EPOCH FROM (COALESCE(end_time, NOW()) - GREATEST(start_time, CURRENT_DATE::timestamp))) / 60)),0)::int AS mins
+                                     FROM downtime_logs WHERE tenant_id = $1 AND ${plantFilter} AND COALESCE(end_time, NOW()) >= CURRENT_DATE`);
 
-      let avgMtbfHours = 0;
-      let realPassRate: number | null = null;
-
-      try {
-        const holds = await client.query(`SELECT count(*) FROM quality_holds WHERE status = 'ACTIVE_HOLD';`);
-        activeHoldsCount = Number(holds.rows[0]?.count || 0);
-      } catch {}
-
-      try {
-        const ccpRate = await client.query(`SELECT count(*)::int as total, count(*) FILTER (WHERE status = 'PASS')::int as passed FROM public.ccp_checks;`);
-        const tot = Number(ccpRate.rows[0]?.total || 0);
-        const pas = Number(ccpRate.rows[0]?.passed || 0);
-        if (tot > 0) realPassRate = (pas / tot) * 100;
-      } catch {}
-
-      try {
-        const wos = await client.query(`SELECT count(*) FROM work_orders WHERE status = 'IN_PROGRESS' OR status = 'OPEN';`);
-        pendingWOCount = Number(wos.rows[0]?.count || 0);
-      } catch {}
-
-      try {
-        const mtbfRes = await client.query(`SELECT ROUND(AVG(mtbf_hours)::numeric, 1) as avg_mtbf FROM public.assets WHERE mtbf_hours IS NOT NULL;`);
-        avgMtbfHours = Number(mtbfRes.rows[0]?.avg_mtbf || 0);
-      } catch {}
-
-      try {
-        const lots = await client.query(`SELECT count(*) FROM inventory_lots;`);
-        totalLotsCount = Number(lots.rows[0]?.count || 0);
-      } catch {}
-
-      try {
-        const staffRes = await client.query(`SELECT count(*) as total, count(*) FILTER (WHERE status = 'Active' OR is_available = true) as active_count FROM public.staff;`);
-        totalStaffCount = Number(staffRes.rows[0]?.total || 0);
-        activeStaffCount = Number(staffRes.rows[0]?.active_count || 0);
-      } catch {}
-
-      try {
-        const poRes = await client.query(`SELECT COALESCE(sum(produced_quantity), 0) as produced FROM public.production_orders;`);
-        totalProducedOrders = Number(poRes.rows[0]?.produced || 0);
-      } catch {}
-
-      const totalProduced = Number(tele.total_produced || 0) || totalProducedOrders || totalActual || 0;
-
-      const oeeCalc = calculateOEE({
-        plannedProductionMinutes: 480,
-        downtimeMinutes: 0,
-        idealCycleTimeSeconds: 0.24,
-        totalUnitsProduced: totalProduced,
-        goodUnitsProduced: Math.max(0, totalProduced - Number(tele.total_scrap || 0)),
-      });
-
-      const oeeOverall = totalProduced > 0 ? oeeCalc.overallOEEPercent : "0.0";
-      const oeeAvail = totalProduced > 0 ? oeeCalc.availabilityPercent : "0";
-      const oeePerf = totalProduced > 0 ? oeeCalc.performancePercent : "0";
-      const oeeQual = totalProduced > 0 ? oeeCalc.qualityPercent : "0";
+      const oee = await computeTodayOee(tId, scope);
+      const passRate = Number(ccp.total) > 0 ? (Number(ccp.passed) / Number(ccp.total)) * 100 : null;
+      const mtbf = Number(failures.n) > 0 && Number(assetCount.c) > 0
+        ? Math.max(0, (Number(assetCount.c) * 30 * 24 - Number(failures.mins) / 60) / Number(failures.n))
+        : null;
+      const f1 = (n: number | null) => (n === null ? "N/A" : n.toFixed(1));
+      const level = (n: number | null, good: number, warn: number) => (n === null ? "neutral" : n >= good ? "positive" : n >= warn ? "warning" : "negative");
 
       const pillars = {
         hbPacing: {
-          value: totalActual > 0 ? `${totalActual.toLocaleString()}` : "0",
-          unit: totalTarget > 0 ? `/ ${totalTarget.toLocaleString()} units` : "/ 0 units",
-          trend: totalTarget > 0 ? `Delta: ${netVariance > 0 ? '+' : ''}${netVariance} units (${((totalActual / totalTarget) * 100).toFixed(1)}% pacing)` : "0 units logged in DB",
-          status: "positive"
+          value: totalActual.toLocaleString(),
+          unit: `/ ${totalTarget.toLocaleString()} units`,
+          trend: totalTarget > 0 ? `Delta: ${netVariance > 0 ? "+" : ""}${netVariance} units (${((totalActual / totalTarget) * 100).toFixed(1)}% pacing)` : "No hour-by-hour data logged today",
+          status: totalTarget === 0 ? "neutral" : netVariance >= 0 ? "positive" : "warning",
         },
         oeeScore: {
-          value: `${oeeOverall}%`,
+          value: oee.oee === null ? "N/A" : `${oee.oee}%`,
           unit: "Overall",
-          trend: `A: ${oeeAvail}% • P: ${oeePerf}% • Q: ${oeeQual}%`,
-          status: "positive"
+          trend: `A: ${f1(oee.availability)}% • P: ${f1(oee.performance)}% • Q: ${f1(oee.quality)}%`,
+          status: level(oee.oee, 85, 65),
         },
         productionOutput: {
-          value: `${totalProduced.toLocaleString()}`,
-          unit: "Units Produced",
-          trend: totalProduced > 0 ? "Live production total from DB" : "0 units produced in DB",
-          status: totalProduced > 0 ? "positive" : "neutral"
+          value: oee.produced.toLocaleString(),
+          unit: "Units Produced Today",
+          trend: `${oee.runMinutes} run min • ${oee.downtimeMinutes} downtime min`,
+          status: oee.produced > 0 ? "positive" : "neutral",
         },
         qualityYield: {
-          value: realPassRate !== null ? `${realPassRate.toFixed(1)}%` : (activeHoldsCount === 0 ? "100.0%" : `${Math.max(0, 100 - activeHoldsCount * 5).toFixed(1)}%`),
-          unit: "Pass Rate",
-          trend: `${activeHoldsCount} active lot holds in DB`,
-          status: activeHoldsCount > 0 ? "warning" : "positive"
+          value: passRate === null ? "N/A" : `${passRate.toFixed(1)}%`,
+          unit: "CCP Pass Rate (7 days)",
+          trend: `${Number(holds.c || 0)} active quality holds`,
+          status: Number(holds.c || 0) > 0 ? "warning" : level(passRate, 98, 90),
         },
         labourStaffing: {
-          value: totalStaffCount > 0 ? `${Math.round((activeStaffCount / totalStaffCount) * 100)}%` : "0%",
-          unit: `${activeStaffCount} / ${totalStaffCount} Present`,
-          trend: `${activeStaffCount} Active Staff in DB`,
-          status: "positive"
+          value: Number(staffRow.total) > 0 ? `${Math.round((Number(staffRow.active) / Number(staffRow.total)) * 100)}%` : "N/A",
+          unit: `${Number(staffRow.active || 0)} / ${Number(staffRow.total || 0)} Present`,
+          trend: `${Number(staffRow.active || 0)} available staff`,
+          status: Number(staffRow.total) > 0 ? level((Number(staffRow.active) / Number(staffRow.total)) * 100, 90, 75) : "neutral",
         },
         maintenanceMtbf: {
-          value: avgMtbfHours > 0 ? avgMtbfHours.toFixed(1) : "0.0",
-          unit: "hrs MTBF",
-          trend: `${pendingWOCount} Active Work Orders in DB`,
-          status: "positive"
+          value: mtbf === null ? "N/A" : mtbf.toFixed(1),
+          unit: "hrs MTBF (30 days)",
+          trend: `${Number(wos.c || 0)} open work orders`,
+          status: Number(wos.c || 0) > 0 ? "warning" : "positive",
         },
         materialStockHealth: {
-          value: `${totalLotsCount} Lots`,
+          value: `${Number(lots.active || 0)} Lots`,
           unit: "Active Lots",
-          trend: `${totalLotsCount > 0 ? 'Stock available' : '0 Stockout Alerts'}`,
-          status: "positive"
+          trend: `${Number(lots.expired || 0)} expired lot(s) with stock`,
+          status: Number(lots.expired || 0) > 0 ? "warning" : "positive",
         },
         scheduleRecovery: {
-          value: netVariance >= 0 ? "On Schedule" : `${Math.abs(netVariance)} Behind`,
+          value: totalTarget === 0 ? "No data" : netVariance >= 0 ? "On Schedule" : `${Math.abs(netVariance)} Behind`,
           unit: "Shift Status",
-          trend: netVariance >= 0 ? "Pacing nominal" : "Catch-up strategy required",
-          status: netVariance >= 0 ? "positive" : "warning"
+          trend: totalTarget === 0 ? "No hour-by-hour data logged today" : netVariance >= 0 ? "Pacing nominal" : "Catch-up strategy required",
+          status: totalTarget === 0 ? "neutral" : netVariance >= 0 ? "positive" : "warning",
         },
         riskRadar: {
           value: p1Count > 0 ? "High Risk" : "Low / Guarded",
           unit: "Risk Level",
-          trend: `${p1Count} P1 Exceptions in DB`,
-          status: p1Count > 0 ? "warning" : "positive"
+          trend: `${p1Count} P1 exceptions open`,
+          status: p1Count > 0 ? "warning" : "positive",
         },
       };
 
-      let lineStatuses: any[] = [];
-      let todayScrapUnits = 0;
-      let todayDowntimeMins = 0;
+      const lsRes = await client.query(
+        `SELECT pl.id, pl.name, pl.code, pl.line_type as "lineType", pl.nominal_speed_bpm as "targetSpeed",
+                po.order_number as "activeOrder", po.status as "orderStatus",
+                po.produced_quantity as "producedQty", po.target_quantity as "targetQty"
+           FROM production_lines pl
+           LEFT JOIN LATERAL (
+             SELECT order_number, status, produced_quantity, target_quantity
+               FROM production_orders
+              WHERE line_id = pl.id AND tenant_id = $1
+                AND UPPER(status) NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED', 'RELEASED_TO_WAREHOUSE')
+              ORDER BY CASE WHEN UPPER(status) IN ('RUNNING','IN_PROGRESS') THEN 1 ELSE 2 END, updated_at DESC
+              LIMIT 1
+           ) po ON true
+          WHERE pl.tenant_id = $1 AND ($2::text IS NULL OR pl.plant_id::text = $2::text)
+          ORDER BY pl.name ASC`,
+        P
+      );
+      const lineStatuses = lsRes.rows.map((r: any) => {
+        const produced = Number(r.producedQty || 0);
+        const target = Number(r.targetQty || 0);
+        return {
+          id: r.id,
+          name: r.name,
+          code: r.code,
+          lineType: r.lineType || "LINE",
+          targetSpeed: Number(r.targetSpeed || 0),
+          activeOrder: r.activeOrder || null,
+          status: r.orderStatus || "IDLE",
+          progressPct: target > 0 ? Math.min(100, Math.round((produced / target) * 100)) : 0,
+        };
+      });
 
-      try {
-        const lsRes = await client.query(`
-          SELECT pl.id, pl.name, pl.code, pl.line_type as "lineType", pl.nominal_speed_bpm as "targetSpeed",
-                 po.order_number as "activeOrder", po.status as "orderStatus",
-                 po.produced_quantity as "producedQty", po.target_quantity as "targetQty"
-          FROM public.production_lines pl
-          LEFT JOIN LATERAL (
-            SELECT order_number, status, produced_quantity, target_quantity
-            FROM public.production_orders
-            WHERE line_id = pl.id AND UPPER(status) NOT IN ('COMPLETED', 'CANCELLED')
-            ORDER BY CASE WHEN UPPER(status) = 'RUNNING' THEN 1 ELSE 2 END, updated_at DESC
-            LIMIT 1
-          ) po ON true
-          ORDER BY pl.name ASC
-        `);
-        lineStatuses = lsRes.rows.map((r: any) => {
-          const produced = Number(r.producedQty || 0);
-          const target = Number(r.targetQty || 0);
-          return {
-            id: r.id,
-            name: r.name,
-            code: r.code,
-            lineType: r.lineType || "LINE",
-            targetSpeed: Number(r.targetSpeed || 0),
-            activeOrder: r.activeOrder || null,
-            status: r.orderStatus || "IDLE",
-            progressPct: target > 0 ? Math.min(100, Math.round((produced / target) * 100)) : 0,
-          };
-        });
-      } catch {}
-
-      try {
-        const scRes = await client.query(`SELECT COALESCE(SUM(scrap_quantity), 0)::int as scrap FROM public.production_orders`);
-        todayScrapUnits = Number(scRes.rows[0]?.scrap || 0);
-      } catch {}
-
-      try {
-        const dtRes = await client.query(`SELECT COALESCE(SUM(duration_minutes), 0)::int as mins FROM public.downtime_logs WHERE start_time >= CURRENT_DATE`);
-        todayDowntimeMins = Number(dtRes.rows[0]?.mins || 0);
-      } catch {}
-
+      const plantRow = scope ? (await client.query(`SELECT code FROM plants WHERE id = $1`, [scope])).rows[0] : null;
       return {
-        plantCode: plantId || "PLT-MEAT-01",
+        plantCode: plantRow?.code || "ALL",
         plantStatus: "LIVE",
         hbSummary,
         pillars,
+        oee,
         hourlyLedger,
         processingMachines,
         packagingMachines,
@@ -1531,8 +2256,8 @@ export class DashboardsService {
         recentExceptions: exDetailRes.rows,
         lineStatuses,
         todayLossSummary: {
-          scrapUnits: todayScrapUnits,
-          downtimeMins: todayDowntimeMins,
+          scrapUnits: Number(todayLoss.scrap || 0),
+          downtimeMins: Number(todayDown.mins || 0),
         },
       };
     } finally {
@@ -1540,16 +2265,44 @@ export class DashboardsService {
     }
   }
 
-  async getExecutiveKPIs(plantId?: string) {
+  async getExecutiveKPIs(tenantId: string, plantId?: string) {
+    const tId = requireTenantId(tenantId);
+    const scope = await dashboardPlantScope(tId, plantId);
+    const P = [tId, scope];
+    const plantFilter = "($2::text IS NULL OR plant_id::text = $2::text)";
+    const one = async (text: string) => (await pool.query(text, P)).rows[0] || {};
+
+    const otif = await one(`
+      SELECT COUNT(*) FILTER (WHERE sh.dispatch_date::date <= co.requested_date::date)::int AS on_time, COUNT(*)::int AS total
+        FROM shipment_orders sh JOIN customer_orders co ON co.tenant_id = sh.tenant_id AND co.order_number = sh.order_number
+       WHERE sh.tenant_id = $1 AND ($2::text IS NULL OR sh.plant_id::text = $2::text)
+         AND sh.dispatch_date IS NOT NULL AND co.requested_date IS NOT NULL AND sh.dispatch_date >= NOW() - INTERVAL '30 days'`);
+    const fpy = await one(`
+      SELECT COUNT(*) FILTER (WHERE r.disposition = 'RELEASED' AND NOT EXISTS (SELECT 1 FROM quality_holds h WHERE h.batch_id = r.batch_id))::int AS fp, COUNT(*)::int AS n
+        FROM qa_releases r WHERE r.tenant_id = $1 AND ($2::text IS NULL OR r.plant_id::text = $2::text) AND r.released_at >= NOW() - INTERVAL '30 days'`);
+    const oee = await computeTodayOee(tId, scope);
+    void plantFilter;
+
+    const kpi = (id: string, title: string, category: string, value: number | null, unit: string, note?: string) => ({
+      id,
+      title,
+      category,
+      current: value === null ? "N/A" : `${value.toFixed(1)}${unit}`,
+      target: "Not set",
+      variance: "N/A",
+      status: value === null ? (note || "No data") : "Measured",
+      isPositive: value !== null,
+    });
     return [
-      { id: "kpi-1", title: "OTIF Customer Delivery", category: "Supply Chain", current: "98.6%", target: "98.0%", variance: "+0.6%", status: "Achieved", isPositive: true },
-      { id: "kpi-2", title: "Plant Unit Conversion Cost", category: "Financial", current: "$0.082/unit", target: "$0.085/unit", variance: "-$0.003", status: "Achieved", isPositive: true },
-      { id: "kpi-3", title: "First-Pass Quality Yield", category: "Quality", current: "99.2%", target: "99.0%", variance: "+0.2%", status: "Achieved", isPositive: true },
-      { id: "kpi-4", title: "Overall Equipment Effectiveness (OEE)", category: "Manufacturing", current: "86.4%", target: "85.0%", variance: "+1.4%", status: "Achieved", isPositive: true },
-      { id: "kpi-5", title: "Energy Intensity (kWh/kL)", category: "Sustainability", current: "14.2 kWh", target: "15.0 kWh", variance: "-0.8 kWh", status: "Achieved", isPositive: true },
-      { id: "kpi-6", title: "Lost Time Injury Frequency (LTIFR)", category: "Safety", current: "0.00", target: "0.00", variance: "0.00", status: "Achieved", isPositive: true }
+      kpi("kpi-1", "OTIF Customer Delivery (30 days)", "Supply Chain", Number(otif.total) > 0 ? (Number(otif.on_time) / Number(otif.total)) * 100 : null, "%"),
+      kpi("kpi-2", "Plant Unit Conversion Cost", "Financial", null, "", "Requires labour/machine cost records"),
+      kpi("kpi-3", "First-Pass Quality Yield (30 days)", "Quality", Number(fpy.n) > 0 ? (Number(fpy.fp) / Number(fpy.n)) * 100 : null, "%"),
+      kpi("kpi-4", "Overall Equipment Effectiveness (today)", "Manufacturing", oee.oee, "%", "Requires run time, rated speed and output"),
+      kpi("kpi-5", "Energy Intensity", "Sustainability", null, "", "Energy metering not connected"),
+      kpi("kpi-6", "Lost Time Injury Frequency (LTIFR)", "Safety", null, "", "Safety incidents not recorded"),
     ];
   }
+
 
   // ─── Staffing & Roster Allocation ──────────────────────────────────────────
   async getStaffingRoster(tenantId: string) {
@@ -1581,7 +2334,7 @@ export class DashboardsService {
   async addStaffOperator(tenantId: string, payload: { name: string; role?: string; station?: string; cert?: string }) {
     const validTenant = requireTenantId(tenantId);
     try {
-      const empCode = `EMP-${Math.floor(1000 + Math.random() * 9000)}`;
+      const empCode = `EMP-${randomUUID().slice(0, 8).toUpperCase()}`;
       const certsJson = JSON.stringify({
         activeStation: payload.station || "Line Station 1",
         skills: payload.cert ? [payload.cert] : ["Certified Operator"],
@@ -1624,35 +2377,239 @@ export class DashboardsService {
     }
   }
 
-  async swapStaffingStations(tenantId: string, payload: { op1Id: number; op2Id: number }) {
+  private async resolveTenantStaffOrUser(tenantId: string, ref?: string | number) {
+    const cleanRef = String(ref ?? "").trim();
+    if (!cleanRef) {
+      throw new ValidationError("Operator id is required.");
+    }
+
+    const staffCond = isValidUuid(cleanRef)
+      ? and(eq(staff.tenantId, tenantId), or(eq(staff.id, cleanRef), eq(staff.employeeCode, cleanRef)))
+      : and(eq(staff.tenantId, tenantId), eq(staff.employeeCode, cleanRef));
+    const [staffRow] = await db.select().from(staff).where(staffCond).limit(1);
+    if (staffRow) {
+      return { id: staffRow.id, name: staffRow.name, code: staffRow.employeeCode, plantId: staffRow.plantId || null };
+    }
+
+    if (isValidUuid(cleanRef)) {
+      const [userRow] = await db
+        .select()
+        .from(users)
+        .where(and(eq(users.tenantId, tenantId), eq(users.id, cleanRef)))
+        .limit(1);
+      if (userRow) {
+        const fullName = [userRow.firstName, userRow.lastName].filter(Boolean).join(" ") || userRow.email;
+        return { id: userRow.id, name: fullName, code: null, plantId: userRow.plantId || null };
+      }
+    }
+
+    throw new NotFoundError("Staff", `Operator "${cleanRef}" not found in your organization.`);
+  }
+
+  async swapStaffingStations(
+    tenantId: string,
+    payload: { op1Id?: string | number; op2Id?: string | number; station1?: string; station2?: string; lineId?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    if (!payload?.op1Id || !payload?.op2Id) {
+      throw new ValidationError("op1Id and op2Id are required.");
+    }
+    if (String(payload.op1Id).trim() === String(payload.op2Id).trim()) {
+      throw new ValidationError("op1Id and op2Id must be different operators.");
+    }
+
+    const [op1, op2] = await Promise.all([
+      this.resolveTenantStaffOrUser(validTenant, payload.op1Id),
+      this.resolveTenantStaffOrUser(validTenant, payload.op2Id),
+    ]);
+
+    const line = payload?.lineId ? await this.resolveTenantLine(validTenant, payload.lineId) : null;
+
+    const [auditRow] = await db
+      .insert(auditLogs)
+      .values({
+        tenantId: validTenant,
+        plantId: line?.plantId || op1.plantId || null,
+        userId: actor?.userId && isValidUuid(actor.userId) ? actor.userId : null,
+        action: "STAFFING_SWAP",
+        entityType: "STAFFING",
+        entityId: String(op1.id),
+        newValues: {
+          op1Id: op1.id,
+          op1Name: op1.name,
+          op2Id: op2.id,
+          op2Name: op2.name,
+          fromStation: payload.station1 || null,
+          toStation: payload.station2 || null,
+          lineId: line?.id || null,
+          user: actor?.name || actor?.email || null,
+        },
+      })
+      .returning({ id: auditLogs.id });
+
     return {
-      message: `Station assignment successfully swapped between operators #${payload.op1Id} and #${payload.op2Id}.`,
-      op1Id: payload.op1Id,
-      op2Id: payload.op2Id,
+      id: auditRow.id,
+      auditId: auditRow.id,
+      op1Id: op1.id,
+      op2Id: op2.id,
+      message: `Station assignment swapped between ${op1.name} and ${op2.name}.`,
     };
   }
 
-  async requestReliefOperator(tenantId: string, payload: { lineId?: string; reason?: string }) {
+  async requestReliefOperator(
+    tenantId: string,
+    payload: { lineId?: string; reason?: string; operatorId?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    const line = await this.resolveTenantLine(validTenant, payload?.lineId);
+    if (payload?.operatorId) {
+      await this.resolveTenantStaffOrUser(validTenant, payload.operatorId);
+    }
+
+    const approvalId = randomUUID();
+    const approvalCode = `REL-${approvalId.slice(0, 8).toUpperCase()}`;
+    const details = `Relief operator requested for line ${line.code} (${line.name})${payload?.reason ? `: ${payload.reason}` : ""}`;
+
+    await db.insert(shiftApprovals).values({
+      id: approvalId,
+      tenantId: validTenant,
+      plantId: line.plantId ? String(line.plantId) : "PLT-01",
+      approvalCode,
+      type: "RELIEF_REQUEST",
+      details,
+      status: "PENDING",
+      requestedBy: actor?.name || actor?.email || "Line Lead",
+    });
+
+    const [notifRow] = await db
+      .insert(notifications)
+      .values({
+        tenantId: validTenant,
+        plantId: line.plantId || null,
+        title: `Relief Operator Request — ${line.code}`,
+        message: details,
+        category: "STAFFING",
+        severity: "MEDIUM",
+        targetRole: "SUPERVISOR",
+        isRead: false,
+        linkUrl: "/supervisor/approvals",
+      })
+      .returning({ id: notifications.id });
+
     return {
-      message: `Relief operator request dispatched to Supervisor & Shift HR for Line 1 rotation.`,
+      id: approvalId,
+      approvalCode,
+      notificationId: notifRow?.id || null,
+      lineId: line.id,
+      lineCode: line.code,
+      status: "PENDING",
       requestedAt: new Date().toISOString(),
-      status: "DISPATCHED"
+      message: `Relief operator request dispatched to Supervisor for ${line.code}.`,
     };
   }
 
-  async reassignOperatorStation(tenantId: string, id: string | number, payload: { newStation: string }) {
+  async reassignOperatorStation(
+    tenantId: string,
+    id: string | number,
+    payload: { newStation?: string; fromStation?: string; lineId?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    const newStation = String(payload?.newStation || "").trim();
+    if (!newStation) {
+      throw new ValidationError("newStation is required.");
+    }
+
+    const op = await this.resolveTenantStaffOrUser(validTenant, id);
+    const line = payload?.lineId ? await this.resolveTenantLine(validTenant, payload.lineId) : null;
+
+    // Update today's matching labour_allocations row if one exists for this tenant & line/station
+    await db.execute(sql`
+      UPDATE public.labour_allocations
+      SET line = ${newStation}, updated_at = NOW()
+      WHERE tenant_id = ${validTenant}::uuid
+        AND created_at::date = CURRENT_DATE
+        AND (${line ? sql`line_id = ${String(line.id)}` : sql`line = ${payload?.fromStation || newStation}`})
+    `);
+
+    const [auditRow] = await db
+      .insert(auditLogs)
+      .values({
+        tenantId: validTenant,
+        plantId: line?.plantId || op.plantId || null,
+        userId: actor?.userId && isValidUuid(actor.userId) ? actor.userId : null,
+        action: "OPERATOR_REASSIGNED",
+        entityType: "STAFFING",
+        entityId: String(op.id),
+        newValues: {
+          operatorId: op.id,
+          operatorName: op.name,
+          fromStation: payload?.fromStation || null,
+          toStation: newStation,
+          lineId: line?.id || null,
+          user: actor?.name || actor?.email || null,
+        },
+      })
+      .returning({ id: auditLogs.id });
+
     return {
-      message: `Operator #${id} station reassigned to ${payload.newStation}.`,
-      operatorId: id,
-      newStation: payload.newStation
+      id: auditRow.id,
+      auditId: auditRow.id,
+      operatorId: op.id,
+      newStation,
+      message: `${op.name} reassigned to ${newStation}.`,
     };
   }
 
-  async requestOperatorReplacement(tenantId: string, id: string | number, payload: { reason?: string }) {
+  async requestOperatorReplacement(
+    tenantId: string,
+    id: string | number,
+    payload: { lineId?: string; reason?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    const op = await this.resolveTenantStaffOrUser(validTenant, id);
+    const line = payload?.lineId ? await this.resolveTenantLine(validTenant, payload.lineId) : null;
+
+    const approvalId = randomUUID();
+    const approvalCode = `REP-${approvalId.slice(0, 8).toUpperCase()}`;
+    const details = `Replacement requested for ${op.name}${line ? ` on ${line.code}` : ""}${payload?.reason ? `: ${payload.reason}` : ""}`;
+
+    await db.insert(shiftApprovals).values({
+      id: approvalId,
+      tenantId: validTenant,
+      plantId: line?.plantId ? String(line.plantId) : op.plantId ? String(op.plantId) : "PLT-01",
+      approvalCode,
+      type: "REPLACEMENT_REQUEST",
+      details,
+      status: "PENDING",
+      requestedBy: actor?.name || actor?.email || "Line Lead",
+    });
+
+    const [notifRow] = await db
+      .insert(notifications)
+      .values({
+        tenantId: validTenant,
+        plantId: line?.plantId || op.plantId || null,
+        title: `Operator Replacement Request — ${op.name}`,
+        message: details,
+        category: "STAFFING",
+        severity: "MEDIUM",
+        targetRole: "SUPERVISOR",
+        isRead: false,
+        linkUrl: "/supervisor/approvals",
+      })
+      .returning({ id: notifications.id });
+
     return {
-      message: `Replacement request generated for Operator #${id}. Shift Supervisor notified.`,
-      operatorId: id,
-      status: "PENDING_APPROVAL"
+      id: approvalId,
+      approvalCode,
+      notificationId: notifRow?.id || null,
+      operatorId: op.id,
+      status: "PENDING",
+      message: `Replacement request generated for ${op.name}. Shift Supervisor notified.`,
     };
   }
 
@@ -1708,184 +2665,195 @@ export class DashboardsService {
     };
   }
 
-  async simulateRecoverySpeed(tenantId: string, payload: { remainingHours: number; targetOutput: number; actualProduced: number }) {
-    const remaining = Math.max(0, (payload.targetOutput || 24000) - (payload.actualProduced || 18950));
-    const calculatedBPM = Math.round(remaining / ((payload.remainingHours || 3.5) * 60)) || 0;
+  async simulateRecoverySpeed(tenantId: string, payload: { remainingHours?: number; targetOutput?: number; actualProduced?: number }) {
+    requireTenantId(tenantId);
+    const target = Number(payload?.targetOutput);
+    const produced = Number(payload?.actualProduced);
+    const hours = Number(payload?.remainingHours);
+    if (!Number.isFinite(target) || target < 0) throw new ValidationError("Target output is required.");
+    if (!Number.isFinite(produced) || produced < 0) throw new ValidationError("Actual produced quantity is required.");
+    if (!Number.isFinite(hours) || hours <= 0) throw new ValidationError("Remaining hours must be greater than 0.");
+    const remaining = Math.max(0, target - produced);
+    const calculatedBPM = Math.ceil(remaining / (hours * 60));
     return {
       remainingQuantity: remaining,
-      simulatedHours: payload.remainingHours,
+      simulatedHours: hours,
       requiredBPM: calculatedBPM,
-      message: `Simulation calculated: ${calculatedBPM} BPM required for ${payload.remainingHours} hours remaining.`
+      message: `${calculatedBPM} units/min needed to make ${remaining.toLocaleString()} more in ${hours} h.`,
     };
   }
 
-  async applyTargetOverride(tenantId: string, payload: { orderNumber?: string; overrideTarget: number; calculatedRecoveryBPM: number; reason?: string }) {
-    const validTenant = requireTenantId(tenantId);
-    try {
-      if (payload.orderNumber) {
-        await db.execute(sql`
-          UPDATE production_orders
-          SET target_quantity = ${payload.overrideTarget}, updated_at = NOW()
-          WHERE order_number = ${payload.orderNumber} AND tenant_id = ${validTenant}
-        `);
-      } else {
-        await db.execute(sql`
-          UPDATE production_orders
-          SET target_quantity = ${payload.overrideTarget}, updated_at = NOW()
-          WHERE tenant_id = ${validTenant}
-        `);
-      }
-    } catch (e: any) {
-      console.warn("[applyTargetOverride] DB update notice:", e.message);
+  private async findOrderForOverride(tid: string, orderNumber?: string) {
+    const ref = String(orderNumber || "").trim();
+    if (!ref) throw new ValidationError("The production order number is required.");
+    const row = (await opRows(
+      `SELECT id, order_number, target_quantity, status FROM public.production_orders WHERE tenant_id = $1 AND order_number = $2 LIMIT 1`,
+      [tid, ref]
+    ))[0];
+    if (!row) throw new NotFoundError("Production order", `Production order "${ref}" was not found for this company`);
+    if (["COMPLETED", "CANCELLED", "CLOSED"].includes(String(row.status || "").toUpperCase())) {
+      throw new BusinessRuleError(`Order ${row.order_number} is ${row.status}; its target can no longer change.`);
     }
+    return row;
+  }
 
+  async applyTargetOverride(tenantId: string, payload: { orderNumber?: string; overrideTarget?: number; calculatedRecoveryBPM?: number; reason?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const target = Number(payload?.overrideTarget);
+    if (!Number.isFinite(target) || target <= 0) throw new ValidationError("Override target must be greater than 0.");
+    const reason = String(payload?.reason || "").trim();
+    if (!reason) throw new ValidationError("A reason for the target override is required.");
+    const order = await this.findOrderForOverride(tid, payload?.orderNumber);
+    await pool.query(`UPDATE public.production_orders SET target_quantity = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, [order.id, tid, target]);
+    await writeOperatorAudit(tid, userId, "PRODUCTION_TARGET_OVERRIDE", "production_order", order.id, {
+      orderNumber: order.order_number, previousTarget: Number(order.target_quantity), overrideTarget: target, reason,
+      calculatedRecoveryBPM: payload?.calculatedRecoveryBPM ?? null,
+    });
     return {
-      message: `Production target override of ${payload.overrideTarget?.toLocaleString()} applied. New recovery pace: ${payload.calculatedRecoveryBPM} BPM.`,
-      overrideTarget: payload.overrideTarget,
-      calculatedRecoveryBPM: payload.calculatedRecoveryBPM,
-      reason: payload.reason || "Shift Downtime Catch-up",
-      appliedAt: new Date().toISOString()
+      message: `Target of ${order.order_number} changed from ${Number(order.target_quantity).toLocaleString()} to ${target.toLocaleString()}.`,
+      orderNumber: order.order_number,
+      previousTarget: Number(order.target_quantity),
+      overrideTarget: target,
+      calculatedRecoveryBPM: payload?.calculatedRecoveryBPM ?? null,
+      reason,
+      appliedAt: new Date().toISOString(),
     };
   }
 
-  async resetTargetOverride(tenantId: string, payload: { orderNumber?: string }) {
-    return {
-      message: "Target override reset to standard master schedule target of 24,000 units.",
-      targetQuantity: 24000
-    };
+  async resetTargetOverride(tenantId: string, payload: { orderNumber?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const order = await this.findOrderForOverride(tid, payload?.orderNumber);
+    // The original target is the one recorded before the first override that is still in effect.
+    const hist = await opRows(
+      `SELECT action, new_values FROM public.audit_logs
+        WHERE tenant_id = $1 AND entity_id = $2 AND action IN ('PRODUCTION_TARGET_OVERRIDE', 'PRODUCTION_TARGET_RESET')
+        ORDER BY created_at DESC`,
+      [tid, order.id]
+    );
+    const sinceReset: any[] = [];
+    for (const h of hist) { if (h.action === "PRODUCTION_TARGET_RESET") break; sinceReset.push(h); }
+    if (!sinceReset.length) throw new BusinessRuleError(`Order ${order.order_number} has no active target override to reset.`);
+    const vals = typeof sinceReset[sinceReset.length - 1].new_values === "string" ? JSON.parse(sinceReset[sinceReset.length - 1].new_values) : sinceReset[sinceReset.length - 1].new_values;
+    const original = Number(vals?.previousTarget);
+    if (!Number.isFinite(original) || original <= 0) throw new BusinessRuleError("The original target of this order was not recorded.");
+    await pool.query(`UPDATE public.production_orders SET target_quantity = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, [order.id, tid, original]);
+    await writeOperatorAudit(tid, userId, "PRODUCTION_TARGET_RESET", "production_order", order.id, {
+      orderNumber: order.order_number, previousTarget: Number(order.target_quantity), restoredTarget: original,
+    });
+    return { message: `Target of ${order.order_number} restored to ${original.toLocaleString()}.`, orderNumber: order.order_number, targetQuantity: original };
   }
 
   // ─── Schedule Recovery Management ──────────────────────────────────────────
-  async getRecoveryStatus(tenantId: string) {
-    const validTenant = requireTenantId(tenantId);
-    let deficitUnits = 0;
-    let reason = "No active line breakdown. Production running on schedule.";
-
-    // 1. Get Production Deficit
-    try {
-      const orderRes = await db.execute(sql`
-        SELECT target_quantity, produced_quantity FROM production_orders
-        WHERE status IN ('Running', 'RUNNING', 'Scheduled', 'SCHEDULED')
-        ORDER BY created_at DESC LIMIT 1
-      `);
-      if (orderRes.rows && orderRes.rows[0]) {
-        const row = orderRes.rows[0] as any;
-        const target = Number(row.target_quantity) || 0;
-        const produced = Number(row.produced_quantity) || 0;
-        deficitUnits = Math.max(0, target - produced);
-      }
-    } catch (e: any) {
-      console.warn("[getRecoveryStatus] orderRes warning:", e.message);
-    }
-
-    // 2. Get Recent Downtime Reason
-    try {
-      const downtimeRes = await db.execute(sql`
-        SELECT reason_code, comments FROM downtime_logs
-        ORDER BY start_time DESC LIMIT 1
-      `);
-      if (downtimeRes.rows && downtimeRes.rows[0]) {
-        const dt = downtimeRes.rows[0] as any;
-        reason = `Breakdown reason: ${dt.reason_code || dt.comments || 'Downtime logged'}`;
-      }
-    } catch (e: any) {
-      console.warn("[getRecoveryStatus] downtimeRes warning:", e.message);
-    }
-
-    // 3. Get Recovery Countermeasures & Logs from pm_recovery_plans
-    let countermeasures: any[] = [];
-    let logs: any[] = [];
-
-    try {
-      const plansRes = await db.execute(sql`
-        SELECT id, scenario_name, type, projected_recovery_units, status, created_at
-        FROM pm_recovery_plans
-        ORDER BY created_at DESC LIMIT 20
-      `);
-
-      countermeasures = (plansRes.rows || []).map((p: any) => ({
-        id: p.id,
-        name: p.scenario_name || "Recovery Action",
-        type: p.type || "Speed Increase",
-        expectedRecovery: `+${(Number(p.projected_recovery_units) || 0).toLocaleString()} units`,
-        active: p.status === 'ACTIVE' || p.status === 'AUTHORIZED'
-      }));
-
-      logs = (plansRes.rows || []).filter((p: any) => p.status === 'ACTIVE' || p.status === 'AUTHORIZED').map((p: any) => ({
-        time: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Recently",
-        countermeasure: p.scenario_name || "Recovery Action",
-        status: p.status || "Active"
-      }));
-    } catch (e: any) {
-      console.warn("[getRecoveryStatus] plansRes error:", e.message);
-    }
-
+  async getRecoveryStatus(tenantId: string, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const plant = user?.plantId && isValidUuid(user.plantId) ? user.plantId : null;
+    const order = (await opRows(
+      `SELECT order_number, target_quantity, produced_quantity, line_id
+         FROM public.production_orders
+        WHERE tenant_id = $1 AND ($2::uuid IS NULL OR plant_id = $2::uuid)
+          AND UPPER(status) IN ('RUNNING', 'IN_PROGRESS', 'RELEASED', 'SCHEDULED')
+        ORDER BY CASE WHEN UPPER(status) IN ('RUNNING', 'IN_PROGRESS') THEN 0 ELSE 1 END, planned_start ASC NULLS LAST
+        LIMIT 1`,
+      [tid, plant]
+    ))[0];
+    const deficitUnits = order ? Math.max(0, Number(order.target_quantity || 0) - Number(order.produced_quantity || 0)) : 0;
+    const dt = (await opRows(
+      `SELECT reason_code, category, comments FROM public.downtime_logs
+        WHERE tenant_id = $1 AND ($2::uuid IS NULL OR plant_id = $2::uuid) AND start_time >= date_trunc('day', NOW())
+        ORDER BY start_time DESC LIMIT 1`,
+      [tid, plant]
+    ))[0];
+    const plans = await opRows(
+      `SELECT id, scenario_name, type, projected_recovery_units, status, created_at, applied_at
+         FROM public.pm_recovery_plans
+        WHERE tenant_id = $1 AND COALESCE(status, '') <> 'DISMISSED'
+        ORDER BY created_at DESC LIMIT 20`,
+      [tid]
+    );
+    const isOn = (s: any) => s === "ACTIVE" || s === "AUTHORIZED";
     return {
+      orderNumber: order?.order_number || null,
       deficitUnits,
-      reason: deficitUnits > 0 ? reason : "Target baseline on track",
-      countermeasures,
-      logs
+      reason: deficitUnits > 0
+        ? (dt ? `Downtime today: ${dt.reason_code || dt.category || dt.comments}` : "Behind target (no downtime logged today)")
+        : (order ? "Target baseline on track" : "No active production order"),
+      countermeasures: plans.map((p: any) => ({
+        id: p.id,
+        name: p.scenario_name,
+        type: p.type,
+        status: p.status,
+        expectedRecovery: `+${(Number(p.projected_recovery_units) || 0).toLocaleString()} units`,
+        active: p.status === "ACTIVE",
+        authorized: isOn(p.status),
+      })),
+      logs: plans.filter((p: any) => isOn(p.status)).map((p: any) => ({
+        time: new Date(p.applied_at || p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        countermeasure: p.scenario_name,
+        status: p.status === "ACTIVE" ? "Active" : "Authorized",
+      })),
     };
   }
 
-  async activateCountermeasure(tenantId: string, id: string | number, payload: { name?: string }) {
-    const validTenant = requireTenantId(tenantId);
-    const newId = `ACT-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
-    try {
-      await db.insert(pmRecoveryPlans).values({
-        id: newId,
-        tenantId: validTenant,
-        plantId: "PLT-01",
-        scenarioName: payload.name || `Countermeasure #${id}`,
-        type: "Action Activated",
-        status: "ACTIVE",
-        projectedRecoveryUnits: 2500,
-        speedBoostPercent: "5",
-        overtimeHours: "0.5",
-        feasibilityPercent: "98",
-        estimatedCostUsd: "200.00",
-        createdAt: new Date(),
-      });
-    } catch (e: any) {
-      console.warn("Could not insert countermeasure activation into PostgreSQL:", e.message);
-    }
-
-    return {
-      message: `Recovery countermeasure activated: ${payload.name || id}`,
-      id: newId,
-      name: payload.name,
-      activatedAt: new Date().toISOString()
-    };
+  async activateCountermeasure(tenantId: string, id: string | number, payload: { name?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const plan = (await opRows(`SELECT id, scenario_name, status FROM public.pm_recovery_plans WHERE tenant_id = $1 AND id = $2`, [tid, String(id)]))[0];
+    if (!plan) throw new NotFoundError("Recovery countermeasure", `Recovery countermeasure "${id}" was not found for this company`);
+    if (plan.status === "ACTIVE") throw new BusinessRuleError(`"${plan.scenario_name}" is already active.`);
+    if (plan.status !== "AUTHORIZED") throw new BusinessRuleError(`"${plan.scenario_name}" is ${plan.status || "not authorized"}; the supervisor must authorize it before it can be activated.`);
+    await pool.query(`UPDATE public.pm_recovery_plans SET status = 'ACTIVE' WHERE id = $1 AND tenant_id = $2`, [plan.id, tid]);
+    await writeOperatorAudit(tid, userId, "RECOVERY_ACTION_ACTIVATED", "pm_recovery_plan", plan.id, { planId: plan.id, name: plan.scenario_name });
+    return { message: `Recovery countermeasure activated: ${plan.scenario_name}`, id: plan.id, name: plan.scenario_name, status: "ACTIVE", activatedAt: new Date().toISOString() };
   }
 
-  async submitRecoveryProposal(tenantId: string, payload: { lineId?: string; name?: string; type?: string; projectedRecoveryUnits?: number }) {
-    const validTenant = requireTenantId(tenantId);
-    const newId = `REC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
-    try {
-      await db.insert(pmRecoveryPlans).values({
-        id: newId,
-        tenantId: validTenant,
-        plantId: "PLT-01",
-        scenarioName: payload.name || "Line 1 Shift Deficit Speed Catch-up",
-        type: payload.type || "Speed Tune",
-        status: "PROPOSED",
-        projectedRecoveryUnits: payload.projectedRecoveryUnits || 2500,
-        speedBoostPercent: "5",
-        overtimeHours: "0.5",
-        feasibilityPercent: "95",
-        estimatedCostUsd: "450.00",
-        createdAt: new Date(),
+  async submitRecoveryProposal(tenantId: string, payload: any, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const plantId = await recoveryPlantRef(tid, user);
+    const by = user?.name || user?.email || "Line Lead";
+
+    // No action details: submit the current proposed actions as a package to the supervisor.
+    if (!String(payload?.name || payload?.scenarioName || "").trim()) {
+      const proposed = await opRows(
+        `SELECT id, scenario_name, projected_recovery_units FROM public.pm_recovery_plans WHERE tenant_id = $1 AND status = 'PROPOSED' ORDER BY created_at`,
+        [tid]
+      );
+      if (!proposed.length) throw new BusinessRuleError("There are no proposed recovery actions to submit. Add a recovery action first.");
+      const units = proposed.reduce((s: number, p: any) => s + Number(p.projected_recovery_units || 0), 0);
+      await notifyHandoff({
+        tenantId: tid,
+        plantId,
+        title: `Recovery plan submitted (${proposed.length} action${proposed.length > 1 ? "s" : ""})`,
+        message: `${by} submitted ${proposed.map((p: any) => p.scenario_name).join(", ")} (+${units.toLocaleString()} units) for authorization.`,
+        category: "PRODUCTION",
+        severity: "WARNING",
+        targetRole: "SUPERVISOR",
+        linkUrl: "/supervisor/recovery",
       });
-    } catch (e: any) {
-      console.warn("Could not insert recovery proposal into PostgreSQL:", e.message);
+      await writeOperatorAudit(tid, userId, "RECOVERY_PLAN_SUBMITTED", "pm_recovery_plan", null, { planIds: proposed.map((p: any) => p.id), units });
+      return { id: null, planIds: proposed.map((p: any) => p.id), message: `${proposed.length} recovery action(s) sent to the supervisor for authorization.`, submittedAt: new Date().toISOString(), status: "SUBMITTED" };
     }
 
-    return {
-      id: newId,
-      message: "Recovery plan package submitted to Supervisor's approval queue in PostgreSQL.",
-      submittedAt: new Date().toISOString(),
-      status: "SUBMITTED"
-    };
+    const v = recoveryPlanInput(payload);
+    const id = `REC-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const [row] = await db.insert(pmRecoveryPlans).values({
+      id,
+      tenantId: tid,
+      plantId,
+      scenarioName: v.name,
+      type: v.type,
+      status: "PROPOSED",
+      projectedRecoveryUnits: v.units,
+      speedBoostPercent: String(v.speedBoostPercent),
+      overtimeHours: String(v.overtimeHours),
+      feasibilityPercent: String(v.feasibilityPercent),
+      estimatedCostUsd: String(v.estimatedCostUsd),
+      createdAt: new Date(),
+    } as any).returning();
+    await writeOperatorAudit(tid, userId, "RECOVERY_ACTION_PROPOSED", "pm_recovery_plan", id, { planId: id, ...v });
+    return { id: row.id, name: row.scenarioName, message: `Recovery action "${v.name}" proposed for supervisor authorization.`, submittedAt: new Date().toISOString(), status: "PROPOSED" };
   }
 
   // ─── Escalations Console (P1 Control Tower) ─────────────────────────────────
@@ -1964,7 +2932,7 @@ export class DashboardsService {
       }
     }
 
-    const id = `EXC-2026-${Math.floor(100 + Math.random() * 900)}`;
+    const id = `EXC-2026-${randomUUID().slice(0, 8).toUpperCase()}`;
     const sev = ["P1", "P2", "P3", "P4"].includes((payload.severity || "").toUpperCase())
       ? payload.severity!.toUpperCase()
       : "P1";
@@ -2015,11 +2983,78 @@ export class DashboardsService {
     };
   }
 
-  async attachEscalationEvidence(tenantId: string, id: string, payload: { evidenceNote: string }) {
+  async attachEscalationEvidence(
+    tenantId: string,
+    id: string,
+    payload: { evidenceNote?: string; fileName?: string; fileUrl?: string },
+    actor?: { userId?: string; name?: string; email?: string }
+  ) {
+    const validTenant = requireTenantId(tenantId);
+    const cleanId = String(id || "").trim();
+    if (!cleanId) {
+      throw new ValidationError("Escalation id is required.");
+    }
+
+    const note = payload?.evidenceNote ? String(payload.evidenceNote).trim() : null;
+    const fileName = payload?.fileName ? String(payload.fileName).trim() : null;
+    const fileUrl = payload?.fileUrl ? String(payload.fileUrl).trim() : null;
+    if (!note && !fileName && !fileUrl) {
+      throw new ValidationError("Evidence note, fileName, or fileUrl is required.");
+    }
+
+    const [pmEsc] = await db
+      .select({ id: pmExceptions.id, plantId: pmExceptions.plantId })
+      .from(pmExceptions)
+      .where(and(eq(pmExceptions.tenantId, validTenant), eq(pmExceptions.id, cleanId)))
+      .limit(1);
+
+    let escFound = Boolean(pmEsc);
+    let plantId: string | null = pmEsc?.plantId && isValidUuid(pmEsc.plantId) ? pmEsc.plantId : null;
+    if (!escFound) {
+      const [commonEsc] = await db
+        .select({ id: exceptions.id, plantId: exceptions.plantId })
+        .from(exceptions)
+        .where(and(eq(exceptions.tenantId, validTenant), eq(exceptions.id, cleanId)))
+        .limit(1);
+      if (commonEsc) {
+        escFound = true;
+        plantId = commonEsc.plantId && isValidUuid(commonEsc.plantId) ? commonEsc.plantId : null;
+      }
+    }
+
+    if (!escFound) {
+      throw new NotFoundError("Escalation", `Escalation "${cleanId}" not found in your organization.`);
+    }
+
+    const evidenceId = randomUUID();
+    const [auditRow] = await db
+      .insert(auditLogs)
+      .values({
+        tenantId: validTenant,
+        plantId,
+        userId: actor?.userId && isValidUuid(actor.userId) ? actor.userId : null,
+        action: "ESCALATION_EVIDENCE_ATTACHED",
+        entityType: "ESCALATION",
+        entityId: cleanId,
+        newValues: {
+          evidenceId,
+          evidenceNote: note,
+          fileName,
+          fileUrl,
+          attachedAt: new Date().toISOString(),
+          user: actor?.name || actor?.email || null,
+        },
+      })
+      .returning({ id: auditLogs.id });
+
     return {
-      id,
-      evidenceNote: payload.evidenceNote,
-      message: `RCA 2.0 Evidence file attached to Escalation #${id}.`
+      id: auditRow.id,
+      evidenceId,
+      escalationId: cleanId,
+      evidenceNote: note,
+      fileName,
+      fileUrl,
+      message: `Evidence attached to Escalation #${cleanId}.`,
     };
   }
 
@@ -2218,107 +3253,26 @@ export class DashboardsService {
     return list;
   }
 
-  async getUserProfile(tenantId: string) {
-    const validTenant = requireTenantId(tenantId);
-    let certsList: any[] = [];
-    let userObj = {
-      id: "EMP-1048",
-      name: "Ayush Patel",
-      role: "Aseptic Line Lead",
-      email: "linelead@maintenx.com",
-      phone: "+91 98765-43210",
-      plant: "Plant 1 — Main Processing Facility",
-      shift: "Shift A (06:00 - 14:00)"
-    };
-
-    try {
-      const userRows = await db
-        .select()
-        .from(users)
-        .where(eq(users.email, "linelead@maintenx.com"))
-        .limit(1);
-
-      if (userRows && userRows[0]) {
-        const u = userRows[0];
-        userObj.id = `EMP-${u.id.substring(0, 4).toUpperCase()}`;
-        userObj.name = `${u.firstName} ${u.lastName}`.trim();
-        userObj.email = u.email;
-        if (u.phone) userObj.phone = u.phone;
-      }
-
-      // Query staff table for live skills/certifications
-      let staffRows = await db
-        .select()
-        .from(staff)
-        .where(sql`${staff.name} ILIKE ${'%' + userObj.name + '%'} OR ${staff.employeeCode} = 'EMP-1048' OR ${staff.employeeCode} = ${userObj.id}`)
-        .limit(1);
-
-      if (!staffRows || staffRows.length === 0) {
-        // Auto-seed line lead in public.staff table if not existing
-        const initialCerts = {
-          department: "Line Operations",
-          skills: ["Aseptic Bottling Line 1", "HACCP Level 3 Compliance", "PLC Machine Automation"],
-          skillDetails: [
-            { skillName: "Aseptic Bottling Line 1", category: "Machine Operation", skillLevel: "Expert", certification: "ISO 22000 Operator", expiry: "2028-06-30" },
-            { skillName: "HACCP Level 3 Compliance", category: "Quality & Safety", skillLevel: "Advanced", certification: "HACCP Level 3", expiry: "2027-12-31" },
-            { skillName: "PLC Machine Automation", category: "Maintenance", skillLevel: "Intermediate", certification: "Arc Flash NFPA 70E", expiry: "2027-10-15" }
-          ],
-          trainings: [
-            { program: "Annual HACCP & Plant Safety Refresher", status: "Completed", completionDate: "2026-08-10", expiryDate: "2027-08-10", certNo: "CERT-EMP-1048" }
-          ],
-          qualificationStatus: "Certified",
-          skillLevel: "Expert"
-        };
-        const [inserted] = await db.insert(staff).values({
-          tenantId: validTenant,
-          plantId: await resolvePlantId(validTenant),
-          employeeCode: "EMP-1048",
-          name: userObj.name || "Ayush Patel",
-          designation: "Aseptic Line Lead",
-          shiftCode: "Shift A",
-          isAvailable: true,
-          certifications: initialCerts
-        }).returning();
-        staffRows = [inserted];
-      }
-
-      if (staffRows && staffRows[0]) {
-        const s = staffRows[0];
-        certsList = this.parseStaffCertifications(s.certifications);
-      }
-    } catch (e: any) {
-      console.warn("getUserProfile DB error:", e.message);
-    }
-
+  private lineLeadProfileView(pr: SelfProfile) {
     return {
-      ...userObj,
-      certifications: certsList
+      id: pr.employeeId,
+      name: pr.name,
+      role: pr.title,
+      email: pr.email,
+      phone: pr.phone,
+      plant: pr.plant,
+      shift: pr.shift,
+      certifications: this.parseStaffCertifications(pr.certifications),
     };
   }
 
-  async updateUserProfile(tenantId: string, payload: any) {
-    try {
-      const nameParts = (payload.name || "Devang Patel").trim().split(" ");
-      const firstName = nameParts[0] || "Devang";
-      const lastName = nameParts.slice(1).join(" ") || "Patel";
+  async getUserProfile(tenantId: string, user?: OperatorUser) {
+    return this.lineLeadProfileView(await loadSelfProfile(tenantId, user));
+  }
 
-      await db.update(users)
-        .set({
-          firstName,
-          lastName,
-          phone: payload.phone || null,
-          email: payload.email || "linelead@maintenx.com",
-          updatedAt: new Date()
-        })
-        .where(eq(users.email, "linelead@maintenx.com"));
-    } catch (e: any) {
-      console.warn("updateUserProfile DB error:", e.message);
-    }
-
-    return {
-      message: "User profile updated successfully in PostgreSQL (public.users).",
-      profile: payload
-    };
+  async updateUserProfile(tenantId: string, payload: any, user?: OperatorUser) {
+    const pr = await updateSelfProfile(tenantId, user, payload);
+    return { message: "Profile updated.", profile: this.lineLeadProfileView(pr), ...this.lineLeadProfileView(pr) };
   }
 
   // ─── Operator Dashboard & HMI Console ──────────────────────────────────────
@@ -2592,40 +3546,10 @@ export class DashboardsService {
     }
   }
 
-  async logOperatorMicroStop(tenantId: string, payload: { durationMins: number; reason: string }) {
-    const validTenant = requireTenantId(tenantId);
-    const [plant] = await db.select().from(plants).where(eq(plants.tenantId, validTenant)).limit(1);
-    const [line] = plant
-      ? await db.select().from(productionLines).where(eq(productionLines.plantId, plant.id)).limit(1)
-      : await db.select().from(productionLines).limit(1);
-
-    const resolvedTenant = plant?.tenantId || validTenant;
-    const resolvedPlant = plant?.id || line?.plantId;
-    const resolvedLine = line?.id;
-
-    if (!resolvedPlant || !resolvedLine) {
-      throw new Error("No active plant or production line found to log micro-stop.");
-    }
-
-    const [created] = await db
-      .insert(downtimeLogs)
-      .values({
-        tenantId: resolvedTenant,
-        plantId: resolvedPlant,
-        lineId: resolvedLine,
-        reasonCode: "MICRO_STOP",
-        category: "Unplanned Downtime",
-        startTime: new Date(),
-        durationMinutes: Number(payload.durationMins) || 3,
-        comments: payload.reason || "Micro-Stop logged from Operator HMI",
-      })
-      .returning();
-
-    return {
-      id: created?.id,
-      message: `Micro-stop of ${payload.durationMins || 3} mins logged (${payload.reason || "Sensor Misalignment"}). Saved in PostgreSQL public.downtime_logs table.`,
-      loggedAt: new Date().toISOString()
-    };
+  async logOperatorMicroStop(tenantId: string, payload: { durationMins?: number; reason?: string; lineId?: string }, user?: OperatorUser) {
+    const mins = payload?.durationMins === undefined || payload?.durationMins === null || (payload as any)?.durationMins === "" ? undefined : Math.round(Number(payload.durationMins));
+    const res = await this.acknowledgeMicroStop(tenantId, { lineId: payload?.lineId, reason: payload?.reason, durationMinutes: mins }, user);
+    return { id: res.id, lineName: res.lineName, durationMinutes: res.durationMinutes, reason: res.reason, message: res.message, loggedAt: res.acknowledgedAt };
   }
 
   async updateJobStatus(tenantId: string, jobId: string, payload: { status: string }) {
@@ -3157,420 +4081,281 @@ export class DashboardsService {
 
   // ─── Operator Production Entry & Output Logging ────────────────────────────
   async getProductionEntryStatus(tenantId: string, targetOrderNumber?: string) {
-    const isTenantActive = isValidUuid(tenantId);
-    const validTenant = isTenantActive ? tenantId : null;
+    const tid = requireTenantId(tenantId);
+    const orderCols = `
+      po.id, po.order_number AS "orderNumber", po.target_quantity AS "targetQuantity",
+      po.produced_quantity AS "producedQuantity", po.scrap_quantity AS "scrapQuantity", po.status,
+      s.id AS "skuId", s.sku_code AS "productCode", s.name AS "productName", s.uom AS "unit", pl.name AS "lineName"`;
+    const orderFrom = `
+      FROM public.production_orders po
+      LEFT JOIN public.skus s ON po.sku_id = s.id
+      LEFT JOIN public.production_lines pl ON po.line_id = pl.id`;
 
-    let activeOrderNumber = "";
-    let productName = "";
-    let productCode = "";
-    let skuId: string | null = null;
-    let lineName = "";
-    let orderId: string | null = null;
-    let targetQuantity = 0;
-    let producedQuantity = 0;
-    let scrapQuantity = 0;
-    let reworkQuantity = 0;
-    let status = "RUNNING";
-    let unit = "lbs";
-
-    try {
-      let activeRes: any;
-      if (targetOrderNumber && targetOrderNumber.trim()) {
-        const cleanOrd = targetOrderNumber.trim();
-        activeRes = await db.execute(sql`
-          SELECT
-            po.id,
-            po.order_number as "orderNumber",
-            po.target_quantity as "targetQuantity",
-            po.produced_quantity as "producedQuantity",
-            po.scrap_quantity as "scrapQuantity",
-            po.status,
-            s.id as "skuId",
-            s.sku_code as "productCode",
-            s.name as "productName",
-            s.uom as "unit",
-            pl.name as "lineName"
-          FROM public.production_orders po
-          LEFT JOIN public.skus s ON po.sku_id = s.id
-          LEFT JOIN public.production_lines pl ON po.line_id = pl.id
-          WHERE (po.order_number = ${cleanOrd} OR po.id::text = ${cleanOrd} OR po.order_number ILIKE ${'%' + cleanOrd + '%'})
-          ${validTenant ? sql`AND (po.tenant_id = ${validTenant}::uuid OR po.tenant_id IS NOT NULL)` : sql``}
-          LIMIT 1
-        `);
-      }
-
-      let rows = (activeRes as any)?.rows || (Array.isArray(activeRes) ? activeRes : []);
-      if ((!rows || rows.length === 0) && !targetOrderNumber) {
-        // Fallback to active/non-completed order in DB
-        const fallbackRes = await db.execute(sql`
-          SELECT
-            po.id,
-            po.order_number as "orderNumber",
-            po.target_quantity as "targetQuantity",
-            po.produced_quantity as "producedQuantity",
-            po.scrap_quantity as "scrapQuantity",
-            po.status,
-            s.id as "skuId",
-            s.sku_code as "productCode",
-            s.name as "productName",
-            s.uom as "unit",
-            pl.name as "lineName"
-          FROM public.production_orders po
-          LEFT JOIN public.skus s ON po.sku_id = s.id
-          LEFT JOIN public.production_lines pl ON po.line_id = pl.id
-          WHERE ${validTenant ? sql`po.tenant_id = ${validTenant}::uuid AND` : sql``} UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED')
+    let row: any = null;
+    const wanted = String(targetOrderNumber || "").trim();
+    if (wanted) {
+      row = (await opRows(
+        `SELECT ${orderCols} ${orderFrom}
+          WHERE po.tenant_id = $1 AND (po.order_number = $2 OR po.id::text = $2)
+          LIMIT 1`,
+        [tid, wanted]
+      ))[0] || null;
+    } else {
+      row = (await opRows(
+        `SELECT ${orderCols} ${orderFrom}
+          WHERE po.tenant_id = $1 AND UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED')
           ORDER BY CASE
-            WHEN UPPER(po.status) = 'RUNNING' THEN 1
+            WHEN UPPER(po.status) IN ('RUNNING', 'IN_PROGRESS') THEN 1
             WHEN UPPER(po.status) LIKE 'PAUSE%' THEN 2
             WHEN UPPER(po.status) IN ('RELEASED', 'RELEASED_TO_WAREHOUSE', 'SCHEDULED', 'PLANNED', 'PENDING') THEN 3
             ELSE 4
           END, po.updated_at DESC
-          LIMIT 1
-        `);
-        rows = (fallbackRes as any)?.rows || (Array.isArray(fallbackRes) ? fallbackRes : []);
+          LIMIT 1`,
+        [tid]
+      ))[0] || null;
+    }
+
+    const orderId: string | null = row?.id || null;
+    const skuId: string | null = row?.skuId || null;
+    const producedQuantity = Number(row?.producedQuantity) || 0;
+
+    const allOrders = await opRows(
+      `SELECT po.id, po.order_number AS "orderNumber", s.name AS "productName", s.sku_code AS "skuCode", pl.name AS "lineName",
+              po.status, po.target_quantity AS "targetQuantity", po.produced_quantity AS "producedQuantity",
+              po.scrap_quantity AS "scrapQuantity", s.uom AS "unit"
+         ${orderFrom}
+        WHERE po.tenant_id = $1 AND UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED')
+        ORDER BY po.created_at DESC`,
+      [tid]
+    );
+
+    const batch = orderId
+      ? (await opRows(
+          `SELECT b.id, b.batch_number AS "batchNumber", b.recipe_version AS "recipeVersion", b.tank_number AS "tankNumber",
+                  b.target_volume AS "targetVolume", b.actual_volume AS "actualVolume", b.uom,
+                  b.current_step AS "currentStep", b.progress_percent AS "progressPercent", b.status
+             FROM public.batches b
+            WHERE b.tenant_id = $1 AND b.production_order_id = $2
+            ORDER BY b.created_at DESC LIMIT 1`,
+          [tid, orderId]
+        ))[0] || null
+      : null;
+
+    let ingredients: any[] = [];
+    let recipeName = "";
+    if (skuId) {
+      const bomRows = await opRows(
+        `SELECT b.name AS "recipeName", bi.component_name AS "componentName", bi.sku_code AS "skuCode",
+                bi.quantity, bi.uom, bi.stage
+           FROM public.boms b
+           JOIN public.bom_items bi ON b.id = bi.bom_id
+          WHERE b.tenant_id = $1 AND b.sku_id = $2
+          ORDER BY bi.sequence ASC`,
+        [tid, skuId]
+      );
+      if (bomRows.length > 0) {
+        recipeName = bomRows[0].recipeName || "";
+        ingredients = bomRows.map((bi: any) => ({
+          name: bi.componentName,
+          skuCode: bi.skuCode,
+          quantity: Number(bi.quantity),
+          uom: bi.uom,
+          stage: bi.stage,
+        }));
       }
+    }
 
-      if (rows && rows.length > 0) {
-        const row = rows[0];
-        orderId = row.id;
-        skuId = row.skuId;
-        activeOrderNumber = row.orderNumber || "";
-        productName = row.productName || "—";
-        productCode = row.productCode || "—";
-        lineName = row.lineName || "—";
-        targetQuantity = Number(row.targetQuantity) || 0;
-        producedQuantity = Number(row.producedQuantity) || 0;
-        scrapQuantity = Number(row.scrapQuantity) || 0;
-        status = row.status || "IDLE";
-        unit = row.unit || "Units";
-      } else {
-        activeOrderNumber = "No Active Order";
-        productName = "No Assigned Order";
-        lineName = "—";
-        status = "IDLE";
-      }
-
-      // Fetch active/non-completed production orders from the DB for dropdown
-      const allOrdersRes = validTenant
-        ? await db.execute(sql`
-            SELECT
-              po.id,
-              po.order_number as "orderNumber",
-              s.name as "productName",
-              s.sku_code as "skuCode",
-              pl.name as "lineName",
-              po.status,
-              po.target_quantity as "targetQuantity",
-              po.produced_quantity as "producedQuantity",
-              po.scrap_quantity as "scrapQuantity",
-              s.uom as "unit"
-            FROM public.production_orders po
-            LEFT JOIN public.skus s ON po.sku_id = s.id
-            LEFT JOIN public.production_lines pl ON po.line_id = pl.id
-            WHERE po.tenant_id = ${validTenant}::uuid
-              AND UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED')
-            ORDER BY po.created_at DESC
-          `)
-        : await db.execute(sql`
-            SELECT
-              po.id,
-              po.order_number as "orderNumber",
-              s.name as "productName",
-              s.sku_code as "skuCode",
-              pl.name as "lineName",
-              po.status,
-              po.target_quantity as "targetQuantity",
-              po.produced_quantity as "producedQuantity",
-              po.scrap_quantity as "scrapQuantity",
-              s.uom as "unit"
-            FROM public.production_orders po
-            LEFT JOIN public.skus s ON po.sku_id = s.id
-            LEFT JOIN public.production_lines pl ON po.line_id = pl.id
-            WHERE UPPER(po.status) NOT IN ('COMPLETED', 'CANCELLED')
-            ORDER BY po.created_at DESC
-          `);
-      const allOrders = (allOrdersRes as any)?.rows || (Array.isArray(allOrdersRes) ? allOrdersRes : []);
-
-      // Fetch batch data linked to this order
-      let batchData: any = null;
-      if (orderId) {
-        const batchRes = await db.execute(sql`
-          SELECT
-            b.id,
-            b.batch_number as "batchNumber",
-            b.recipe_version as "recipeVersion",
-            b.tank_number as "tankNumber",
-            b.target_volume as "targetVolume",
-            b.actual_volume as "actualVolume",
-            b.uom,
-            b.current_step as "currentStep",
-            b.progress_percent as "progressPercent",
-            b.status
-          FROM public.batches b
-          WHERE b.production_order_id = ${orderId}
-          ORDER BY b.created_at DESC
-          LIMIT 1
-        `);
-        const bRows = (batchRes as any)?.rows || (Array.isArray(batchRes) ? batchRes : []);
-        if (bRows.length > 0) batchData = bRows[0];
-      }
-
-      // Fetch BOM raw ingredients
-      let ingredients: any[] = [];
-      let recipeName = "";
-      if (skuId) {
-        const bomRes = await db.execute(sql`
-          SELECT
-            b.name as "recipeName",
-            bi.component_name as "componentName",
-            bi.sku_code as "skuCode",
-            bi.quantity,
-            bi.uom,
-            bi.stage
-          FROM public.boms b
-          JOIN public.bom_items bi ON b.id = bi.bom_id
-          WHERE b.sku_id = ${skuId}
-          ORDER BY bi.sequence ASC
-        `);
-        const bomRows = (bomRes as any)?.rows || (Array.isArray(bomRes) ? bomRes : []);
-        if (bomRows.length > 0) {
-          recipeName = bomRows[0].recipeName;
-          ingredients = bomRows.map((bi: any) => ({
-            name: bi.componentName,
-            skuCode: bi.skuCode,
-            quantity: Number(bi.quantity),
-            uom: bi.uom,
-            stage: bi.stage
-          }));
-        }
-      }
-
-      // Fetch real WIP Lots from inventory_lots
-      const lotsRes = await db.execute(sql`
-        SELECT
-          il.id,
-          il.lot_number as "lotNumber",
-          il.lot_type as "lotType",
-          s.name as "skuName",
-          il.current_quantity as "currentQuantity",
-          il.uom,
-          il.status
-        FROM public.inventory_lots il
-        LEFT JOIN public.skus s ON il.sku_id = s.id
+    // Lots this company can stage for packaging: released, not expired, with stock on hand.
+    const wipLots = await opRows(
+      `SELECT il.id, il.lot_number AS "lotNumber", il.lot_type AS "lotType", s.name AS "skuName",
+              il.current_quantity AS "currentQuantity", il.uom, il.status
+         FROM public.inventory_lots il
+         LEFT JOIN public.skus s ON il.sku_id = s.id
+        WHERE il.tenant_id = $1
+          AND UPPER(COALESCE(il.status, '')) IN ('RELEASED', 'AVAILABLE', 'ACTIVE', 'APPROVED')
+          AND COALESCE(il.current_quantity, 0) > 0
+          AND (il.expiry_date IS NULL OR il.expiry_date >= CURRENT_DATE)
         ORDER BY il.created_at DESC
-        LIMIT 10
-      `);
-      const wipLots = (lotsRes as any)?.rows || (Array.isArray(lotsRes) ? lotsRes : []);
+        LIMIT 10`,
+      [tid]
+    );
 
-      // Fetch location bins
-      const binsRes = await db.execute(sql`
-        SELECT id, bin_code as "binCode", zone
-        FROM public.location_bins
-        ORDER BY bin_code ASC
-      `);
-      const locationBins = (binsRes as any)?.rows || (Array.isArray(binsRes) ? binsRes : []);
+    const locationBins = await opRows(
+      `SELECT lb.id, lb.bin_code AS "binCode", lb.zone
+         FROM public.location_bins lb
+         JOIN public.warehouses w ON w.id = lb.warehouse_id
+        WHERE w.tenant_id = $1
+        ORDER BY lb.bin_code ASC`,
+      [tid]
+    );
 
-      // Fetch shift logs from public.shift_logs for this order/line with real operator names
-      let recentLogs: any[] = [];
-      if (orderId) {
-        const logsRes = await db.execute(sql`
-          SELECT
-            sl.id,
-            sl.shift_code as "shiftCode",
-            sl.good_units_produced as "goodUnits",
-            sl.scrap_units_produced as "scrapUnits",
-            sl.logged_at as "loggedAt",
-            u.first_name as "firstName",
-            u.last_name as "lastName"
-          FROM public.shift_logs sl
-          LEFT JOIN public.users u ON sl.operator_id = u.id
-          WHERE sl.order_id = ${orderId}
+    let recentLogs: any[] = [];
+    if (orderId) {
+      const logRows = await opRows(
+        `SELECT sl.id, sl.shift_code AS "shiftCode", sl.good_units_produced AS "goodUnits",
+                sl.scrap_units_produced AS "scrapUnits", sl.logged_at AS "loggedAt",
+                u.first_name AS "firstName", u.last_name AS "lastName", u.email
+           FROM public.shift_logs sl
+           LEFT JOIN public.users u ON sl.operator_id = u.id
+          WHERE sl.tenant_id = $1 AND sl.order_id = $2
           ORDER BY sl.logged_at DESC
-          LIMIT 20
-        `);
-        const logRows = (logsRes as any)?.rows || (Array.isArray(logsRes) ? logsRes : []);
-        if (logRows.length > 0) {
-          recentLogs = logRows.map((l: any, idx: number) => {
-            const opName = l.firstName ? `${l.firstName} ${l.lastName || ''}`.trim() : "Noah Bennett (Line Operator)";
-            return {
-              id: `LOG-${(l.id || '').substring(0, 6).toUpperCase() || idx + 100}`,
-              time: l.loggedAt ? new Date(l.loggedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now",
-              operator: opName,
-              goodUnits: Number(l.goodUnits || 0),
-              scrapUnits: Number(l.scrapUnits || 0),
-              runningTotal: producedQuantity,
-              notes: `Shift ${l.shiftCode || 'A'} output log`
-            };
-          });
-        }
-      }
-
-      return {
-        orderId,
-        activeOrderNumber,
-        orderNumber: activeOrderNumber,
-        productName,
-        productCode,
-        skuId,
-        lineName,
-        status,
-        targetQuantity,
-        producedQuantity,
-        scrapQuantity,
-        reworkQuantity,
-        unit: unit || "lbs",
-        batch: batchData,
-        recipeName,
-        ingredients,
-        wipLots,
-        locationBins,
-        allOrders,
-        recentLogs
-      };
-    } catch (e: any) {
-      console.warn("getProductionEntryStatus DB error:", e.message);
-      return {
-        activeOrderNumber: activeOrderNumber || "PO-MEAT-2026-01",
-        orderNumber: activeOrderNumber || "PO-MEAT-2026-01",
-        productName: productName || "Hickory Smoked Bacon (Formula #82A/82B)",
-        lineName: lineName || "Line 4: Variovac Vacuum Packaging & Metal Detector",
-        targetQuantity,
-        producedQuantity,
-        scrapQuantity,
-        reworkQuantity,
-        unit: "lbs",
-        allOrders: [],
-        ingredients: [],
-        wipLots: [],
-        locationBins: [],
-        recentLogs: []
-      };
+          LIMIT 20`,
+        [tid, orderId]
+      );
+      recentLogs = logRows.map((l: any) => ({
+        id: `LOG-${String(l.id).substring(0, 6).toUpperCase()}`,
+        time: l.loggedAt ? new Date(l.loggedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
+        operator: l.firstName ? `${l.firstName} ${l.lastName || ""}`.trim() : (l.email || "—"),
+        goodUnits: Number(l.goodUnits || 0),
+        scrapUnits: Number(l.scrapUnits || 0),
+        runningTotal: producedQuantity,
+        notes: `${l.shiftCode || "Shift"} output log`,
+      }));
     }
-  }
 
-  async submitProductionLog(tenantId: string, payload: { goodUnits: number; scrapUnits: number; reworkUnits: number; orderId?: string; orderNumber?: string }) {
-    const validTenant = requireTenantId(tenantId);
-    const goodUnits = Number(payload.goodUnits || 0);
-    const scrapUnits = Number(payload.scrapUnits || 0);
-    const reworkUnits = Number(payload.reworkUnits || 0);
-
-    try {
-      let targetOrder: any = null;
-      if (payload.orderId || payload.orderNumber) {
-        const searchVal = payload.orderId || payload.orderNumber;
-        const ordRes = await db.execute(sql`
-          SELECT id, plant_id, line_id, produced_quantity, scrap_quantity
-          FROM public.production_orders
-          WHERE id::text = ${searchVal} OR order_number = ${searchVal}
-          LIMIT 1
-        `);
-        const rows = (ordRes as any)?.rows || (Array.isArray(ordRes) ? ordRes : []);
-        if (rows.length > 0) targetOrder = rows[0];
-      }
-
-      if (!targetOrder) {
-        const fallbackRes = await db.execute(sql`
-          SELECT id, plant_id, line_id, produced_quantity, scrap_quantity
-          FROM public.production_orders
-          ORDER BY CASE WHEN status = 'RUNNING' OR status = 'Running' THEN 1 ELSE 2 END, created_at DESC
-          LIMIT 1
-        `);
-        const rows = (fallbackRes as any)?.rows || (Array.isArray(fallbackRes) ? fallbackRes : []);
-        if (rows.length > 0) targetOrder = rows[0];
-      }
-
-      if (targetOrder) {
-        const tenantIdForLog = targetOrder.tenant_id || validTenant;
-        const plantId = targetOrder.plant_id;
-        const lineId = targetOrder.line_id;
-
-        // Dynamic lookup valid operator user in this tenant
-        let operatorId: string | null = null;
-        const userRes = await db.execute(sql`
-          SELECT id FROM public.users
-          WHERE tenant_id = ${tenantIdForLog} AND email LIKE '%operator%'
-          LIMIT 1
-        `);
-        const uRows = (userRes as any)?.rows || (Array.isArray(userRes) ? userRes : []);
-        if (uRows.length > 0 && uRows[0].id) {
-          operatorId = uRows[0].id;
-        } else {
-          const fallbackUser = await db.execute(sql`
-            SELECT id FROM public.users WHERE tenant_id = ${tenantIdForLog} LIMIT 1
-          `);
-          const fbRows = (fallbackUser as any)?.rows || (Array.isArray(fallbackUser) ? fallbackUser : []);
-          if (fbRows.length > 0 && fbRows[0].id) operatorId = fbRows[0].id;
-        }
-
-        const hourWindow = `${new Date().getHours()}:00 - ${new Date().getHours() + 1}:00`;
-        const shiftCode = 'Shift A (Day)';
-
-        // 1. Insert into public.shift_logs table if valid references exist
-        if (operatorId && plantId && lineId) {
-          await db.execute(sql`
-            INSERT INTO public.shift_logs (
-              tenant_id, plant_id, line_id, order_id, shift_code, hour_window, operator_id, good_units_produced, scrap_units_produced, logged_at
-            ) VALUES (
-              ${tenantIdForLog}, ${plantId}, ${lineId}, ${targetOrder.id}, ${shiftCode}, ${hourWindow}, ${operatorId}, ${goodUnits}, ${scrapUnits}, NOW()
-            )
-          `);
-        }
-
-        // 2. Update produced_quantity and scrap_quantity in public.production_orders table
-        await db.execute(sql`
-          UPDATE public.production_orders
-          SET
-            produced_quantity = COALESCE(produced_quantity, 0) + ${goodUnits},
-            scrap_quantity = COALESCE(scrap_quantity, 0) + ${scrapUnits},
-            updated_at = NOW()
-          WHERE id = ${targetOrder.id}
-        `);
-      }
-    } catch (e: any) {
-      console.warn("submitProductionLog insert error:", e.message);
-    }
+    const activeOrderNumber = row?.orderNumber || "No Active Order";
 
     return {
-      goodUnits,
-      scrapUnits,
-      reworkUnits,
-      message: `Successfully logged +${goodUnits} good units and +${scrapUnits} scrap units into PostgreSQL public.shift_logs table!`
+      orderId,
+      activeOrderNumber,
+      orderNumber: activeOrderNumber,
+      productName: row?.productName || (row ? "—" : "No Assigned Order"),
+      productCode: row?.productCode || "—",
+      skuId,
+      lineName: row?.lineName || "—",
+      status: row?.status || "IDLE",
+      targetQuantity: Number(row?.targetQuantity) || 0,
+      producedQuantity,
+      scrapQuantity: Number(row?.scrapQuantity) || 0,
+      // Rework is recorded as an audited event (production_orders has no rework column), not a running total.
+      reworkQuantity: 0,
+      unit: row?.unit || "Units",
+      batch,
+      recipeName,
+      ingredients,
+      wipLots,
+      locationBins,
+      allOrders,
+      recentLogs,
     };
   }
 
-  async logScrapDefect(tenantId: string, payload: { defectCode: string; scrapAdd: number; notes?: string; orderNumber?: string }) {
-    const validTenant = requireTenantId(tenantId);
-    const scrapAdd = Number(payload.scrapAdd || 0);
+  async submitProductionLog(tenantId: string, payload: { goodUnits?: number; scrapUnits?: number; reworkUnits?: number; orderId?: string; orderNumber?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const operatorId = requireOperatorUser(user);
+    const goodUnits = nonNegativeInt(payload?.goodUnits, "Good units");
+    const scrapUnits = nonNegativeInt(payload?.scrapUnits, "Scrap units");
+    const reworkUnits = nonNegativeInt(payload?.reworkUnits, "Rework units");
+    if (goodUnits + scrapUnits + reworkUnits === 0) throw new ValidationError("Enter a good, scrap or rework quantity greater than 0.");
 
+    const order = await operatorOrder(tid, payload?.orderId || payload?.orderNumber);
+    assertOrderOpen(order);
+    assertOperatorPlant(user, order.plant_id);
+    if (!order.plant_id || !order.line_id) {
+      throw new BusinessRuleError(`Production order ${order.order_number} has no plant/line assigned. Schedule it to a line before logging output.`);
+    }
+
+    const now = new Date();
+    const hourWindow = `${String(now.getHours()).padStart(2, "0")}:00 - ${String((now.getHours() + 1) % 24).padStart(2, "0")}:00`;
+    const client = await pool.connect();
+    let logId: string | null = null;
+    let updated: any = null;
     try {
-      let userId: string | null = null;
-      let plantId: string | null = null;
-      const uRes = await db.execute(sql`
-        SELECT id FROM public.users WHERE tenant_id = ${validTenant} AND email LIKE '%operator%' LIMIT 1
-      `);
-      const uRows = (uRes as any)?.rows || (Array.isArray(uRes) ? uRes : []);
-      if (uRows.length > 0 && uRows[0].id) userId = uRows[0].id;
-
-      const pRes = await db.execute(sql`
-        SELECT id FROM public.plants WHERE tenant_id = ${validTenant} LIMIT 1
-      `);
-      const pRows = (pRes as any)?.rows || (Array.isArray(pRes) ? pRes : []);
-      if (pRows.length > 0 && pRows[0].id) plantId = pRows[0].id;
-
-      if (userId && plantId) {
-        await db.execute(sql`
-          INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
-          VALUES (${validTenant}, ${plantId}, ${userId}, 'SCRAP_DEFECT_REASON', ${payload.defectCode || 'GENERIC_SCRAP'}, 'DEFECT_LOG', ${'Scrap defect logged: ' + (payload.defectCode || '') + ' (' + scrapAdd + ' units) - Notes: ' + (payload.notes || 'N/A')}, NOW())
-        `);
+      await client.query("BEGIN");
+      if (goodUnits > 0 || scrapUnits > 0) {
+        const ins = await client.query(
+          `INSERT INTO public.shift_logs (tenant_id, plant_id, line_id, order_id, shift_code, hour_window, operator_id, good_units_produced, scrap_units_produced, logged_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW()) RETURNING id`,
+          [tid, order.plant_id, order.line_id, order.id, shiftLabel(now), hourWindow, operatorId, goodUnits, scrapUnits]
+        );
+        logId = ins.rows[0].id;
       }
-    } catch (e: any) {
-      console.warn("logScrapDefect DB error:", e.message);
+      const upd = await client.query(
+        `UPDATE public.production_orders
+            SET produced_quantity = COALESCE(produced_quantity, 0) + $3,
+                scrap_quantity = COALESCE(scrap_quantity, 0) + $4,
+                updated_at = NOW()
+          WHERE id = $1 AND tenant_id = $2
+          RETURNING produced_quantity, scrap_quantity`,
+        [order.id, tid, goodUnits, scrapUnits]
+      );
+      updated = upd.rows[0];
+      if (reworkUnits > 0) {
+        await client.query(
+          `INSERT INTO public.audit_logs (tenant_id, user_id, action, entity_type, entity_id, new_values) VALUES ($1, $2, 'PRODUCTION_REWORK_LOGGED', 'PRODUCTION_ORDER', $3, $4)`,
+          [tid, operatorId, order.id, JSON.stringify({ orderNumber: order.order_number, reworkUnits, shiftLogId: logId })]
+        );
+      }
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
     }
 
     return {
-      defectCode: payload.defectCode,
+      logId,
+      orderNumber: order.order_number,
+      goodUnits,
+      scrapUnits,
+      reworkUnits,
+      producedQuantity: Number(updated?.produced_quantity) || 0,
+      scrapQuantity: Number(updated?.scrap_quantity) || 0,
+      message: `Logged +${goodUnits} good, +${scrapUnits} scrap${reworkUnits ? `, +${reworkUnits} rework` : ""} on order ${order.order_number}.`,
+    };
+  }
+
+  async logScrapDefect(tenantId: string, payload: { defectCode?: string; scrapAdd?: number; notes?: string; orderNumber?: string; orderId?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const operatorId = requireOperatorUser(user);
+    const defectCode = String(payload?.defectCode || "").trim();
+    if (!defectCode) throw new ValidationError("A defect category is required.");
+    const scrapAdd = nonNegativeInt(payload?.scrapAdd, "Scrap quantity");
+    if (scrapAdd === 0) throw new ValidationError("Scrap quantity must be greater than 0.");
+
+    const order = await operatorOrder(tid, payload?.orderId || payload?.orderNumber);
+    assertOrderOpen(order);
+    assertOperatorPlant(user, order.plant_id);
+    if (!order.plant_id || !order.line_id) {
+      throw new BusinessRuleError(`Production order ${order.order_number} has no plant/line assigned. Schedule it to a line before logging scrap.`);
+    }
+
+    const now = new Date();
+    const hourWindow = `${String(now.getHours()).padStart(2, "0")}:00 - ${String((now.getHours() + 1) % 24).padStart(2, "0")}:00`;
+    const client = await pool.connect();
+    let scrapTotal = 0;
+    try {
+      await client.query("BEGIN");
+      const ins = await client.query(
+        `INSERT INTO public.shift_logs (tenant_id, plant_id, line_id, order_id, shift_code, hour_window, operator_id, good_units_produced, scrap_units_produced, logged_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, NOW()) RETURNING id`,
+        [tid, order.plant_id, order.line_id, order.id, shiftLabel(now), hourWindow, operatorId, scrapAdd]
+      );
+      const upd = await client.query(
+        `UPDATE public.production_orders SET scrap_quantity = COALESCE(scrap_quantity, 0) + $3, updated_at = NOW()
+          WHERE id = $1 AND tenant_id = $2 RETURNING scrap_quantity`,
+        [order.id, tid, scrapAdd]
+      );
+      scrapTotal = Number(upd.rows[0]?.scrap_quantity) || 0;
+      await client.query(
+        `INSERT INTO public.audit_logs (tenant_id, user_id, action, entity_type, entity_id, new_values) VALUES ($1, $2, 'SCRAP_DEFECT_LOGGED', 'PRODUCTION_ORDER', $3, $4)`,
+        [tid, operatorId, order.id, JSON.stringify({ orderNumber: order.order_number, defectCode, quantity: scrapAdd, notes: payload?.notes || null, shiftLogId: ins.rows[0].id })]
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    return {
+      orderNumber: order.order_number,
+      defectCode,
       scrapAdd,
-      message: `Scrap reject (+${scrapAdd} units) logged under category "${payload.defectCode}" in PostgreSQL database.`
+      scrapQuantity: scrapTotal,
+      message: `Scrap +${scrapAdd} logged under "${defectCode}" on order ${order.order_number}.`,
     };
   }
 
@@ -3664,11 +4449,8 @@ export class DashboardsService {
     };
   }
 
-  async logOperatorDowntimeMicroStop(tenantId: string, payload: { microMins: number; microReason: string }) {
-    return this.logOperatorMicroStop(tenantId, {
-      durationMins: Number(payload.microMins || 2),
-      reason: payload.microReason || "Minor Line Stoppage",
-    });
+  async logOperatorDowntimeMicroStop(tenantId: string, payload: { microMins?: number; microReason?: string; lineId?: string }, user?: OperatorUser) {
+    return this.logOperatorMicroStop(tenantId, { durationMins: payload?.microMins, reason: payload?.microReason, lineId: payload?.lineId }, user);
   }
 
   // ─── Operator Quality & CCP Checks ──────────────────────────────────────────
@@ -3702,16 +4484,14 @@ export class DashboardsService {
     }
   }
 
-  async submitQualityChecklist(tenantId: string, payload: { brix: string; ph: string; torque: string; sealPassed: boolean }) {
+  async submitQualityChecklist(tenantId: string, payload: { brix: string; ph: string; torque: string; sealPassed: boolean }, user?: OperatorUser) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
 
     const lineRes = await db.execute(sql`SELECT id FROM public.production_lines WHERE tenant_id = ${validTenant}::uuid LIMIT 1`);
     const lineId = ((lineRes as any)?.rows || [])[0]?.id;
     if (!lineId) throw new Error("No production line configured for this tenant.");
 
-    const opRes = await db.execute(sql`SELECT id FROM public.users WHERE tenant_id = ${validTenant}::uuid ORDER BY CASE WHEN email LIKE '%operator%' THEN 1 ELSE 2 END LIMIT 1`);
-    const operatorId = ((opRes as any)?.rows || [])[0]?.id;
-    if (!operatorId) throw new Error("No operator user found for this tenant.");
+    const operatorId = requireOperatorUser(user);
 
     const bRes = await db.execute(sql`SELECT id FROM public.batches WHERE tenant_id = ${validTenant}::uuid ORDER BY created_at DESC LIMIT 1`);
     const batchId = ((bRes as any)?.rows || [])[0]?.id || null;
@@ -3788,11 +4568,9 @@ export class DashboardsService {
     };
   }
 
-  async triggerQualityHold(tenantId: string, payload: { ccpParameter: string; holdReason: string }) {
+  async triggerQualityHold(tenantId: string, payload: { ccpParameter: string; holdReason: string }, user?: OperatorUser) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    const opRes = await db.execute(sql`SELECT id FROM public.users WHERE tenant_id = ${validTenant}::uuid ORDER BY CASE WHEN email LIKE '%operator%' THEN 1 ELSE 2 END LIMIT 1`);
-    const operatorId = ((opRes as any)?.rows || [])[0]?.id;
-    if (!operatorId) throw new Error("No operator user found for this tenant.");
+    const operatorId = requireOperatorUser(user);
 
     const bRes = await db.execute(sql`SELECT batch_number FROM public.batches WHERE tenant_id = ${validTenant}::uuid ORDER BY created_at DESC LIMIT 1`);
     const lotNum = ((bRes as any)?.rows || [])[0]?.batch_number || `HOLD-${Date.now().toString().slice(-6)}`;
@@ -3856,22 +4634,21 @@ export class DashboardsService {
     }
   }
 
-  async callWarehouseRunner(tenantId: string, payload: { lineId?: string }) {
+  async callWarehouseRunner(tenantId: string, payload: { lineId?: string }, user?: OperatorUser) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    const opRes = await db.execute(sql`SELECT id FROM public.users WHERE tenant_id = ${validTenant}::uuid ORDER BY CASE WHEN email LIKE '%operator%' THEN 1 ELSE 2 END LIMIT 1`);
-    const userId = ((opRes as any)?.rows || [])[0]?.id;
-    if (!userId) throw new Error("No operator user found for this tenant.");
+    const userId = requireOperatorUser(user);
+    const runnerLine = await this.requireLine(validTenant, payload?.lineId, user);
 
     await db.execute(sql`
       INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
-      VALUES (${validTenant}::uuid, ${validPlant}::uuid, ${userId}::uuid, 'WAREHOUSE_RUNNER_CALL', ${payload.lineId || 'LINE-1'}, 'RUNNER_PAGER_PING', 'Urgent notification sent to Warehouse Staging Runner', NOW())
+      VALUES (${validTenant}::uuid, ${validPlant}::uuid, ${userId}::uuid, 'WAREHOUSE_RUNNER_CALL', ${runnerLine.id}, 'RUNNER_PAGER_PING', ${`Runner requested for ${runnerLine.name}`}, NOW())
     `);
 
     await createLiveNotification({
       tenantId: validTenant,
       plantId: validPlant,
       title: "Warehouse Runner Requested",
-      message: `Urgent material staging runner requested for ${payload.lineId || "Line 1"}`,
+      message: `Urgent material staging runner requested for ${runnerLine.name}`,
       category: "system",
       severity: "HIGH",
       linkUrl: "/operator/material-request"
@@ -3883,11 +4660,9 @@ export class DashboardsService {
     };
   }
 
-  async submitMaterialRequisition(tenantId: string, payload: { sku: string; qty: number; priority: string; id?: string }) {
+  async submitMaterialRequisition(tenantId: string, payload: { sku: string; qty: number; priority: string; id?: string }, user?: OperatorUser) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    const opRes = await db.execute(sql`SELECT id FROM public.users WHERE tenant_id = ${validTenant}::uuid ORDER BY CASE WHEN email LIKE '%operator%' THEN 1 ELSE 2 END LIMIT 1`);
-    const userId = ((opRes as any)?.rows || [])[0]?.id;
-    if (!userId) throw new Error("No operator user found for this tenant.");
+    const userId = requireOperatorUser(user);
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     const activeRes = await db.execute(sql`
@@ -3929,7 +4704,7 @@ export class DashboardsService {
       };
     }
 
-    const id = payload.id || `REQ-${Math.floor(100 + Math.random() * 900)}`;
+    const id = payload.id || `REQ-${randomUUID().slice(0, 8).toUpperCase()}`;
     const commentsJson = JSON.stringify({
       sku: payload.sku,
       qty: payload.qty,
@@ -4186,7 +4961,7 @@ export class DashboardsService {
   }
 
   async submitReportIssue(tenantId: string, payload: { issueType: string; assetId: string; severity: string; description: string }) {
-    const ticketId = `EXC-${Math.floor(100 + Math.random() * 900)}`;
+    const ticketId = `EXC-${randomUUID().slice(0, 8).toUpperCase()}`;
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
 
     try {
@@ -4208,7 +4983,7 @@ export class DashboardsService {
       `);
 
       // 2. Insert into public.pm_exceptions (Read by UI Exception Control Tower & Supervisor views)
-      const pmExceptionId = `EX-2026-${Math.floor(200 + Math.random() * 800)}`;
+      const pmExceptionId = `EX-2026-${randomUUID().slice(0, 8).toUpperCase()}`;
       await db.execute(sql`
         INSERT INTO public.pm_exceptions (id, tenant_id, plant_id, title, severity, category, asset_or_order, impact_description, owner, escalation_level, status, stage, created_at, updated_at)
         VALUES (
@@ -4255,7 +5030,7 @@ export class DashboardsService {
   async triggerEmergencyCall(tenantId: string, payload: { hazardType: string }) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
     let validUser = null;
-    const ticketId = `EXC-EMG-${Math.floor(100 + Math.random() * 900)}`;
+    const ticketId = `EXC-EMG-${randomUUID().slice(0, 8).toUpperCase()}`;
 
     try {
       const uRes: any = await db.execute(sql`SELECT id FROM public.users LIMIT 1`);
@@ -4284,7 +5059,7 @@ export class DashboardsService {
 
       // 2. Insert into public.pm_exceptions
       try {
-        const pmExceptionId = `EX-EMG-${Math.floor(200 + Math.random() * 800)}`;
+        const pmExceptionId = `EX-EMG-${randomUUID().slice(0, 8).toUpperCase()}`;
         await db.execute(sql`
           INSERT INTO public.pm_exceptions (id, tenant_id, plant_id, title, severity, category, asset_or_order, impact_description, owner, escalation_level, status, stage, created_at, updated_at)
           VALUES (
@@ -4387,7 +5162,7 @@ export class DashboardsService {
       throw err;
     }
 
-    const handoffId = `HO-${Math.floor(100 + Math.random() * 900)}`;
+    const handoffId = `HO-${randomUUID().slice(0, 8).toUpperCase()}`;
     const timestamp = new Date().toISOString().replace("T", " ").substring(0, 16);
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
 
@@ -4396,7 +5171,7 @@ export class DashboardsService {
     try {
       const uRes: any = validUser
         ? await db.execute(sql`SELECT id, first_name, last_name FROM public.users WHERE id = ${validUser}::uuid LIMIT 1`)
-        : await db.execute(sql`SELECT id, first_name, last_name FROM public.users WHERE tenant_id = ${validTenant}::uuid ORDER BY CASE WHEN email LIKE '%operator%' THEN 1 ELSE 2 END LIMIT 1`);
+        : { rows: [] as any[] };
       const uRows = uRes.rows || uRes;
       if (uRows?.[0]?.id) {
         validUser = uRows[0].id;
@@ -4536,180 +5311,27 @@ export class DashboardsService {
 
 
   // ─── Operator Profile ────────────────────────────────────────────────────────
-  async getOperatorProfile(tenantId: string, currentUser?: { id?: string; email?: string }) {
-    const { validTenant } = await resolveValidTenantAndPlant(tenantId);
-
-    let dbUser: any = null;
-    let dbStaff: any = null;
-    let dbPlant: any = null;
-
-    try {
-      const userId = currentUser?.id && isValidUuid(currentUser.id) ? currentUser.id : null;
-      const userEmail = currentUser?.email ? currentUser.email.trim().toLowerCase() : null;
-
-      let uRes: any = null;
-      if (userId) {
-        uRes = await db.execute(sql`
-          SELECT id, first_name, last_name, email, phone
-          FROM public.users
-          WHERE id = ${userId}::uuid
-          LIMIT 1
-        `);
-      } else if (userEmail) {
-        uRes = await db.execute(sql`
-          SELECT id, first_name, last_name, email, phone
-          FROM public.users
-          WHERE LOWER(email) = ${userEmail}
-          LIMIT 1
-        `);
-      }
-
-      let uRows = (uRes as any)?.rows || (Array.isArray(uRes) ? uRes : []);
-      if (uRows.length === 0) {
-        const fallbackRes: any = await db.execute(sql`
-          SELECT id, first_name, last_name, email, phone
-          FROM public.users
-          WHERE tenant_id = ${validTenant}
-          LIMIT 1
-        `);
-        uRows = (fallbackRes as any)?.rows || (Array.isArray(fallbackRes) ? fallbackRes : []);
-      }
-      if (uRows.length > 0) dbUser = uRows[0];
-    } catch (e: any) {
-      console.warn("[getOperatorProfile] user fetch error:", e.message);
-    }
-
-    try {
-      const staffEmail = (dbUser?.email || currentUser?.email || "").trim().toLowerCase();
-      let sRes: any = null;
-      if (staffEmail) {
-        sRes = await db.execute(sql`
-          SELECT employee_code, name, designation, shift_code, phone, email, certifications
-          FROM public.staff
-          WHERE tenant_id = ${validTenant} AND LOWER(email) = ${staffEmail}
-          LIMIT 1
-        `);
-      }
-      let sRows = (sRes as any)?.rows || (Array.isArray(sRes) ? sRes : []);
-      if (sRows.length === 0) {
-        const fallbackStaff: any = await db.execute(sql`
-          SELECT employee_code, name, designation, shift_code, phone, email, certifications
-          FROM public.staff
-          WHERE tenant_id = ${validTenant}
-          LIMIT 1
-        `);
-        sRows = (fallbackStaff as any)?.rows || (Array.isArray(fallbackStaff) ? fallbackStaff : []);
-      }
-      if (sRows.length > 0) dbStaff = sRows[0];
-    } catch (e: any) {
-      console.warn("[getOperatorProfile] staff fetch error:", e.message);
-    }
-
-    try {
-      const pRes: any = await db.execute(sql`
-        SELECT name
-        FROM public.plants
-        WHERE tenant_id = ${validTenant}
-        LIMIT 1
-      `);
-      const pRows = (pRes as any)?.rows || (Array.isArray(pRes) ? pRes : []);
-      if (pRows.length > 0) dbPlant = pRows[0];
-    } catch (e: any) {
-      console.warn("[getOperatorProfile] plant fetch error:", e.message);
-    }
-
-    const fullName = dbUser
-      ? `${dbUser.first_name || ''} ${dbUser.last_name || ''}`.trim()
-      : (dbStaff?.name || "Marcus Chen");
-
-    const email = dbUser?.email || dbStaff?.email || "operator@maintenx.io";
-    const phone = dbUser?.phone || dbStaff?.phone || "+1 (555) 234-9011";
-    const title = dbStaff?.designation || "Lead Line Operator";
-    const employeeId = dbStaff?.employee_code || "EMP-3092";
-    const plant = dbPlant?.name || "Plant 1 — Main Processing Facility";
-    const shift = dbStaff?.shift_code || "Shift A (06:00 - 14:00)";
-
-    const certificationsList = (dbStaff?.certifications && Array.isArray(dbStaff.certifications))
-      ? dbStaff.certifications.map((c: string) => ({
-          name: c,
-          desc: "Certified & verified compliance qualification.",
-          level: "Certified",
-          variant: "emerald"
-        }))
-      : [];
-
+  private operatorProfileView(pr: SelfProfile) {
     return {
-      name: fullName,
-      title,
-      employeeId,
-      email,
-      phone,
-      plant,
-      shift,
-      certifications: certificationsList
+      name: pr.name,
+      title: pr.title,
+      employeeId: pr.employeeId,
+      email: pr.email,
+      phone: pr.phone,
+      plant: pr.plant,
+      shift: pr.shift,
+      certifications: this.parseStaffCertifications(pr.certifications),
     };
   }
 
-  async updateOperatorProfile(tenantId: string, payload: { name?: string; email?: string; phone?: string; plant?: string; shift?: string; certifications?: string[] }) {
-    const { validTenant } = await resolveValidTenantAndPlant(tenantId);
+  async getOperatorProfile(tenantId: string, user?: OperatorUser) {
+    return this.operatorProfileView(await loadSelfProfile(tenantId, user));
+  }
 
-    try {
-      if (payload.email || payload.phone || payload.name) {
-        let firstName: string | null = null;
-        let lastName: string | null = null;
-        if (payload.name) {
-          const parts = payload.name.trim().split(" ");
-          firstName = parts[0];
-          lastName = parts.slice(1).join(" ");
-        }
-
-        if (firstName !== null) {
-          await db.execute(sql`
-            UPDATE public.users
-            SET first_name = ${firstName},
-                last_name = ${lastName},
-                email = ${payload.email ? payload.email : sql`email`},
-                phone = ${payload.phone ? payload.phone : sql`phone`},
-                updated_at = NOW()
-            WHERE tenant_id = ${validTenant}
-          `);
-        } else if (payload.email || payload.phone) {
-          await db.execute(sql`
-            UPDATE public.users
-            SET email = ${payload.email ? payload.email : sql`email`},
-                phone = ${payload.phone ? payload.phone : sql`phone`},
-                updated_at = NOW()
-            WHERE tenant_id = ${validTenant}
-          `);
-        }
-      }
-
-      const staffUpdates: any[] = [];
-      if (payload.name) staffUpdates.push(sql`name = ${payload.name}`);
-      if (payload.email) staffUpdates.push(sql`email = ${payload.email}`);
-      if (payload.phone) staffUpdates.push(sql`phone = ${payload.phone}`);
-      if (payload.shift) staffUpdates.push(sql`shift_code = ${payload.shift}`);
-      if (payload.certifications && Array.isArray(payload.certifications)) {
-        const jsonStr = JSON.stringify(payload.certifications);
-        staffUpdates.push(sql`certifications = ${jsonStr}::json`);
-      }
-      staffUpdates.push(sql`updated_at = NOW()`);
-
-      if (staffUpdates.length > 1) {
-        await db.execute(sql`
-          UPDATE public.staff
-          SET ${sql.join(staffUpdates, sql`, `)}
-          WHERE tenant_id = ${validTenant}
-        `);
-      }
-    } catch (e: any) {
-      console.warn("[updateOperatorProfile] DB update error:", e.message);
-    }
-
-    return {
-      ...payload,
-      message: "Profile details updated in PostgreSQL database successfully."
-    };
+  async updateOperatorProfile(tenantId: string, payload: any, user?: OperatorUser) {
+    // Certifications are maintained by the supervisor (skills/training), not self-declared here.
+    const pr = await updateSelfProfile(tenantId, user, payload);
+    return { ...this.operatorProfileView(pr), message: "Profile updated." };
   }
 
   // ─── Operations Supervisor Command Center ──────────────────────────────────
@@ -5150,14 +5772,14 @@ export class DashboardsService {
       .from(productionLines)
       .where(eq(productionLines.tenantId, requireTenantId(tenantId)));
 
-    let targetLine = lines.find(l => l.id === input.lineId || l.code === input.lineId || l.name === input.lineId);
-    if (!targetLine) {
-      targetLine = lines[0];
-    }
+    if (!input?.lineId) throw new ValidationError("The production line is required.");
+    const targetLine = lines.find(l => l.id === input.lineId || l.code === input.lineId || l.name === input.lineId);
+    if (!targetLine) throw new NotFoundError("Production line", `Production line "${input.lineId}" was not found for this company`);
 
-    const orderNumber = input.orderNumber || `ORD-${Date.now().toString().slice(-4)}`;
-    const targetQuantity = parseInt(input.targetQuantity) || 25000;
-    const shift = input.shift || "Shift A (Day)";
+    const orderNumber = String(input.orderNumber || "").trim() || `ORD-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const targetQuantity = Number(input.targetQuantity);
+    if (!Number.isFinite(targetQuantity) || targetQuantity <= 0) throw new ValidationError("Target quantity must be greater than 0.");
+    const shift = input.shift || null;
     const status = (input.status || "RUNNING").toUpperCase();
 
     // Resolve sku
@@ -5187,7 +5809,7 @@ export class DashboardsService {
         plannedEnd: input.plannedEnd ? new Date(input.plannedEnd) : new Date(Date.now() + 8 * 3600 * 1000),
         priority: "HIGH",
         status: status === "RUNNING" ? "RUNNING" : (status === "PAUSED" ? "PAUSED" : "SCHEDULED"),
-        notes: `${shift}${input.notes ? ` • ${input.notes}` : ""}`,
+        notes: [shift, input.notes].filter(Boolean).join(" • ") || null,
       } as any)
       .returning();
 
@@ -5385,18 +6007,19 @@ export class DashboardsService {
 
   async addSupervisorWorkforceEmployee(tenantId: string, payload: any) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId, payload?.plantId);
-    const employeeCode = payload.id || payload.employeeId || `EMP-${Math.floor(100 + Math.random() * 900)}`;
+    const employeeCode = payload.id || payload.employeeId || `EMP-${randomUUID().slice(0, 8).toUpperCase()}`;
 
-    const name = payload.name?.trim() || "New Operator";
+    const name = String(payload?.name || "").trim();
+    if (!name) throw new ValidationError("Employee name is required.");
     const designation = payload.role || "Operator";
-    const shiftCode = payload.shift || "Shift A (Day)";
+    const shiftCode = payload.shift || null;
     const phone = payload.phone?.trim() || null;
     const currentStatus = payload.status || "On Shift";
     const isAvailable = currentStatus === "On Shift";
 
     const certifications = {
-      department: payload.department || "Packaging",
-      skills: Array.isArray(payload.skills) ? payload.skills : (payload.skills ? (typeof payload.skills === "string" ? payload.skills.split(",").map((s: string) => s.trim()).filter(Boolean) : [payload.skills]) : ["HMI Diagnostics"]),
+      department: payload.department || null,
+      skills: Array.isArray(payload.skills) ? payload.skills : (payload.skills ? (typeof payload.skills === "string" ? payload.skills.split(",").map((s: string) => s.trim()).filter(Boolean) : [payload.skills]) : []),
       skillLevel: payload.skillLevel || "Intermediate",
       trainingStatus: payload.trainingStatus || "Up to Date",
       qualificationStatus: payload.qualificationStatus || "In Qualification",
@@ -5405,8 +6028,8 @@ export class DashboardsService {
       unitsPerHour: payload.unitsPerHour ?? 0,
       efficiency: payload.efficiency || "0%",
       hoursWorkedMonth: payload.hoursWorkedMonth ?? 0,
-      plant: payload.plant || "Plant 1 - Meat Processing & Smokehouse Facility",
-      activeStation: payload.activeStation || `${payload.department || "Packaging"} Station`,
+      plant: payload.plant || null,
+      activeStation: payload.activeStation || null,
       notes: payload.notes || ""
     };
 
@@ -5973,7 +6596,8 @@ export class DashboardsService {
   async dispatchSupervisorHBBackup(tenantId: string, payload: { pool: string; assignedCount: number; targetLine: string; recordId?: string }) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
     const assignedCount = Math.max(1, Number(payload.assignedCount) || 1);
-    const targetLineShort = (payload.targetLine || "Line 1").split("—")[0].split("(")[0].trim();
+    if (!String(payload?.targetLine || "").trim()) throw new ValidationError("The target line is required.");
+    const targetLineShort = String(payload.targetLine).split("—")[0].split("(")[0].trim();
 
     try {
       // 1. Update pm_hb_logs if recordId is a real DB log
@@ -6093,67 +6717,36 @@ export class DashboardsService {
 
   async addSupervisorSkill(tenantId: string, payload: any) {
     const validTenant = requireTenantId(tenantId);
-    const id = `SKL-0${Math.floor(10 + Math.random() * 90)}`;
-
-    try {
-      const searchEmp = payload.employee || payload.employeeId || "";
-      const target = await db.query.staff.findFirst({
-        where: and(
-          eq(staff.tenantId, validTenant),
-          sql`(${staff.name} ILIKE ${'%' + searchEmp + '%'} OR ${staff.employeeCode} = ${payload.employeeId || payload.employee})`
-        )
-      });
-
-      const newSkillDetail = {
-        skillName: payload.skillName,
-        category: payload.skillCategory || "Machine Operation",
-        skillLevel: payload.skillLevel || "Intermediate",
-        certification: payload.certification || "ISO 22000 Operator",
-        expiry: payload.expiry || "2027-12-31"
-      };
-
-      if (target) {
-        const existingCerts = (target.certifications as any) || {};
-        const existingSkills = Array.isArray(existingCerts.skills) ? existingCerts.skills : [];
-        const updatedSkills = Array.from(new Set([...existingSkills, payload.skillName]));
-
-        const existingDetails = Array.isArray(existingCerts.skillDetails) ? existingCerts.skillDetails : [];
-        const updatedDetails = [newSkillDetail, ...existingDetails.filter((d: any) => d.skillName !== payload.skillName)];
-
-        const updatedCerts = {
-          ...existingCerts,
-          skills: updatedSkills,
-          skillDetails: updatedDetails,
-          skillLevel: payload.skillLevel || existingCerts.skillLevel || "Intermediate",
-          qualificationStatus: payload.certification || existingCerts.qualificationStatus || "Certified"
-        };
-        await db.update(staff).set({ certifications: updatedCerts }).where(eq(staff.id, target.id));
-      } else {
-        const newCerts = {
-          skills: [payload.skillName],
-          skillDetails: [newSkillDetail],
-          skillLevel: payload.skillLevel || "Intermediate",
-          qualificationStatus: payload.certification || "Certified"
-        };
-        await db.insert(staff).values({
-          tenantId: validTenant,
-          plantId: await resolvePlantId(validTenant),
-          name: payload.employee || "Staff Operator",
-          employeeCode: payload.employeeId || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
-          designation: "Operator / Line Staff",
-          shiftCode: "Shift A",
-          isAvailable: true,
-          certifications: newCerts
-        });
-      }
-    } catch (e: any) {
-      console.warn("Could not save skill to staff table:", e.message);
-    }
-
-    return {
+    const skillName = String(payload?.skillName || "").trim();
+    if (!skillName) throw new ValidationError("Skill name is required.");
+    const target = await findStaffMember(validTenant, payload);
+    const id = `SKL-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const newSkillDetail = {
       id,
+      skillName,
+      category: payload.skillCategory || null,
+      skillLevel: payload.skillLevel || null,
+      certification: payload.certification || null,
+      expiry: payload.expiry || null,
+    };
+    const existingCerts = (target.certifications as any) || {};
+    const existingSkills = Array.isArray(existingCerts.skills) ? existingCerts.skills : [];
+    const existingDetails = Array.isArray(existingCerts.skillDetails) ? existingCerts.skillDetails : [];
+    const updatedCerts = {
+      ...existingCerts,
+      skills: Array.from(new Set([...existingSkills, skillName])),
+      skillDetails: [newSkillDetail, ...existingDetails.filter((d: any) => d.skillName !== skillName)],
+      skillLevel: payload.skillLevel || existingCerts.skillLevel || null,
+      qualificationStatus: payload.certification || existingCerts.qualificationStatus || null,
+    };
+    await db.update(staff).set({ certifications: updatedCerts }).where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
+    return {
       ...payload,
-      message: `Skill "${payload.skillName}" (${payload.skillLevel}) saved in PostgreSQL database for ${payload.employee}.`
+      id,
+      staffId: target.id,
+      employee: target.name,
+      employeeId: target.employee_code,
+      message: `Skill "${skillName}" saved for ${target.name}.`,
     };
   }
 
@@ -6245,62 +6838,29 @@ export class DashboardsService {
 
   async addSupervisorTraining(tenantId: string, payload: any) {
     const validTenant = requireTenantId(tenantId);
-    const id = `TRN-0${Math.floor(10 + Math.random() * 90)}`;
-
-    try {
-      const searchEmp = payload.employee || payload.employeeId || "";
-      const target = await db.query.staff.findFirst({
-        where: and(
-          eq(staff.tenantId, validTenant),
-          sql`(${staff.name} ILIKE ${'%' + searchEmp + '%'} OR ${staff.employeeCode} = ${payload.employeeId || payload.employee})`
-        )
-      });
-
-      const newTraining = {
-        program: payload.trainingProgram,
-        status: "In Progress",
-        targetDate: payload.expiryDate || payload.targetDate || "2027-12-31"
-      };
-
-      if (target) {
-        const existingCerts = (target.certifications as any) || {};
-        const existingTrainings = Array.isArray(existingCerts.trainings) ? existingCerts.trainings : [];
-        const updatedTrainings = [newTraining, ...existingTrainings.filter((t: any) => t.program !== payload.trainingProgram)];
-
-        const updatedCerts = {
-          ...existingCerts,
-          trainingStatus: "In Progress",
-          lastTrainingProgram: payload.trainingProgram,
-          trainingTargetDate: payload.expiryDate || payload.targetDate || "2027-12-31",
-          trainings: updatedTrainings
-        };
-        await db.update(staff).set({ certifications: updatedCerts }).where(eq(staff.id, target.id));
-      } else {
-        const newCerts = {
-          trainingStatus: "In Progress",
-          lastTrainingProgram: payload.trainingProgram,
-          trainingTargetDate: payload.expiryDate || payload.targetDate || "2027-12-31",
-          trainings: [newTraining]
-        };
-        await db.insert(staff).values({
-          tenantId: validTenant,
-          plantId: await resolvePlantId(validTenant),
-          name: payload.employee || "Staff Operator",
-          employeeCode: payload.employeeId || `EMP-${Math.floor(1000 + Math.random() * 9000)}`,
-          designation: "Operator / Line Staff",
-          shiftCode: "Shift A",
-          isAvailable: true,
-          certifications: newCerts
-        });
-      }
-    } catch (e: any) {
-      console.warn("Could not save training to staff table:", e.message);
-    }
-
+    const program = String(payload?.trainingProgram || "").trim();
+    if (!program) throw new ValidationError("Training program is required.");
+    const target = await findStaffMember(validTenant, payload);
+    const id = `TRN-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const targetDate = payload.expiryDate || payload.targetDate || null;
+    const newTraining = { id, program, status: "In Progress", targetDate };
+    const existingCerts = (target.certifications as any) || {};
+    const existingTrainings = Array.isArray(existingCerts.trainings) ? existingCerts.trainings : [];
+    const updatedCerts = {
+      ...existingCerts,
+      trainingStatus: "In Progress",
+      lastTrainingProgram: program,
+      trainingTargetDate: targetDate,
+      trainings: [newTraining, ...existingTrainings.filter((t: any) => t.program !== program)],
+    };
+    await db.update(staff).set({ certifications: updatedCerts }).where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
     return {
-      id,
       ...payload,
-      message: `Enrolled ${payload.employee || "employee"} into "${payload.trainingProgram}". Saved in PostgreSQL database.`
+      id,
+      staffId: target.id,
+      employee: target.name,
+      employeeId: target.employee_code,
+      message: `Enrolled ${target.name} into "${program}".`,
     };
   }
 
@@ -6897,73 +7457,58 @@ export class DashboardsService {
 
     // 4. Append QA Audit Trail
     try {
-      await db.insert(qaAuditTrail).values({
+      await db.insert(qaAuditTrail).values(sealQaAudit({
         tenantId,
         plantId,
-        eventCode: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
         userName: opts.actor || "Operations Supervisor",
         actionText: `Supervisor Hold ${opts.holdCode || batchRef}: ${opts.holdStatus}${opts.reason ? ` (${opts.reason})` : ""}`,
         entityType: "HOLD",
         entityId: opts.holdCode || batchRef || lotRef || "HOLD",
         timestampStr: new Date().toISOString().replace("T", " ").substring(0, 19),
-        verified: true,
-        hashSha256: `sha256:${Math.random().toString(36).substring(2)}${Date.now().toString(36)}`,
-      });
+        verified: true
+      }));
     } catch (e: any) {
       console.warn("syncSupervisorHoldToWarehouseAndQa qaAuditTrail warn:", e.message);
     }
   }
 
   // ─── Operations Supervisor Production Performance ──────────────────────────
-  async setSupervisorProductionSpeedLimit(tenantId: string, payload: { speedLimit: number; line?: string; lineId?: string; orderId?: string }) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    const limitBpm = Math.max(10, Number(payload.speedLimit) || 600);
-    const lineName = payload.line || "Line 1";
-    let updatedLineName = lineName;
-
-    try {
-      const lines = await db.select().from(productionLines).where(eq(productionLines.tenantId, validTenant));
-      const matchedLine = lines.find(l =>
-        (payload.lineId && l.id === payload.lineId) ||
-        l.name.toLowerCase().includes(lineName.toLowerCase()) ||
-        l.code.toLowerCase() === lineName.toLowerCase() ||
-        lineName.toLowerCase().includes(l.name.toLowerCase())
-      ) || lines[0];
-
-      if (matchedLine) {
-        updatedLineName = `${matchedLine.name} (${matchedLine.code})`;
-        await db
-          .update(productionLines)
-          .set({ nominalSpeedBpm: limitBpm })
-          .where(eq(productionLines.id, matchedLine.id));
-      }
-
-      if (payload.orderId && isValidUuid(payload.orderId)) {
-        await db
-          .update(productionOrders)
-          .set({ notes: `Capped Speed Limit: ${limitBpm} BPM`, updatedAt: new Date() })
-          .where(eq(productionOrders.id, payload.orderId));
-      }
-
-      await notifyHandoff({
-        tenantId: validTenant,
-        plantId: validPlant,
-        title: `Line Speed Cap Set: ${limitBpm} BPM`,
-        message: `Maximum speed limit for ${updatedLineName} updated to ${limitBpm} BPM.`,
-        category: "PRODUCTION",
-        severity: "INFO",
-        targetRole: "LINELEAD",
-        linkUrl: "/supervisor/production/performance",
-      });
-    } catch (e: any) {
-      console.warn("setSupervisorProductionSpeedLimit DB error:", e.message);
+  async setSupervisorProductionSpeedLimit(tenantId: string, payload: { speedLimit?: number; line?: string; lineId?: string; orderId?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const limit = Number(payload?.speedLimit);
+    if (!Number.isFinite(limit) || limit <= 0 || limit > 5000) throw new ValidationError("Speed limit must be between 1 and 5000.");
+    let order: any = null;
+    if (payload?.orderId) {
+      order = (await opRows(`SELECT id, order_number, line_id FROM public.production_orders WHERE tenant_id = $1 AND id::text = $2 LIMIT 1`, [tid, String(payload.orderId)]))[0];
+      if (!order) throw new NotFoundError("Production order", `Production order "${payload.orderId}" was not found for this company`);
     }
-
+    const lineRef = payload?.lineId || order?.line_id || payload?.line;
+    if (!lineRef) throw new ValidationError("Select the production line.");
+    const line = await this.requireLine(tid, lineRef, user);
+    const before = line.nominal_speed_bpm === null || line.nominal_speed_bpm === undefined ? null : Number(line.nominal_speed_bpm);
+    await pool.query(`UPDATE public.production_lines SET nominal_speed_bpm = $3 WHERE id = $1 AND tenant_id = $2`, [line.id, tid, Math.round(limit)]);
+    if (order) {
+      await pool.query(`UPDATE public.production_orders SET notes = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, [order.id, tid, `Capped Speed Limit: ${Math.round(limit)} BPM`]);
+    }
+    await writeOperatorAudit(tid, userId, "LINE_SPEED_CAP_SET", "production_line", line.id, { line: line.name, before, after: Math.round(limit), orderNumber: order?.order_number || null });
+    await notifyHandoff({
+      tenantId: tid,
+      plantId: line.plant_id,
+      title: `Line speed cap set: ${Math.round(limit)} BPM`,
+      message: `Maximum speed for ${line.name} changed from ${before ?? "not set"} to ${Math.round(limit)} BPM.`,
+      category: "PRODUCTION",
+      severity: "INFO",
+      targetRole: "LINELEAD",
+      linkUrl: "/supervisor/production/performance",
+    });
     return {
       ...payload,
-      speedLimit: limitBpm,
-      line: updatedLineName,
-      message: `Line speed cap saved to ${limitBpm} BPM for ${updatedLineName} in PostgreSQL.`
+      speedLimit: Math.round(limit),
+      previousSpeed: before,
+      lineId: line.id,
+      line: line.name,
+      message: `Speed cap for ${line.name} set to ${Math.round(limit)} BPM.`,
     };
   }
 
@@ -7025,200 +7570,80 @@ export class DashboardsService {
   }
 
   async updateSupervisorProductionRun(tenantId: string, payload: {
-    status: string;
-    producedQuantity: number;
-    scrapQuantity: number;
+    status?: string;
+    producedQuantity?: number;
+    scrapQuantity?: number;
     speedBPM?: number;
     orderId?: string;
     orderNumber?: string;
-  }) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    try {
-      let targetOrder: any = null;
+  }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const ref = String(payload?.orderId || payload?.orderNumber || "").trim();
+    if (!ref) throw new ValidationError("Select the production order to update.");
+    const order = (await opRows(
+      `SELECT id, order_number, status, line_id, plant_id, produced_quantity, scrap_quantity, target_quantity, notes
+         FROM public.production_orders WHERE tenant_id = $1 AND (id::text = $2 OR order_number = $2) LIMIT 1`,
+      [tid, ref]
+    ))[0];
+    if (!order) throw new NotFoundError("Production order", `Production order "${ref}" was not found for this company`);
+    assertOperatorPlant(user, order.plant_id);
 
-      if (payload.orderId || payload.orderNumber) {
-        const searchVal = payload.orderId || payload.orderNumber;
-        const res = await db.execute(sql`
-          SELECT * FROM public.production_orders
-          WHERE tenant_id = ${validTenant}::uuid AND (id::text = ${searchVal} OR order_number = ${searchVal})
-          LIMIT 1
-        `);
-        const rows = (res as any)?.rows || (Array.isArray(res) ? res : []);
-        if (rows.length > 0) targetOrder = rows[0];
-      }
+    const wanted = String(payload?.status || "").trim().toUpperCase();
+    if (!["RUNNING", "PAUSED", "COMPLETED"].includes(wanted)) throw new ValidationError("Status must be RUNNING, PAUSED or COMPLETED.");
+    const produced = payload?.producedQuantity === undefined || payload?.producedQuantity === null ? Number(order.produced_quantity || 0) : Number(payload.producedQuantity);
+    const scrap = payload?.scrapQuantity === undefined || payload?.scrapQuantity === null ? Number(order.scrap_quantity || 0) : Number(payload.scrapQuantity);
+    if (!Number.isFinite(produced) || produced < 0) throw new ValidationError("Produced quantity must be 0 or more.");
+    if (!Number.isFinite(scrap) || scrap < 0) throw new ValidationError("Scrap quantity must be 0 or more.");
+    const speed = payload?.speedBPM === undefined || payload?.speedBPM === null || (payload as any)?.speedBPM === "" ? null : Number(payload.speedBPM);
+    if (speed !== null && (!Number.isFinite(speed) || speed < 0)) throw new ValidationError("Speed must be 0 or more.");
 
-      if (!targetOrder) {
-        const res = await db.execute(sql`
-          SELECT * FROM public.production_orders
-          WHERE tenant_id = ${validTenant}::uuid
-          ORDER BY CASE WHEN status = 'RUNNING' OR status = 'Running' THEN 1 ELSE 2 END, updated_at DESC NULLS LAST
-          LIMIT 1
-        `);
-        const rows = (res as any)?.rows || (Array.isArray(res) ? res : []);
-        if (rows.length > 0) targetOrder = rows[0];
-      }
-
-      if (targetOrder) {
-        const upperStatus = (payload.status || "RUNNING").toUpperCase();
-        const nextNotes = payload.speedBPM ? `Live Running Speed: ${payload.speedBPM} BPM` : targetOrder.notes;
-        await db.execute(sql`
-          UPDATE public.production_orders
-          SET
-            status = ${upperStatus},
-            produced_quantity = ${String(payload.producedQuantity)},
-            scrap_quantity = ${String(payload.scrapQuantity)},
-            notes = ${nextNotes},
-            actual_start = CASE WHEN ${upperStatus} = 'RUNNING' AND actual_start IS NULL THEN NOW() ELSE actual_start END,
-            actual_end = CASE WHEN ${upperStatus} = 'COMPLETED' THEN NOW() ELSE actual_end END,
-            updated_at = NOW()
-          WHERE id = ${targetOrder.id}::uuid
-        `);
-
-        // Sync production line status
-        if (targetOrder.line_id) {
-          const nextLineStatus = upperStatus === "RUNNING" ? "RUNNING" : (upperStatus === "PAUSED" ? "DOWNTIME" : "IDLE");
-          await db
-            .update(productionLines)
-            .set({ status: nextLineStatus })
-            .where(eq(productionLines.id, targetOrder.line_id));
-        }
-
-        // Sync linked Processing Batch & Downstream QA / Warehouse Finished Goods on completion
-        const [linkedBatch] = await db
-          .select()
-          .from(batches)
-          .where(eq(batches.productionOrderId, targetOrder.id))
-          .limit(1);
-
-        const targetQty = Math.max(1, Number(targetOrder.target_quantity) || 1);
-        const pct = Math.min(100, Math.round((Number(payload.producedQuantity) / targetQty) * 100));
-
-        if (linkedBatch) {
-          await db
-            .update(batches)
-            .set({
-              actualVolume: String(payload.producedQuantity),
-              progressPercent: upperStatus === "COMPLETED" ? 100 : pct,
-              status: upperStatus === "COMPLETED" ? "QA Pending" : (upperStatus === "RUNNING" ? "In Process" : linkedBatch.status),
-              completedAt: upperStatus === "COMPLETED" ? new Date() : linkedBatch.completedAt,
-              updatedAt: new Date(),
-            })
-            .where(eq(batches.id, linkedBatch.id));
-        }
-
-        if (upperStatus === "COMPLETED") {
-          const [skuRow] = targetOrder.sku_id
-            ? await db.select().from(skus).where(eq(skus.id, targetOrder.sku_id)).limit(1)
-            : [];
-          const [lineRow] = targetOrder.line_id
-            ? await db.select().from(productionLines).where(eq(productionLines.id, targetOrder.line_id)).limit(1)
-            : [];
-
-          const batchNum = linkedBatch?.batchNumber || `BAT-${targetOrder.order_number}`;
-          const productName = skuRow?.name || "Finished Goods SKU";
-          const skuCode = skuRow?.skuCode || "SKU-FG-01";
-          const lineDisplay = lineRow?.name || "Production Line";
-
-          // 1. Register in QA Release Queue if not already queued
-          const [existingQueue] = await db
-            .select()
-            .from(qaReleaseQueue)
-            .where(and(eq(qaReleaseQueue.tenantId, validTenant), eq(qaReleaseQueue.batchNumber, batchNum)))
-            .limit(1);
-
-          if (!existingQueue) {
-            await db.insert(qaReleaseQueue).values({
-              tenantId: validTenant,
-              plantId: validPlant,
-              requestId: `REL-${Date.now().toString().slice(-5)}`,
-              batchNumber: batchNum,
-              productName,
-              lineName: lineDisplay,
-              status: "AWAITING QA SIGN-OFF",
-            }).catch(() => null);
-          }
-
-          // 2. Register in Batch Quality Reviews
-          const [existingReview] = await db
-            .select()
-            .from(batchQualityReviews)
-            .where(and(eq(batchQualityReviews.tenantId, validTenant), eq(batchQualityReviews.batchNumber, batchNum)))
-            .limit(1);
-
-          if (!existingReview) {
-            await db.insert(batchQualityReviews).values({
-              tenantId: validTenant,
-              plantId: validPlant,
-              batchNumber: batchNum,
-              recipeName: productName,
-              currentStep: "Final QA Disposition Pending",
-              stepNumber: 5,
-              totalSteps: 5,
-              progressPercent: 100,
-              line: lineDisplay,
-              qaStatus: "QA REVIEW IN PROGRESS",
-            }).catch(() => null);
-          }
-
-          // 3. Stage in Warehouse Finished Goods (held awaiting QA release)
-          if (Number(payload.producedQuantity) > 0) {
-            const [existingFg] = await db
-              .select()
-              .from(finishedGoods)
-              .where(and(eq(finishedGoods.tenantId, validTenant), eq(finishedGoods.batchNumber, batchNum)))
-              .limit(1);
-
-            if (!existingFg) {
-              await db.insert(finishedGoods).values({
-                tenantId: validTenant,
-                plantId: validPlant,
-                sku: skuCode,
-                productName,
-                finishedLot: `FG-${targetOrder.order_number}`,
-                batchNumber: batchNum,
-                quantity: `${Number(payload.producedQuantity).toLocaleString()} ${targetOrder.uom || "Units"}`,
-                storageLocation: "STG-QA-HOLD-01",
-                qaStatus: "Pending QA Release",
-                shipmentStatus: "Hold - Awaiting QA",
-                notes: `Completed via Production Order ${targetOrder.order_number}`,
-              }).catch(() => null);
-            }
-          }
-
-          // 4. Cross-department notifications to QA & Warehouse
-          await notifyHandoff({
-            tenantId: validTenant,
-            plantId: validPlant,
-            title: `Batch Ready for QA Release: ${batchNum}`,
-            message: `Order ${targetOrder.order_number} completed (${payload.producedQuantity} units). Queued for QA sign-off.`,
-            category: "QUALITY",
-            severity: "INFO",
-            targetRole: "QUALITY",
-            linkUrl: "/quality/batch/release",
-          });
-          await notifyHandoff({
-            tenantId: validTenant,
-            plantId: validPlant,
-            title: `Finished Goods Staged (QA Pending): ${batchNum}`,
-            message: `${payload.producedQuantity} units from ${targetOrder.order_number} staged awaiting QA release.`,
-            category: "WAREHOUSE",
-            severity: "INFO",
-            targetRole: "WAREHOUSE",
-            linkUrl: "/warehouse/inventory/finished-goods",
-          });
-        }
-      }
-      return {
-        success: true,
-        message: `Production Order updated to "${payload.status}" with ${payload.producedQuantity} produced units in PostgreSQL database.`
-      };
-    } catch (e: any) {
-      console.warn("Could not update production run:", e.message);
-      return {
-        success: false,
-        message: `Error updating production order: ${e.message}`
-      };
+    const prev = { status: order.status, produced: Number(order.produced_quantity || 0), scrap: Number(order.scrap_quantity || 0) };
+    // 1. Counts: the production service's output recorder (finished output goes to QA-held stock).
+    if (produced !== prev.produced || scrap !== prev.scrap) {
+      await productionService.recordOrderProductionOutput(tid, order.id, { producedQuantity: produced, scrapQuantity: scrap, mode: "SET", keepInProgress: true });
     }
+    // 2. Status: through the order state machine (PAUSED stops the line, the order stays open).
+    let finalStatus: string = String(order.status || "").toUpperCase();
+    if (wanted === "RUNNING" || wanted === "COMPLETED") {
+      const res: any = await productionService.updateOrderStatus(tid, order.id, wanted);
+      finalStatus = String(res?.status || wanted).toUpperCase();
+    }
+    if (speed !== null && speed > 0) {
+      await pool.query(`UPDATE public.production_orders SET notes = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, [order.id, tid, `Live Running Speed: ${speed} BPM`]);
+    }
+    if (order.line_id) {
+      const lineStatus = wanted === "RUNNING" ? "RUNNING" : wanted === "PAUSED" ? "DOWNTIME" : "IDLE";
+      await pool.query(`UPDATE public.production_lines SET status = $3 WHERE id = $1 AND tenant_id = $2`, [order.line_id, tid, lineStatus]);
+    }
+    await writeOperatorAudit(tid, userId, "SUPERVISOR_PRODUCTION_RUN_UPDATED", "production_order", order.id, {
+      orderNumber: order.order_number, previous: prev, status: wanted, produced, scrap, speedBPM: speed,
+    });
+
+    if (wanted === "COMPLETED") {
+      await notifyHandoff({
+        tenantId: tid,
+        plantId: order.plant_id,
+        title: `Order completed, awaiting QA: ${order.order_number}`,
+        message: `Order ${order.order_number} completed with ${produced.toLocaleString()} produced. Output is on QA hold until released.`,
+        category: "QUALITY",
+        severity: "INFO",
+        targetRole: "QUALITY",
+        linkUrl: "/quality/holds",
+      });
+    }
+    return {
+      success: true,
+      orderId: order.id,
+      orderNumber: order.order_number,
+      status: wanted === "PAUSED" ? finalStatus : wanted,
+      lineStatus: wanted === "RUNNING" ? "RUNNING" : wanted === "PAUSED" ? "DOWNTIME" : "IDLE",
+      producedQuantity: produced,
+      scrapQuantity: scrap,
+      message: wanted === "PAUSED"
+        ? `Line paused for ${order.order_number}; counts saved (${produced.toLocaleString()} produced).`
+        : `${order.order_number} set to ${wanted} with ${produced.toLocaleString()} produced.`,
+    };
   }
 
   // ─── Operations Supervisor Quality Quarantine Holds ─────────────────────────
@@ -7255,7 +7680,7 @@ export class DashboardsService {
     severity?: string;
   }, userId?: string) {
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    const holdCode = `HLD-${Math.floor(100 + Math.random() * 900)}`;
+    const holdCode = `HLD-${randomUUID().slice(0, 8).toUpperCase()}`;
     const refBatch = (payload.batchNumber || "").trim();
 
     let resolvedBatchId: string | null = null;
@@ -7473,186 +7898,155 @@ export class DashboardsService {
   // ─── Operations Supervisor Departmental Recovery Steering ─────────────────
   async getSupervisorRecoveryCountermeasures(tenantId: string) {
     const validTenant = requireTenantId(tenantId);
-    try {
-      const rows = await db
-        .select()
-        .from(pmRecoveryPlans)
-        .where(eq(pmRecoveryPlans.tenantId, validTenant))
-        .orderBy(desc(pmRecoveryPlans.createdAt));
-
-      return rows.map((r) => ({
-        id: r.id,
-        name: r.scenarioName,
-        type: r.type || "Speed Tune",
-        impact: `+${(r.projectedRecoveryUnits || 0).toLocaleString()} Bottles`,
-        active: r.status === "AUTHORIZED" || r.status === "ACTIVE",
-        status: r.status || "PROPOSED",
-        createdAt: r.createdAt,
-        appliedAt: r.appliedAt,
-      }));
-    } catch (e: any) {
-      console.warn("Could not query pm_recovery_plans:", e.message);
-      return [];
-    }
+    const rows = await db
+      .select()
+      .from(pmRecoveryPlans)
+      .where(and(eq(pmRecoveryPlans.tenantId, validTenant), sql`COALESCE(${pmRecoveryPlans.status}, '') <> 'DISMISSED'`))
+      .orderBy(desc(pmRecoveryPlans.createdAt));
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.scenarioName,
+      type: r.type,
+      impact: `+${(r.projectedRecoveryUnits || 0).toLocaleString()} units`,
+      projectedRecoveryUnits: r.projectedRecoveryUnits,
+      speedBoostPercent: Number(r.speedBoostPercent || 0),
+      overtimeHours: Number(r.overtimeHours || 0),
+      active: r.status === "AUTHORIZED" || r.status === "ACTIVE",
+      status: r.status || "PROPOSED",
+      createdAt: r.createdAt,
+      appliedAt: r.status === "AUTHORIZED" || r.status === "ACTIVE" ? r.appliedAt : null,
+    }));
   }
 
-  private async applyRecoveryPlanEffects(tenantId: string, plantId: string, plan: any) {
-    if (!plan) return;
+  // Effects of an authorized plan: exactly what the plan states, on running lines only.
+  private async applyRecoveryPlanEffects(tenantId: string, plantId: string, plan: any, user?: OperatorUser) {
+    if (!plan) return [] as string[];
     const boostPct = Number(plan.speedBoostPercent || 0);
     const otHrs = Number(plan.overtimeHours || 0);
     const actionsApplied: string[] = [];
 
-    // 1. Apply speed boost to active/running production lines
-    if (boostPct > 0 || (plan.type || "").toLowerCase().includes("speed")) {
-      const effectiveBoost = boostPct > 0 ? boostPct : 5;
-      const activeLines = await db
-        .select()
-        .from(productionLines)
-        .where(and(eq(productionLines.tenantId, tenantId), eq(productionLines.status, "RUNNING")));
-      const targetLines = activeLines.length > 0
-        ? activeLines
-        : await db.select().from(productionLines).where(eq(productionLines.tenantId, tenantId)).limit(1);
-
-      for (const ln of targetLines) {
-        const currentSpeed = Number(ln.nominalSpeedBpm || 250);
-        const boostedSpeed = Math.min(1200, Math.round(currentSpeed * (1 + effectiveBoost / 100)));
-        await db.update(productionLines).set({ nominalSpeedBpm: boostedSpeed }).where(eq(productionLines.id, ln.id));
-        actionsApplied.push(`${ln.name} speed -> ${boostedSpeed} BPM`);
+    if (boostPct > 0) {
+      const running = await opRows(
+        `SELECT DISTINCT pl.id, pl.name, pl.nominal_speed_bpm
+           FROM public.production_lines pl
+          WHERE pl.tenant_id = $1
+            AND (UPPER(COALESCE(pl.status, '')) = 'RUNNING'
+              OR EXISTS (SELECT 1 FROM public.production_orders po WHERE po.tenant_id = pl.tenant_id AND po.line_id = pl.id AND UPPER(po.status) IN ('RUNNING', 'IN_PROGRESS')))`,
+        [tenantId]
+      );
+      for (const ln of running) {
+        if (ln.nominal_speed_bpm === null || ln.nominal_speed_bpm === undefined) { actionsApplied.push(`${ln.name}: no rated speed set, speed unchanged`); continue; }
+        const boosted = Math.round(Number(ln.nominal_speed_bpm) * (1 + boostPct / 100));
+        await pool.query(`UPDATE public.production_lines SET nominal_speed_bpm = $3 WHERE id = $1 AND tenant_id = $2`, [ln.id, tenantId, boosted]);
+        actionsApplied.push(`${ln.name} speed ${ln.nominal_speed_bpm} -> ${boosted}`);
       }
+      if (!running.length) actionsApplied.push("no running line, speed unchanged");
     }
 
-    // 2. Log overtime approval if overtime hours > 0
-    if (otHrs > 0 || (plan.type || "").toLowerCase().includes("overtime")) {
-      const effectiveOt = otHrs > 0 ? otHrs : 0.5;
-      const otId = `OT-REC-${Date.now().toString().slice(-5)}`;
+    if (otHrs > 0) {
+      const otId = `OT-REC-${randomUUID().slice(0, 8).toUpperCase()}`;
       await db.insert(shiftApprovals).values({
         id: otId,
         tenantId,
-        plantId: plantId || "PLT-01",
+        plantId,
         approvalCode: otId,
         type: "Recovery Overtime",
-        details: `Auto-approved +${effectiveOt} hrs overtime from Recovery Plan "${plan.scenarioName}"`,
+        details: `+${otHrs} h overtime from recovery plan "${plan.scenarioName}"`,
         status: "APPROVED",
-        requestedBy: "Recovery Steering Engine",
+        requestedBy: user?.name || user?.email || "Supervisor",
         approvedAt: new Date(),
         createdAt: new Date(),
-      }).catch(() => null);
-      actionsApplied.push(`+${effectiveOt} hrs overtime logged`);
+      } as any);
+      actionsApplied.push(`+${otHrs} h overtime approved`);
     }
 
     await notifyHandoff({
       tenantId,
       plantId,
-      title: `Recovery Action Applied: ${plan.scenarioName}`,
-      message: actionsApplied.length > 0
-        ? `Executed: ${actionsApplied.join(", ")}.`
-        : `Recovery plan "${plan.scenarioName}" authorized and active on floor.`,
+      title: `Recovery action authorized: ${plan.scenarioName}`,
+      message: actionsApplied.length ? `Applied: ${actionsApplied.join(", ")}.` : `Recovery plan "${plan.scenarioName}" authorized.`,
       category: "PRODUCTION",
       severity: "INFO",
       targetRole: "LINELEAD",
-      linkUrl: "/supervisor/production/performance",
+      linkUrl: "/linelead/recovery",
     });
+    return actionsApplied;
   }
 
-  async authorizeSupervisorRecoveryCountermeasure(tenantId: string, id: string | number) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    try {
-      const [updated] = await db
-        .update(pmRecoveryPlans)
-        .set({
-          status: "AUTHORIZED",
-          appliedAt: new Date(),
-        })
-        .where(and(eq(pmRecoveryPlans.tenantId, validTenant), eq(pmRecoveryPlans.id, String(id))))
-        .returning();
-
-      if (updated) {
-        await this.applyRecoveryPlanEffects(validTenant, validPlant, updated);
-      }
-
-      return {
-        id,
-        active: true,
-        message: `Supervisor authorized & applied recovery action #${id} in PostgreSQL.`
-      };
-    } catch (e: any) {
-      console.warn("Could not authorize recovery action:", e.message);
-      return { id, active: true, message: `Countermeasure authorized.` };
+  async authorizeSupervisorRecoveryCountermeasure(tenantId: string, id: string | number, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const plantId = await recoveryPlantRef(tid, user);
+    const [updated] = await db
+      .update(pmRecoveryPlans)
+      .set({ status: "AUTHORIZED", appliedAt: new Date() })
+      .where(and(eq(pmRecoveryPlans.tenantId, tid), eq(pmRecoveryPlans.id, String(id)), eq(pmRecoveryPlans.status, "PROPOSED")))
+      .returning();
+    if (!updated) {
+      const [exists] = await db.select({ status: pmRecoveryPlans.status }).from(pmRecoveryPlans).where(and(eq(pmRecoveryPlans.tenantId, tid), eq(pmRecoveryPlans.id, String(id)))).limit(1);
+      if (!exists) throw new NotFoundError("Recovery countermeasure", `Recovery countermeasure "${id}" was not found for this company`);
+      throw new BusinessRuleError(`Recovery action is ${exists.status}; only PROPOSED actions can be authorized.`);
     }
+    const applied = await this.applyRecoveryPlanEffects(tid, plantId, updated, user);
+    await writeOperatorAudit(tid, userId, "RECOVERY_ACTION_AUTHORIZED", "pm_recovery_plan", updated.id, { planId: updated.id, applied });
+    return { id: updated.id, active: true, status: "AUTHORIZED", applied, message: `Recovery action "${updated.scenarioName}" authorized.` };
   }
 
-  async authorizeAllSupervisorRecoveryCountermeasures(tenantId: string) {
-    const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-    try {
-      const updatedList = await db
-        .update(pmRecoveryPlans)
-        .set({
-          status: "AUTHORIZED",
-          appliedAt: new Date(),
-        })
-        .where(and(eq(pmRecoveryPlans.tenantId, validTenant), eq(pmRecoveryPlans.status, "PROPOSED")))
-        .returning();
-
-      for (const plan of updatedList) {
-        await this.applyRecoveryPlanEffects(validTenant, validPlant, plan);
-      }
-
-      return {
-        success: true,
-        appliedCount: updatedList.length,
-        message: `Authorized and applied ${updatedList.length} shift recovery countermeasure(s) in PostgreSQL.`
-      };
-    } catch (e: any) {
-      return { success: true, message: "All shift recovery countermeasures authorized." };
+  async authorizeAllSupervisorRecoveryCountermeasures(tenantId: string, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const plantId = await recoveryPlantRef(tid, user);
+    const updatedList = await db
+      .update(pmRecoveryPlans)
+      .set({ status: "AUTHORIZED", appliedAt: new Date() })
+      .where(and(eq(pmRecoveryPlans.tenantId, tid), eq(pmRecoveryPlans.status, "PROPOSED")))
+      .returning();
+    for (const plan of updatedList) {
+      const applied = await this.applyRecoveryPlanEffects(tid, plantId, plan, user);
+      await writeOperatorAudit(tid, userId, "RECOVERY_ACTION_AUTHORIZED", "pm_recovery_plan", plan.id, { planId: plan.id, applied });
     }
-  }
-
-  async createSupervisorRecoveryCountermeasure(tenantId: string, payload: {
-    name: string;
-    type?: string;
-    projectedRecoveryUnits?: number;
-    speedBoostPercent?: number;
-    overtimeHours?: number;
-  }) {
-    const validTenant = requireTenantId(tenantId);
-    const id = `REC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
-
-    const inserted = await db.insert(pmRecoveryPlans).values({
-      id,
-      tenantId: validTenant,
-      plantId: "PLT-01",
-      scenarioName: payload.name,
-      type: payload.type || "Speed Tune",
-      status: "PROPOSED",
-      projectedRecoveryUnits: Number(payload.projectedRecoveryUnits) || 2500,
-      speedBoostPercent: String(payload.speedBoostPercent || 5),
-      overtimeHours: String(payload.overtimeHours || 0.5),
-      feasibilityPercent: "95",
-      estimatedCostUsd: "450.00",
-      createdAt: new Date(),
-    }).returning();
-
     return {
       success: true,
-      data: inserted[0],
-      message: `Recovery countermeasure '${payload.name}' created in PostgreSQL (public.pm_recovery_plans).`
+      appliedCount: updatedList.length,
+      message: updatedList.length ? `Authorized ${updatedList.length} recovery action(s).` : "No proposed recovery actions to authorize.",
     };
   }
 
-  async deleteSupervisorRecoveryCountermeasure(tenantId: string, id: string) {
-    const validTenant = requireTenantId(tenantId);
-    try {
-      await db
-        .delete(pmRecoveryPlans)
-        .where(and(eq(pmRecoveryPlans.tenantId, validTenant), eq(pmRecoveryPlans.id, id)));
+  async createSupervisorRecoveryCountermeasure(tenantId: string, payload: any, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const v = recoveryPlanInput(payload);
+    const id = `REC-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const [row] = await db.insert(pmRecoveryPlans).values({
+      id,
+      tenantId: tid,
+      plantId: await recoveryPlantRef(tid, user),
+      scenarioName: v.name,
+      type: v.type,
+      status: "PROPOSED",
+      projectedRecoveryUnits: v.units,
+      speedBoostPercent: String(v.speedBoostPercent),
+      overtimeHours: String(v.overtimeHours),
+      feasibilityPercent: String(v.feasibilityPercent),
+      estimatedCostUsd: String(v.estimatedCostUsd),
+      createdAt: new Date(),
+    } as any).returning();
+    await writeOperatorAudit(tid, userId, "RECOVERY_ACTION_PROPOSED", "pm_recovery_plan", id, { planId: id, ...v });
+    return { success: true, data: row, message: `Recovery action "${v.name}" created.` };
+  }
 
-      return {
-        success: true,
-        message: `Recovery action #${id} dismissed from PostgreSQL.`
-      };
-    } catch (e: any) {
-      return { success: true, message: `Recovery action #${id} dismissed.` };
-    }
+  async deleteSupervisorRecoveryCountermeasure(tenantId: string, id: string, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    // Dismissed, not deleted: the record stays for the audit trail.
+    const [row] = await db
+      .update(pmRecoveryPlans)
+      .set({ status: "DISMISSED" })
+      .where(and(eq(pmRecoveryPlans.tenantId, tid), eq(pmRecoveryPlans.id, String(id)), sql`COALESCE(${pmRecoveryPlans.status}, '') <> 'DISMISSED'`))
+      .returning();
+    if (!row) throw new NotFoundError("Recovery countermeasure", `Recovery countermeasure "${id}" was not found for this company`);
+    await writeOperatorAudit(tid, userId, "RECOVERY_ACTION_DISMISSED", "pm_recovery_plan", row.id, { planId: row.id });
+    return { success: true, message: `Recovery action "${row.scenarioName}" dismissed.` };
   }
 
   // ─── Operations Supervisor Pending Shift Approvals ─────────────────────────
@@ -7690,7 +8084,7 @@ export class DashboardsService {
     proposedSpeed?: number;
   }) {
     const validTenant = requireTenantId(tenantId);
-    const id = `APP-${Math.floor(905 + Math.random() * 90)}`;
+    const id = `APP-${randomUUID().slice(0, 8).toUpperCase()}`;
 
     const inserted = await db.insert(shiftApprovals).values({
       id,
@@ -8323,382 +8717,512 @@ export class DashboardsService {
   }
 
   // ─── Supervisor Profile ───────────────────────────────────────────────────
-  async getSupervisorProfile(tenantId: string, userId?: string) {
-    try {
-      const validTenant = requireTenantId(tenantId);
-
-      // 1. Fetch Operations Supervisor from public.users table
-      let userRecord = null;
-      if (userId && isValidUuid(userId)) {
-        const [u] = await db.select().from(users).where(eq(users.id, userId));
-        if (u && (u.email === "supervisor@maintenx.com" || u.email.includes("supervisor"))) {
-          userRecord = u;
-        }
-      }
-      if (!userRecord) {
-        const [u] = await db
-          .select()
-          .from(users)
-          .where(and(eq(users.tenantId, validTenant), eq(users.email, "supervisor@maintenx.com")));
-        userRecord = u;
-      }
-
-      const userName = userRecord ? `${userRecord.firstName} ${userRecord.lastName}` : "Sarah Jenkins";
-      const userEmail = userRecord?.email || "supervisor@maintenx.com";
-      const userPhone = userRecord?.phone || "+1 (555) 014-0144";
-
-      // 2. Fetch staff record from public.staff table
-      let staffRecord = null;
-      const matchingStaff = await db
-        .select()
-        .from(staff)
-        .where(and(eq(staff.tenantId, validTenant), eq(staff.name, userName)));
-
-      if (matchingStaff.length > 0) {
-        staffRecord = matchingStaff[0];
-      } else {
-        const supStaff = await db
-          .select()
-          .from(staff)
-          .where(and(eq(staff.tenantId, validTenant), ilike(staff.designation, "%supervisor%")));
-        if (supStaff.length > 0) {
-          staffRecord = supStaff[0];
-        }
-      }
-
-      const rawCerts = (staffRecord?.certifications as any) || {};
-      const qualifications = rawCerts.qualifications || [
-        { name: "HACCP & CFIA Meat Processing Clearance", desc: "Authorized to verify critical control points and thermal lethality.", level: "Level 3", variant: "emerald" },
-        { name: "Smokehouse & Thermal Diagnostics", desc: "Master-level meat processing diagnostics and continuous batch monitoring.", level: "Advanced", variant: "emerald" }
-      ];
-
-      return {
-        id: userRecord?.id || staffRecord?.id,
-        name: staffRecord?.name || userName,
-        title: staffRecord?.designation || "Processing Operations Supervisor",
-        employeeId: staffRecord?.employeeCode || "EMP-1054",
-        email: userEmail,
-        phone: staffRecord?.phone || userPhone,
-        plant: rawCerts.plant || "Plant 1 - Meat Processing & Smokehouse Facility",
-        shift: staffRecord?.shiftCode || "Shift A (06:00 - 14:30)",
-        certifications: qualifications
-      };
-    } catch (err) {
-      console.error("[DashboardsService] Error in getSupervisorProfile:", err);
-      return {
-        name: "Sarah Jenkins",
-        title: "Processing Operations Supervisor",
-        employeeId: "EMP-1054",
-        email: "supervisor@maintenx.com",
-        phone: "+1 (555) 014-0144",
-        plant: "Plant 1 - Meat Processing & Smokehouse Facility",
-        shift: "Shift A (06:00 - 14:30)",
-        certifications: [
-          { name: "HACCP & CFIA Meat Processing Clearance", desc: "Authorized to verify critical control points and thermal lethality.", level: "Level 3", variant: "emerald" },
-          { name: "Smokehouse & Thermal Diagnostics", desc: "Master-level meat processing diagnostics and continuous batch monitoring.", level: "Advanced", variant: "emerald" }
-        ]
-      };
-    }
+  private supervisorProfileView(pr: SelfProfile) {
+    return {
+      id: pr.userId,
+      name: pr.name,
+      title: pr.title,
+      employeeId: pr.employeeId,
+      email: pr.email,
+      phone: pr.phone,
+      plant: pr.plant,
+      shift: pr.shift,
+      certifications: this.parseStaffCertifications(pr.certifications),
+    };
   }
 
-  async updateSupervisorProfile(tenantId: string | undefined, userId: string | undefined, payload: any) {
-    try {
-      return {
-        success: true,
-        message: "Supervisor profile updated successfully",
-        ...payload
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in updateSupervisorProfile:", err);
-      return { success: false, message: err.message };
-    }
+  async getSupervisorProfile(tenantId: string, user?: OperatorUser) {
+    return this.supervisorProfileView(await loadSelfProfile(tenantId, user));
+  }
+
+  async updateSupervisorProfile(tenantId: string, user: OperatorUser | undefined, payload: any) {
+    const pr = await updateSelfProfile(tenantId, user, payload);
+    return { success: true, ...this.supervisorProfileView(pr), message: "Profile updated." };
   }
 
   // ─── Processing Operator Operations ───────────────────────────────────────
-  async advanceProcessingRecipeStep(tenantId: string, payload: { batchId?: string; batchNumber?: string; stepNumber?: number; stepName?: string; parameters?: any }) {
-    try {
-      const stepNo = Number(payload.stepNumber || 1);
-      const stepTitle = payload.stepName || `Step ${stepNo}`;
-      const batchIdent = payload.batchNumber || payload.batchId;
-      if (!batchIdent) {
-        const err: any = new Error("No active batch linked to this order.");
-        err.statusCode = 400;
-        throw err;
-      }
-      const progress = Math.min(100, Math.round((stepNo / 4) * 100));
-      const status = stepNo >= 4 ? "Completed" : "In Process";
-
-      await db.execute(sql`
-        UPDATE public.batches
-        SET current_step = ${stepNo}, progress_percent = ${progress}, status = ${status}, updated_at = NOW()
-        WHERE batch_number = ${batchIdent} OR id::text = ${batchIdent}
-      `);
-
-      return {
-        success: true,
-        batchNumber: batchIdent,
-        stepNumber: stepNo,
-        stepName: stepTitle,
-        status: status,
-        progressPercent: progress,
-        parameters: payload.parameters || {},
-        completedAt: new Date().toISOString(),
-        message: `Batch Step ${stepNo} (${stepTitle}) updated in PostgreSQL.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in advanceProcessingRecipeStep:", err);
-      throw err;
-    }
+  // These dashboard endpoints are thin, company-scoped front doors to the real batch execution
+  // service (production.service): no simulated readings, default weights or invented lots.
+  async advanceProcessingRecipeStep(tenantId: string, payload: { batchId?: string; batchNumber?: string; orderNumber?: string; stepNumber?: number; stepName?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const stepNo = Number(payload?.stepNumber);
+    if (!Number.isInteger(stepNo) || stepNo < 1 || stepNo > 5) throw new ValidationError("stepNumber must be a whole number between 1 and 5.");
+    const batch = await operatorBatch(tid, payload);
+    assertOperatorPlant(user, batch.plant_id);
+    const res = await productionService.advanceBatchStep(tid, batch.id, { stepNumber: stepNo - 1 }, userId);
+    return {
+      success: true,
+      batchNumber: batch.batch_number,
+      stepNumber: res.currentStep,
+      stepName: payload?.stepName || null,
+      status: res.status,
+      progressPercent: res.progressPercent,
+      message: `Batch ${batch.batch_number} moved to step ${res.currentStep}${payload?.stepName ? ` (${payload.stepName})` : ""}.`,
+    };
   }
 
-  async weighProcessingIngredient(tenantId: string, payload: { ingredient?: string; targetKg?: number; actualKg?: number; targetLbs?: number; actualLbs?: number; lotBarcode?: string }) {
-    try {
-      const target = Number(payload.targetLbs || payload.targetKg || 9800);
-      const actual = Number(payload.actualLbs || payload.actualKg || 9800);
-      const variancePct = target > 0 ? Math.abs((actual - target) / target) * 100 : 0;
-      const isPass = variancePct <= 1.5;
+  async weighProcessingIngredient(tenantId: string, payload: { batchId?: string; batchNumber?: string; orderNumber?: string; ingredient?: string; recipeComponentId?: string; actualKg?: number; actualLbs?: number; actualWeighedQuantity?: number; uom?: string; lotBarcode?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const batch = await operatorBatch(tid, payload);
+    assertOperatorPlant(user, batch.plant_id);
+    const actual = Number(payload?.actualWeighedQuantity ?? payload?.actualLbs ?? payload?.actualKg);
+    if (!Number.isFinite(actual) || actual <= 0) throw new ValidationError("Actual weighed quantity must be greater than 0.");
+    const ingredient = String(payload?.recipeComponentId || payload?.ingredient || "").trim();
+    if (!ingredient) throw new ValidationError("The ingredient (recipe component) being weighed is required.");
 
-      return {
-        success: true,
-        ingredient: payload.ingredient || "Fresh Grade A Pork Bellies",
-        targetWeight: target,
-        actualWeight: actual,
-        tolerancePercent: variancePct.toFixed(2),
-        status: isPass ? "PASS" : "ALARM_DEVIATION",
-        lotBarcode: payload.lotBarcode || "LOT-RM-MEAT-2026",
-        message: `Raw ingredient '${payload.ingredient || "Material"}' scale verified: ${actual} lbs (${variancePct.toFixed(2)}% variance — ${isPass ? 'PASS' : 'ALARM_DEVIATION'}).`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in weighProcessingIngredient:", err);
-      throw err;
+    const reg = await opRows(`SELECT to_regclass('public.recipe_executions') AS t`);
+    if (!reg[0]?.t) throw new BusinessRuleError("Start recipe execution for this batch before weighing ingredients.");
+    const comps = await opRows(
+      `SELECT id, recipe_component_id, component_name, sku_code, required_quantity, uom
+         FROM public.recipe_executions
+        WHERE tenant_id = $1 AND processing_batch_id = $2
+          AND (recipe_component_id::text = $3 OR LOWER(component_name) = LOWER($3) OR LOWER(COALESCE(sku_code, '')) = LOWER($3))
+        ORDER BY sequence ASC LIMIT 1`,
+      [tid, batch.id, ingredient]
+    );
+    const comp = comps[0];
+    if (!comp) {
+      throw new NotFoundError(`Ingredient "${ingredient}" in the recipe execution of batch ${batch.batch_number} (start recipe execution first)`);
     }
+
+    const lotRef = String(payload?.lotBarcode || "").trim();
+    if (lotRef) {
+      const lot = await productionService.verifyLot(tid, batch.id, lotRef);
+      if (!lot.verified) {
+        throw new BusinessRuleError(`Lot ${lot.lotNo} cannot be used: status ${lot.lotStatus}${lot.expired ? ", expired" : ""}.`);
+      }
+    }
+
+    const result: any = await productionService.recordBatchWeighing(
+      tid,
+      batch.id,
+      {
+        recipeExecutionId: comp.id,
+        recipeComponentId: comp.recipe_component_id,
+        actualWeighedQuantity: actual,
+        uom: payload?.uom || comp.uom,
+        notes: lotRef ? `Ingredient lot ${lotRef}` : undefined,
+      },
+      { userId, userName: user?.name || user?.email, email: user?.email, role: user?.role, plantId: user?.plantId || null }
+    );
+    const target = Number(comp.required_quantity) || 0;
+    const variancePct = target > 0 ? Math.abs((actual - target) / target) * 100 : null;
+    const rec = Array.isArray(result?.weighings) ? result.weighings[0] : result?.data;
+    return {
+      success: true,
+      batchNumber: batch.batch_number,
+      ingredient: comp.component_name || comp.sku_code,
+      targetWeight: target,
+      actualWeight: actual,
+      uom: payload?.uom || comp.uom,
+      tolerancePercent: variancePct === null ? null : variancePct.toFixed(2),
+      status: rec?.status || rec?.weighingStatus || null,
+      lotBarcode: lotRef || null,
+      weighing: rec || null,
+      message: `${comp.component_name || comp.sku_code}: ${actual} ${payload?.uom || comp.uom} weighed against ${target} ${comp.uom} required${variancePct === null ? "" : ` (${variancePct.toFixed(2)}% variance)`}.`,
+    };
   }
 
-  async logProcessingParameters(tenantId: string, payload: { temperature?: number; agitationRpm?: number; pressureBar?: number; coreTempC?: number; smokehouseHumidity?: number }) {
-    try {
-      const coreTemp = Number(payload.coreTempC || payload.temperature || 71.8);
-      const humidity = Number(payload.smokehouseHumidity || 82.5);
+  async logProcessingParameters(tenantId: string, payload: { batchId?: string; batchNumber?: string; orderNumber?: string; stepId?: string; temperature?: number; coreTempC?: number; smokehouseHumidity?: number; agitationRpm?: number; pressureBar?: number; items?: any[] }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const batch = await operatorBatch(tid, payload);
+    assertOperatorPlant(user, batch.plant_id);
 
-      return {
-        success: true,
-        coreTempC: coreTemp,
-        smokehouseHumidity: humidity,
-        temperature: coreTemp,
-        agitationRpm: payload.agitationRpm || 0,
-        pressureBar: payload.pressureBar || 1.0,
-        timestamp: new Date().toISOString(),
-        message: `Smokehouse chamber & core thermal parameters logged (${coreTemp}°C, ${humidity}% RH) to eBR batch ledger.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in logProcessingParameters:", err);
-      throw err;
+    const items: any[] = [];
+    if (Array.isArray(payload?.items) && payload.items.length > 0) {
+      for (const it of payload.items) items.push({ parameterName: it.parameterName || it.parameter, actualValue: it.actualValue ?? it.actual, uom: it.uom });
+    } else {
+      const present = (v: any) => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v));
+      const core = present(payload?.coreTempC) ? payload.coreTempC : payload?.temperature;
+      if (present(core)) items.push({ parameterName: "Core Temperature", actualValue: Number(core), uom: "C" });
+      if (present(payload?.smokehouseHumidity)) items.push({ parameterName: "Chamber Humidity", actualValue: Number(payload.smokehouseHumidity), uom: "%RH" });
+      if (present(payload?.agitationRpm)) items.push({ parameterName: "Agitation Speed", actualValue: Number(payload.agitationRpm), uom: "RPM" });
+      if (present(payload?.pressureBar)) items.push({ parameterName: "Pressure", actualValue: Number(payload.pressureBar), uom: "bar" });
     }
+    if (items.length === 0) throw new ValidationError("Enter at least one process reading.");
+
+    let stepId = String(payload?.stepId || "").trim();
+    if (!stepId) {
+      const steps = await opRows(
+        `SELECT id FROM public.processing_batch_steps
+          WHERE processing_batch_id = $1 AND UPPER(COALESCE(status, '')) <> 'COMPLETED'
+          ORDER BY CASE WHEN UPPER(COALESCE(status, '')) = 'IN_PROGRESS' THEN 0 ELSE 1 END, sequence ASC
+          LIMIT 1`,
+        [batch.id]
+      ).catch(() => [] as any[]);
+      stepId = steps[0]?.id || "";
+    }
+    if (!stepId) throw new BusinessRuleError(`Batch ${batch.batch_number} has no open process step. Generate the batch steps first.`);
+
+    const result: any = await productionService.recordBatchProcessParameters(tid, batch.id, stepId, { items }, {
+      userId,
+      userName: user?.name || user?.email,
+      email: user?.email,
+      plantId: user?.plantId || null,
+    });
+    return {
+      ...result,
+      success: true,
+      batchNumber: batch.batch_number,
+      stepId,
+      readings: items,
+      message: result?.message || `${items.length} process reading(s) recorded on batch ${batch.batch_number}.`,
+    };
   }
 
-  async signoffCcp(tenantId: string, payload: { ccpCode?: string; actualValue?: string; digitalPin?: string }) {
-    try {
-      const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
-      if (!payload?.digitalPin || String(payload.digitalPin).trim().length < 4) {
-        const err: any = new Error("Operator PIN (at least 4 characters) is required to sign off CCP.");
-        err.statusCode = 400;
-        throw err;
-      }
-      const ccpCode = payload.ccpCode || "CCP Safety Check";
-      const actualVal = payload.actualValue || "Verified";
-
-      const uRes = await db.execute(sql`
-        SELECT id FROM public.users WHERE tenant_id = ${validTenant}::uuid AND email LIKE '%operator%' LIMIT 1
-      `);
-      const uRows = (uRes as any)?.rows || (Array.isArray(uRes) ? uRes : []);
-      const userId = uRows[0]?.id;
-
-      if (!userId) {
-        throw new Error("Could not resolve operator user for CCP digital signature.");
-      }
-
-      await db.execute(sql`
-        INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
-        VALUES (${validTenant}::uuid, ${validPlant}::uuid, ${userId}::uuid, 'CCP_KILL_STEP', ${ccpCode}, 'CRITICAL_CONTROL_POINT_PASS', ${'Signed off CCP: ' + ccpCode + ' - Actual: ' + actualVal}, NOW())
-      `);
-
-      return {
-        success: true,
-        ccpCode,
-        actualValue: actualVal,
-        status: "PASS_VERIFIED",
-        operatorSignedOffAt: new Date().toISOString(),
-        message: `Safety Check (${ccpCode}) verified & signed off in PostgreSQL.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in signoffCcp:", err);
-      throw err;
+  async signoffCcp(tenantId: string, payload: { batchId?: string; batchNumber?: string; orderNumber?: string; ccpCode?: string; specId?: string; actualValue?: string | number; measuredValue?: number; digitalPin?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const pin = String(payload?.digitalPin || "").trim();
+    if (pin.length < 4) throw new ValidationError("Your e-signature PIN (at least 4 characters) is required to sign off a CCP.");
+    const pinOk = await authService.verifyDigitalSignaturePin(userId, pin);
+    if (!pinOk) {
+      throw new UnauthorizedError("Invalid e-signature PIN. If you have not set a signature PIN yet, set it from your profile before signing.", "INVALID_SIGNATURE_PIN");
     }
+
+    const batch = await operatorBatch(tid, payload);
+    assertOperatorPlant(user, batch.plant_id);
+    const rawValue = payload?.measuredValue ?? payload?.actualValue;
+    const measured = typeof rawValue === "number" ? rawValue : parseFloat(String(rawValue ?? "").replace(/[^0-9.\-]/g, ""));
+    if (!Number.isFinite(measured)) throw new ValidationError("A numeric measured value is required for the CCP check.");
+
+    // Limits come only from Quality's CCP specification for this product.
+    const specs = await opRows(
+      `SELECT id, spec_id, parameter_name, parameter, uom
+         FROM public.quality_specs
+        WHERE tenant_id = $1 AND sku_id = $2
+          AND (is_ccp = true OR criticality ILIKE '%CCP%' OR spec_id ILIKE '%CCP%')
+        ORDER BY updated_at DESC NULLS LAST`,
+      [tid, batch.sku_id]
+    );
+    const code = String(payload?.ccpCode || "").trim().toLowerCase();
+    let spec = payload?.specId ? specs.find((s: any) => String(s.id) === String(payload.specId)) : null;
+    if (!spec && code) {
+      spec = specs.find((s: any) =>
+        [s.spec_id, s.parameter_name, s.parameter].filter(Boolean).some((v: string) => {
+          const val = String(v).toLowerCase();
+          return val === code || code.includes(val);
+        })
+      );
+    }
+    if (!spec && specs.length === 1) spec = specs[0];
+    if (!spec) {
+      throw new ValidationError(
+        specs.length === 0
+          ? "Quality has not defined a CCP specification for this product yet."
+          : `Select which CCP is being signed: ${specs.map((s: any) => s.spec_id || s.parameter_name || s.parameter).join(", ")}.`
+      );
+    }
+
+    const input = recordBatchCcpCheckSchema.parse({
+      ccpCode: spec.spec_id || spec.parameter_name || spec.parameter,
+      ccpName: spec.parameter_name || spec.parameter || spec.spec_id,
+      specId: spec.id,
+      measuredValue: measured,
+      uom: spec.uom || undefined,
+    });
+    const result: any = await productionService.recordBatchCcpCheck(tid, batch.id, input, {
+      userId,
+      email: user?.email,
+      name: user?.name || user?.email,
+      role: user?.role,
+      plantId: user?.plantId || null,
+    });
+    const status = String(result?.status || result?.result || "PENDING").toUpperCase();
+    const checkId = result?.checkId || result?.id || null;
+
+    await pool.query(
+      `INSERT INTO public.digital_signatures (tenant_id, plant_id, user_id, entity_type, entity_id, meaning, comments, signed_at)
+       VALUES ($1, $2, $3, 'CCP_CHECK', $4, $5, $6, NOW())`,
+      [tid, batch.plant_id, userId, String(checkId || batch.id), status === "PASS" ? "CCP_VERIFIED_PASS" : "CCP_RECORDED_" + status,
+       `Batch ${batch.batch_number} ${input.ccpCode}: ${measured}${input.uom ? " " + input.uom : ""} → ${status}`]
+    );
+
+    return {
+      success: true,
+      batchNumber: batch.batch_number,
+      ccpCode: input.ccpCode,
+      actualValue: measured,
+      status,
+      checkId,
+      criticalLimitMin: result?.criticalLimitMin ?? null,
+      criticalLimitMax: result?.criticalLimitMax ?? null,
+      operatorSignedOffAt: new Date().toISOString(),
+      message: status === "PASS"
+        ? `CCP ${input.ccpCode} = ${measured} is within limits and signed off.`
+        : `CCP ${input.ccpCode} = ${measured} is ${status}: a deviation is recorded and Quality must review before release.`,
+    };
   }
 
-  async completeBatchAndCreateWip(tenantId: string, payload: { batchId?: string; batchNumber?: string; volumeLiters?: number; volumeLbs?: number; targetTank?: string }) {
-    try {
-      const validTenant = requireTenantId(tenantId);
-      const pRes = await db.execute(sql`SELECT id FROM public.plants WHERE tenant_id = ${validTenant}::uuid LIMIT 1`);
-      const plantId = requirePlantRef((pRes as any)?.rows?.[0]?.id);
+  async completeBatchAndCreateWip(tenantId: string, payload: { batchId?: string; batchNumber?: string; orderNumber?: string; volumeLbs?: number; volumeLiters?: number; actualQuantity?: number; targetTank?: string; notes?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const batch = await operatorBatch(tid, payload);
+    assertOperatorPlant(user, batch.plant_id);
+    const rawQty = payload?.actualQuantity ?? payload?.volumeLbs ?? payload?.volumeLiters;
+    const qty = rawQty === undefined || rawQty === null || (rawQty as any) === "" ? null : Number(rawQty);
+    if (qty !== null && (!Number.isFinite(qty) || qty <= 0)) throw new ValidationError("Actual batch quantity must be greater than 0.");
 
-      const bNumber = payload.batchNumber || "BAT-MEAT-2026-01";
-      const lotNumber = `WIP-MEAT-${Math.floor(1000 + Math.random() * 9000)}`;
-      const volume = Number(payload.volumeLbs || payload.volumeLiters || 8450);
-
-      // Persist WIP Lot to public.inventory_lots table with valid columns
-      try {
-        await db.execute(sql`
-          INSERT INTO public.inventory_lots (
-            id, tenant_id, plant_id, lot_number, sku_id, lot_type, initial_quantity, current_quantity, reserved_quantity, uom, status, location_bin_id, created_at, updated_at
-          ) VALUES (
-            gen_random_uuid(), ${validTenant}::uuid, ${plantId}::uuid, ${lotNumber},
-            COALESCE((SELECT sku_id FROM public.batches WHERE batch_number = ${bNumber} LIMIT 1), (SELECT id FROM public.skus WHERE sku_code = 'SKU-BAC-82B' LIMIT 1)),
-            'WIP', ${volume}, ${volume}, 0, 'lbs', 'RELEASED',
-            (SELECT id FROM public.location_bins LIMIT 1), NOW(), NOW()
-          ) ON CONFLICT (lot_number) DO UPDATE SET current_quantity = ${volume}, updated_at = NOW()
-        `);
-
-        // Mark batch as completed
-        await db.execute(sql`
-          UPDATE public.batches
-          SET status = 'Completed', current_step = 4, progress_percent = 100, completed_at = NOW(), updated_at = NOW()
-          WHERE batch_number = ${bNumber} OR id::text = ${bNumber}
-        `);
-      } catch (e: any) {
-        console.warn("[completeBatchAndCreateWip] DB insert warning:", e.message);
-      }
-
-      return {
-        success: true,
-        batchNumber: bNumber,
-        wipLotNumber: lotNumber,
-        volumeLbs: volume,
-        volumeLiters: volume,
-        targetTank: payload.targetTank || "SMK-BAY-02",
-        status: "RELEASED",
-        message: `Batch ${bNumber} completed. WIP Bulk Staged Lot ${lotNumber} (${volume.toLocaleString()} lbs) registered in PostgreSQL inventory_lots.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in completeBatchAndCreateWip:", err);
-      throw err;
+    const tank = String(payload?.targetTank || "").trim();
+    if (tank) {
+      await pool.query(`UPDATE public.batches SET tank_number = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, [batch.id, tid, tank]);
     }
+    // Completion verifies weighings, steps, timers and CCP evidence. The output lot is created only
+    // when Quality releases the batch, never here.
+    const result: any = await productionService.completeProcessingBatch(tid, batch.id, { actualQuantity: qty ?? undefined, notes: payload?.notes || null } as any, {
+      userId,
+      userName: user?.name || user?.email,
+      role: user?.role,
+      plantId: user?.plantId || null,
+    });
+    return {
+      ...result,
+      success: true,
+      batchNumber: result?.batchNumber || batch.batch_number,
+      wipLotNumber: null,
+      targetTank: tank || null,
+      message: `${result?.message || `Batch ${batch.batch_number} completed`}. It is now awaiting QA release; the output lot is created when Quality releases it.`,
+    };
   }
 
   // ─── Packaging Operator Operations ─────────────────────────────────────────
-  async selectWipLotForPackaging(tenantId: string, payload: { wipLotNumber?: string; orderNumber?: string }) {
-    try {
-      const wipLot = payload.wipLotNumber || "BAT-MEAT-2026-01";
-      const ordNum = payload.orderNumber || "PO-MEAT-2026-01";
-
-      return {
-        success: true,
-        wipLotNumber: wipLot,
-        orderNumber: ordNum,
-        availableVolumeLbs: 8450,
-        status: "LINKED_VERIFIED",
-        message: `Upstream WIP Cured Meat Lot ${wipLot} verified & linked to Packaging Run ${ordNum}.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in selectWipLotForPackaging:", err);
-      throw err;
+  private async packagingLot(tid: string, lotNumber: string, client?: any, forUpdate = false) {
+    const runner = client || pool;
+    const res = await runner.query(
+      `SELECT il.id, il.lot_number, il.lot_type, il.sku_id, il.plant_id, il.status, il.uom, il.expiry_date,
+              COALESCE(il.current_quantity, 0)::numeric AS current_quantity, COALESCE(il.reserved_quantity, 0)::numeric AS reserved_quantity
+         FROM public.inventory_lots il
+        WHERE il.tenant_id = $1 AND (il.lot_number = $2 OR il.id::text = $2)
+        LIMIT 1 ${forUpdate ? "FOR UPDATE" : ""}`,
+      [tid, lotNumber]
+    );
+    const lot = res.rows[0];
+    if (!lot) throw new NotFoundError(`Lot "${lotNumber}"`);
+    if (!RELEASED_LOT_STATUSES.includes(String(lot.status || "").toUpperCase())) {
+      throw new BusinessRuleError(`Lot ${lot.lot_number} is ${lot.status}; only QA-released stock can be used.`);
     }
+    if (lot.expiry_date && new Date(lot.expiry_date).getTime() < new Date(new Date().toDateString()).getTime()) {
+      throw new BusinessRuleError(`Lot ${lot.lot_number} is expired.`);
+    }
+    return lot;
   }
 
-  async consumePackagingMaterials(tenantId: string, payload: { materialName?: string; lotNumber?: string; quantityUsed?: number }) {
-    try {
-      const matName = payload.materialName || "Heavy Barrier Vacuum Shrink Pouches";
-      const lotNum = payload.lotNumber || "LOT-PKG-POUCH-2026";
-      const qty = Number(payload.quantityUsed) || 1000;
+  async selectWipLotForPackaging(tenantId: string, payload: { wipLotNumber?: string; orderNumber?: string; orderId?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const lotNumber = String(payload?.wipLotNumber || "").trim();
+    if (!lotNumber) throw new ValidationError("Select the lot to stage for packaging.");
+    const order = await operatorOrder(tid, payload?.orderId || payload?.orderNumber);
+    assertOrderOpen(order);
+    assertOperatorPlant(user, order.plant_id);
+    const lot = await this.packagingLot(tid, lotNumber);
+    const available = Number(lot.current_quantity) - Number(lot.reserved_quantity);
+    if (available <= 0) throw new BusinessRuleError(`Lot ${lot.lot_number} has no unreserved quantity available.`);
+    await writeOperatorAudit(tid, userId, "PACKAGING_LOT_LINKED", "PRODUCTION_ORDER", order.id, {
+      orderNumber: order.order_number, lotNumber: lot.lot_number, lotId: lot.id, availableQuantity: available, uom: lot.uom,
+    });
+    return {
+      success: true,
+      wipLotNumber: lot.lot_number,
+      orderNumber: order.order_number,
+      availableQuantity: available,
+      uom: lot.uom,
+      status: "LINKED",
+      message: `Lot ${lot.lot_number} (${available} ${lot.uom} available) linked to packaging run ${order.order_number}.`,
+    };
+  }
 
+  async consumePackagingMaterials(tenantId: string, payload: { lotNumber?: string; quantityUsed?: number; orderNumber?: string; orderId?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const lotNumber = String(payload?.lotNumber || "").trim();
+    if (!lotNumber) throw new ValidationError("The material lot being consumed is required.");
+    const qty = Number(payload?.quantityUsed);
+    if (!Number.isFinite(qty) || qty <= 0) throw new ValidationError("Quantity used must be greater than 0.");
+    const order = await operatorOrder(tid, payload?.orderId || payload?.orderNumber);
+    assertOrderOpen(order);
+    assertOperatorPlant(user, order.plant_id);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const lot = await this.packagingLot(tid, lotNumber, client, true);
+      const onHand = Number(lot.current_quantity);
+      const available = onHand - Number(lot.reserved_quantity);
+      if (qty > available) throw new BusinessRuleError(`Only ${available} ${lot.uom} of lot ${lot.lot_number} is available.`);
+      const remaining = onHand - qty;
+      await client.query(
+        `UPDATE public.inventory_lots SET current_quantity = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2`,
+        [lot.id, tid, remaining]
+      );
+      await client.query(
+        `INSERT INTO public.inventory_transactions (tenant_id, plant_id, lot_id, sku_id, processing_order_id, type, quantity, uom,
+                previous_quantity, remaining_quantity, reference_type, reference_id, notes, performed_by, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 'CONSUMPTION', $6, $7, $8, $9, 'PACKAGING_RUN', $10, $11, $12, NOW(), NOW())`,
+        [tid, lot.plant_id || order.plant_id, lot.id, lot.sku_id, order.id, qty, lot.uom, onHand, remaining, order.order_number,
+         `Packaging material consumed on ${order.order_number}`, userId]
+      );
+      await client.query("COMMIT");
       return {
         success: true,
-        materialName: matName,
-        lotNumber: lotNum,
+        lotNumber: lot.lot_number,
+        orderNumber: order.order_number,
         quantityUsed: qty,
-        message: `Consumed ${qty.toLocaleString()} units of ${matName} (Lot: ${lotNum}).`
+        remainingQuantity: remaining,
+        uom: lot.uom,
+        message: `Consumed ${qty} ${lot.uom} of lot ${lot.lot_number} on ${order.order_number} (${remaining} left).`,
       };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in consumePackagingMaterials:", err);
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
       throw err;
+    } finally {
+      client.release();
     }
   }
 
-  async logPackagingOutputCases(tenantId: string, payload: { goodCases?: number; scrapUnits?: number; defectCode?: string }) {
-    try {
-      const cases = Number(payload.goodCases) || 10;
-      const goodUnits = cases * 24;
-      const scrap = Number(payload.scrapUnits) || 0;
-
-      return {
-        success: true,
-        goodCases: cases,
-        goodUnits,
-        scrapUnits: scrap,
-        defectCode: payload.defectCode || "None",
-        message: `Logged +${cases} Master Cases (+${goodUnits} pouches), +${scrap} scrap defect rejects.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in logPackagingOutputCases:", err);
-      throw err;
+  async logPackagingOutputCases(tenantId: string, payload: { goodCases?: number; scrapUnits?: number; defectCode?: string; orderNumber?: string; orderId?: string }, user?: OperatorUser) {
+    const goodCases = nonNegativeInt(payload?.goodCases, "Good cases");
+    const scrapUnits = nonNegativeInt(payload?.scrapUnits, "Scrap units");
+    if (scrapUnits > 0 && !String(payload?.defectCode || "").trim()) throw new ValidationError("A defect category is required when logging scrap.");
+    const logged = await this.submitProductionLog(tenantId, { goodUnits: goodCases, scrapUnits, orderNumber: payload?.orderNumber, orderId: payload?.orderId }, user);
+    if (scrapUnits > 0) {
+      const order = await operatorOrder(requireTenantId(tenantId), payload?.orderId || payload?.orderNumber);
+      await writeOperatorAudit(tenantId, user?.userId, "SCRAP_DEFECT_LOGGED", "PRODUCTION_ORDER", order.id, {
+        orderNumber: order.order_number, defectCode: payload?.defectCode, quantity: scrapUnits, shiftLogId: logged.logId,
+      });
     }
+    return {
+      success: true,
+      orderNumber: logged.orderNumber,
+      goodCases,
+      scrapUnits,
+      defectCode: scrapUnits > 0 ? payload?.defectCode : null,
+      producedQuantity: logged.producedQuantity,
+      logId: logged.logId,
+      message: `Logged +${goodCases} cases and +${scrapUnits} scrap on ${logged.orderNumber}.`,
+    };
   }
 
-  async verifySealAndLabel(tenantId: string, payload: { cappingTorqueNm?: number; sealStatus?: string; barcodeScan?: string; metalDetectorStatus?: string }) {
-    try {
-      return {
-        success: true,
-        vacuumSealStatus: "INTACT_HERMETIC",
-        metalDetectorStatus: "PASS (1.5mm Fe / 2.0mm Non-Fe)",
-        barcodeScan: "VERIFIED_PASS (GS1-128)",
-        timestamp: new Date().toISOString(),
-        message: "Variovac hermetic seal integrity, metal detector rejection calibration & GS1-128 barcode scan verified."
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in verifySealAndLabel:", err);
-      throw err;
+  async verifySealAndLabel(tenantId: string, payload: { orderNumber?: string; orderId?: string; cappingTorqueNm?: number; sealStatus?: string; barcodeScan?: string; metalDetectorStatus?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const order = await operatorOrder(tid, payload?.orderId || payload?.orderNumber);
+    assertOrderOpen(order);
+    assertOperatorPlant(user, order.plant_id);
+    const seal = String(payload?.sealStatus || "").trim().toUpperCase();
+    const barcode = String(payload?.barcodeScan || "").trim().toUpperCase();
+    const metal = String(payload?.metalDetectorStatus || "").trim().toUpperCase();
+    if (!seal || !barcode || !metal) throw new ValidationError("Seal, barcode and metal-detector results are all required.");
+    const torque = payload?.cappingTorqueNm === undefined || payload?.cappingTorqueNm === null || (payload?.cappingTorqueNm as any) === "" ? null : Number(payload.cappingTorqueNm);
+    if (torque !== null && !Number.isFinite(torque)) throw new ValidationError("Capping torque must be a number.");
+
+    const checks = {
+      seal: seal.startsWith("INTACT") || seal === "PASS",
+      barcode: barcode.startsWith("VERIFIED") || barcode.startsWith("PASS"),
+      metalDetector: metal.startsWith("PASS"),
+    };
+    const passed = checks.seal && checks.barcode && checks.metalDetector;
+    await writeOperatorAudit(tid, userId, "PACKAGING_SEAL_LABEL_CHECK", "PRODUCTION_ORDER", order.id, {
+      orderNumber: order.order_number, sealStatus: seal, barcodeScan: barcode, metalDetectorStatus: metal, cappingTorqueNm: torque, result: passed ? "PASS" : "FAIL",
+    });
+    if (!passed) {
+      await notifyHandoff({
+        tenantId: tid,
+        plantId: order.plant_id,
+        title: `Packaging check failed — ${order.order_number}`,
+        message: `Seal/label/metal-detector check failed on ${order.order_number} (seal ${seal}, barcode ${barcode}, metal ${metal}).`,
+        category: "QUALITY",
+        severity: "CRITICAL",
+        targetRole: "QUALITY",
+        linkUrl: "/quality/holds",
+      });
     }
+    return {
+      success: true,
+      orderNumber: order.order_number,
+      result: passed ? "PASS" : "FAIL",
+      vacuumSealStatus: seal,
+      metalDetectorStatus: metal,
+      barcodeScan: barcode,
+      cappingTorqueNm: torque,
+      checks,
+      timestamp: new Date().toISOString(),
+      message: passed
+        ? `Seal, barcode and metal-detector checks passed on ${order.order_number}.`
+        : `Packaging check FAILED on ${order.order_number}; Quality has been notified.`,
+    };
   }
 
-  async finishRunAndCreateFgPallet(tenantId: string, payload: { orderNumber?: string; totalCases?: number; targetBin?: string }) {
-    try {
-      const validTenant = requireTenantId(tenantId);
-      const pRes = await db.execute(sql`SELECT id FROM public.plants WHERE tenant_id = ${validTenant}::uuid LIMIT 1`);
-      const plantId = requirePlantRef((pRes as any)?.rows?.[0]?.id);
+  async finishRunAndCreateFgPallet(tenantId: string, payload: { orderNumber?: string; orderId?: string; totalCases?: number; targetBin?: string }, user?: OperatorUser) {
+    const tid = requireTenantId(tenantId);
+    const userId = requireOperatorUser(user);
+    const cases = nonNegativeInt(payload?.totalCases, "Total cases");
+    if (cases === 0) throw new ValidationError("Total cases must be greater than 0.");
+    const order = await operatorOrder(tid, payload?.orderId || payload?.orderNumber);
+    assertOrderOpen(order);
+    assertOperatorPlant(user, order.plant_id);
+    if (!order.sku_id || !order.plant_id) throw new BusinessRuleError(`Production order ${order.order_number} has no product/plant assigned.`);
 
-      const ordNum = payload.orderNumber || "PO-MEAT-2026-01";
-      const palletNumber = `FG-PALLET-${Math.floor(1000 + Math.random() * 9000)}`;
-      const cases = Number(payload.totalCases) || 80;
-      const targetBin = payload.targetBin || "COLD-BAY-02";
-
-      // Persist Finished Goods Pallet to public.inventory_lots table
-      try {
-        await db.execute(sql`
-          INSERT INTO public.inventory_lots (
-            id, tenant_id, plant_id, lot_number, sku_id, lot_type, initial_quantity, current_quantity, reserved_quantity, uom, status, location_bin_id, created_at, updated_at
-          ) VALUES (
-            gen_random_uuid(), ${validTenant}::uuid, ${plantId}::uuid, ${palletNumber},
-            COALESCE((SELECT sku_id FROM public.production_orders WHERE order_number = ${ordNum} OR id::text = ${ordNum} LIMIT 1), (SELECT id FROM public.skus WHERE sku_code = 'SKU-BAC-82B' LIMIT 1)),
-            'FINISHED_GOOD', ${cases}, ${cases}, 0, 'Cases', 'RELEASED',
-            COALESCE((SELECT id FROM public.location_bins WHERE bin_code = ${targetBin} LIMIT 1), (SELECT id FROM public.location_bins LIMIT 1)), NOW(), NOW()
-          ) ON CONFLICT (lot_number) DO UPDATE SET current_quantity = ${cases}, updated_at = NOW()
-        `);
-      } catch (e: any) {
-        console.warn("[finishRunAndCreateFgPallet] DB insert warning:", e.message);
-      }
-
-      return {
-        success: true,
-        orderNumber: ordNum,
-        palletNumber,
-        totalCases: cases,
-        targetBin,
-        status: "RELEASED",
-        message: `Packaging Run ${ordNum} completed. Finished Goods Pallet ${palletNumber} (${cases} Master Cases) received into cold storage bin ${targetBin}.`
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in finishRunAndCreateFgPallet:", err);
-      throw err;
+    let binId: string | null = null;
+    const binRef = String(payload?.targetBin || "").trim();
+    if (binRef) {
+      const bins = await opRows(
+        `SELECT lb.id FROM public.location_bins lb JOIN public.warehouses w ON w.id = lb.warehouse_id
+          WHERE w.tenant_id = $1 AND (lb.bin_code = $2 OR lb.id::text = $2) LIMIT 1`,
+        [tid, binRef]
+      );
+      if (!bins[0]) throw new NotFoundError(`Storage bin "${binRef}"`);
+      binId = bins[0].id;
     }
+
+    const lotNumber = `FG-${order.order_number}-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const client = await pool.connect();
+    let lotId: string;
+    try {
+      await client.query("BEGIN");
+      const ins = await client.query(
+        `INSERT INTO public.inventory_lots (tenant_id, plant_id, lot_number, sku_id, lot_type, initial_quantity, current_quantity, reserved_quantity,
+                uom, status, location_bin_id, mfg_date, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'FINISHED_GOOD', $5, $5, 0, 'CASES', 'QUARANTINED', $6, CURRENT_DATE, NOW(), NOW())
+         RETURNING id`,
+        [tid, order.plant_id, lotNumber, order.sku_id, cases, binId]
+      );
+      lotId = ins.rows[0].id;
+      await client.query(
+        `INSERT INTO public.inventory_transactions (tenant_id, plant_id, lot_id, sku_id, processing_order_id, type, quantity, uom,
+                previous_quantity, remaining_quantity, to_bin_id, reference_type, reference_id, notes, performed_by, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 'RECEIPT', $6, 'CASES', 0, $6, $7, 'PACKAGING_RUN', $8, $9, $10, NOW(), NOW())`,
+        [tid, order.plant_id, lotId, order.sku_id, order.id, cases, binId, order.order_number, `Packaging run output (awaiting QA release)`, userId]
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    // Finished goods are never released by the line: the pallet sits on a QA hold until Quality releases it.
+    const hold: any = await qualityService.createQualityHold(tid, order.plant_id, {
+      lotNumber,
+      reason: `Packaging run ${order.order_number} output awaiting QA release`,
+      severity: "MEDIUM",
+    } as any, userId);
+
+    return {
+      success: true,
+      orderNumber: order.order_number,
+      palletNumber: lotNumber,
+      lotId,
+      totalCases: cases,
+      targetBin: binRef || null,
+      status: "QUARANTINED",
+      holdId: hold?.holdId || hold?.id || null,
+      message: `Packaging run ${order.order_number}: pallet ${lotNumber} (${cases} cases) received on QA hold. Quality must release it before dispatch.`,
+    };
   }
 
   // ─── Shift Labour Staffing & Line Allocations ─────────────────────────────

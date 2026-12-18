@@ -1,9 +1,33 @@
 import { FastifyInstance } from "fastify";
 import { maintenanceController } from "./maintenance.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
+import { ForbiddenError } from "../../shared/errors/AppError.js";
 
 export async function maintenanceRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+
+  // Write access by responsibility. Reads stay open to authenticated users of the company.
+  const admins = ["admin", "company_admin", "system_admin", "super_admin", "master_admin"];
+  const floor = ["operator", "line_lead", "supervisor", "plant_manager"];
+  const writeRules: Array<[RegExp, string | null, string[]]> = [
+    [/\/(notifications(\/.*)?|profile)$/, null, []], // any authenticated user (own notifications / profile)
+    [/\/breakdowns$/, "POST", ["maintenance", ...floor]], // anyone on the floor can report a breakdown
+    [/\/work-orders$/, "POST", ["maintenance", "supervisor", "line_lead", "plant_manager"]],
+    [/\/work-orders\/[^/]+\/comments$/, null, ["maintenance", ...floor]],
+    [/\/work-orders\/[^/]+\/sign-off$/, null, ["supervisor", "plant_manager"]], // independent verification
+    [/\/rca\/investigations$/, null, ["maintenance", "ci_engineer", "quality", "plant_manager"]],
+    [/\/(reports(\/.*)?|reliability\/export|history\/[^/]+\/export)$/, null, ["maintenance", "plant_manager", "ci_engineer", "executive"]],
+    [/.*/, null, ["maintenance", "plant_manager"]], // all other maintenance changes
+  ];
+  fastify.addHook("preHandler", async (request) => {
+    if (request.method === "GET") return;
+    const url = request.url.split("?")[0];
+    const rule = writeRules.find(([rx, method]) => rx.test(url) && (!method || method === request.method));
+    if (!rule || rule[2].length === 0) return;
+    const role = String((request as any).user?.role || "").toLowerCase();
+    if (admins.includes(role) || rule[2].includes(role)) return;
+    throw new ForbiddenError(`Access denied for role [${role}] on this maintenance action.`);
+  });
 
   fastify.get("/work-orders", { schema: { tags: ["Maintenance & CMMS"], summary: "List Work Orders" } }, maintenanceController.getWorkOrders.bind(maintenanceController));
   fastify.post("/work-orders", { schema: { tags: ["Maintenance & CMMS"], summary: "Create Work Order" } }, maintenanceController.createWorkOrder.bind(maintenanceController));

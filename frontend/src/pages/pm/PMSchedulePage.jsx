@@ -20,12 +20,15 @@ import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { useNavigate } from "react-router-dom";
 
 export function PMSchedulePage() {
   const { pmSchedules = [], addPMSchedule, updatePMScheduleStatus, assets = [], checklistTemplates = [] } = useCMMS();
+  const { currentRole } = useRole() || {};
   const { addToast } = useApp();
   const navigate = useNavigate();
+  const currentUserName = currentRole?.user?.name || "";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -39,7 +42,7 @@ export function PMSchedulePage() {
     frequency: "Weekly",
     checklistTemplateId: "CHK-FM-DAILY",
     dueNext: new Date().toISOString().replace("T", " ").substring(0, 16),
-    assignedTechnician: "Marcus Vance",
+    assignedTechnician: currentUserName,
     department: "Packaging",
     priority: "P2 - High",
     estimatedMinutes: 30
@@ -86,7 +89,7 @@ export function PMSchedulePage() {
       frequency: "Weekly",
       checklistTemplateId: "CHK-FM-DAILY",
       dueNext: new Date().toISOString().replace("T", " ").substring(0, 16),
-      assignedTechnician: "Marcus Vance",
+      assignedTechnician: currentUserName,
       department: "Packaging",
       priority: "P2 - High",
       estimatedMinutes: 30

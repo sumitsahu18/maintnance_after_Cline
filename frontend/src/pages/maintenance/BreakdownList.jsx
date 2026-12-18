@@ -33,9 +33,15 @@ import { DataTable } from "../../components/tables/DataTable";
 import { Modal } from "../../components/common/Modal";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
+import { useMasterData } from "../../context/MasterDataContext";
 import maintenanceService from "../../services/maintenanceService";
 
 export function BreakdownList() {
+  const { currentRole } = useRole() || {};
+  const { employees = [] } = useMasterData() || {};
+  const currentUserName = currentRole?.user?.name || "";
+  const staffOptions = employees.filter((e) => e?.name);
   const {
     breakdowns = [],
     setBreakdowns,
@@ -116,8 +122,8 @@ export function BreakdownList() {
     failureCategory: "Mechanical",
     failureCode: "MEC-004",
     severity: "Critical",
-    reportedBy: "Operator John Smith",
-    technician: "Marcus Vance",
+    reportedBy: currentUserName || "Operator",
+    technician: currentUserName,
     durationMinutes: 0,
     productionLossUnits: 3000,
     downtimeCostUSD: 4500
@@ -130,20 +136,20 @@ export function BreakdownList() {
     failureCode: "MEC-004",
     severity: "Critical",
     status: "Open",
-    technician: "Marcus Vance",
+    technician: currentUserName,
     reportedBy: "Operator",
     durationMinutes: 0
   });
 
   // Assign Tech Form State
-  const [assignTech, setAssignTech] = useState("Marcus Vance");
+  const [assignTech, setAssignTech] = useState(currentUserName);
 
   // Create WO Form State
   const [woForm, setWoForm] = useState({
     title: "",
     priority: "P1 - Critical",
     type: "Emergency",
-    technician: "Marcus Vance"
+    technician: currentUserName
   });
 
   // Resolve Form State
@@ -350,7 +356,7 @@ export function BreakdownList() {
 
   const handleOpenAssign = (bd) => {
     setSelectedBreakdown(bd);
-    setAssignTech(bd.technician || "Marcus Vance");
+    setAssignTech(bd.technician || currentUserName);
     setIsAssignModalOpen(true);
   };
 
@@ -371,7 +377,7 @@ export function BreakdownList() {
       title: `Emergency Repair: ${bd.symptom || bd.assetName}`,
       priority: getSeverity(bd) === "Critical" ? "P1 - Critical" : "P2 - High",
       type: "Emergency",
-      technician: bd.technician || "Marcus Vance"
+      technician: bd.technician || currentUserName
     });
     setIsCreateWOModalOpen(true);
   };
@@ -1007,10 +1013,12 @@ export function BreakdownList() {
                 value={newForm.technician}
                 onChange={(e) => setNewForm({ ...newForm, technician: e.target.value })}
               >
-                <option value="Marcus Vance">Marcus Vance (Senior Reliability Tech)</option>
-                <option value="David Kim">David Kim (Hydraulic & Thermal Tech)</option>
-                <option value="Sarah Jenkins">Sarah Jenkins (Electrical Specialist)</option>
-                <option value="Carlos Mendez">Marcus Vance (Maintenance Lead)</option>
+                <option value="">-- Select Technician --</option>
+                {staffOptions.map((emp) => (
+                  <option key={emp.id || emp.employeeId || emp.name} value={emp.name}>
+                    {emp.name}{emp.role ? ` (${emp.role})` : ""}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="form-group">
@@ -1317,11 +1325,12 @@ export function BreakdownList() {
                 value={assignTech}
                 onChange={(e) => setAssignTech(e.target.value)}
               >
-                <option value="Marcus Vance">Marcus Vance (Senior Reliability Tech)</option>
-                <option value="David Kim">David Kim (Hydraulic & Thermal Tech)</option>
-                <option value="Sarah Jenkins">Sarah Jenkins (Electrical Specialist)</option>
-                <option value="Carlos Mendez">Marcus Vance (Maintenance Lead)</option>
-                <option value="Dr. Rachel Thorne">Maya Patel (QA Tech)</option>
+                <option value="">-- Select Technician --</option>
+                {staffOptions.map((emp) => (
+                  <option key={emp.id || emp.employeeId || emp.name} value={emp.name}>
+                    {emp.name}{emp.role ? ` (${emp.role})` : ""}
+                  </option>
+                ))}
               </select>
             </div>
 

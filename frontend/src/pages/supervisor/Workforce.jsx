@@ -160,10 +160,10 @@ export function Workforce() {
       const res = await dashboardService.assignSupervisorWorkforceSkill(assignSkillModal.id, skillForm);
       addToast(res?.message || `Skill "${skillForm.skillName}" assigned to ${assignSkillModal.name}.`, "success");
       fetchWorkforce();
+      setAssignSkillModal(null);
     } catch (err) {
-      addToast(`Skill "${skillForm.skillName}" assigned.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to assign skill.", "error");
     }
-    setAssignSkillModal(null);
   };
 
   const handleAssignTraining = async (e) => {
@@ -173,10 +173,10 @@ export function Workforce() {
       const res = await dashboardService.assignSupervisorWorkforceTraining(assignTrainingModal.id, trainingForm);
       addToast(res?.message || `Enrolled ${assignTrainingModal.name} in "${trainingForm.trainingProgram}".`, "success");
       fetchWorkforce();
+      setAssignTrainingModal(null);
     } catch (err) {
-      addToast(`Enrolled in training.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to enroll in training.", "error");
     }
-    setAssignTrainingModal(null);
   };
 
   const handleDeleteEmployee = async (emp) => {

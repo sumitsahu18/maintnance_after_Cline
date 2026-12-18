@@ -68,13 +68,11 @@ export function QuickActionDrawer() {
           label: `${e.name}${e.role || e.designation ? ` (${e.role || e.designation})` : ""}`,
         }));
     }
-    return [
-      { id: "TECH-01", name: "Maintenance Technician", label: "Maintenance Technician (Duty)" },
-    ];
+    return [];
   }, [masterEmployees]);
 
   // Current logged-in user name for "Reported By" / "Created By"
-  const currentUserName = currentRole?.user?.name || "Alex Morgan (Plant Manager)";
+  const currentUserName = currentRole?.user?.name || null;
 
   // ─── WORK ORDER FORM STATES ───
   const [woAssetId, setWoAssetId] = useState("");
@@ -789,15 +787,13 @@ export function QuickActionDrawer() {
               list="drawer-owners"
               value={excOwner}
               onChange={(e) => setExcOwner(e.target.value)}
-              placeholder="e.g. Alex Morgan, Duty Supervisor..."
+              placeholder="e.g. Duty Supervisor..."
               style={{ width: "100%", padding: "8px 10px", borderRadius: "6px", border: "1px solid var(--border-subtle)", boxSizing: "border-box" }}
             />
             <datalist id="drawer-owners">
               {technicians.map((t) => (
                 <option key={t.id} value={t.name} />
               ))}
-              <option value="Alex Morgan" />
-              <option value="Sarah Jenkins" />
             </datalist>
           </div>
 

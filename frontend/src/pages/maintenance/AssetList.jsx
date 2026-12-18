@@ -89,7 +89,7 @@ export function AssetList() {
       if (refreshAssets) await refreshAssets();
       addToast("IoT sensor telemetry updated successfully!", "success");
     } catch (err) {
-      addToast("Telemetry re-scanned (local status active)");
+      addToast(err?.response?.data?.message || err?.message || "Failed to refresh telemetry.", "error");
     }
   };
 

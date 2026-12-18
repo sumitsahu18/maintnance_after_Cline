@@ -6,11 +6,13 @@ import { Button } from "../../../components/common/Button";
 import { Badge } from "../../../components/common/Badge";
 import { Modal } from "../../../components/common/Modal";
 import { useApp } from "../../../context/AppContext";
+import { useRole } from "../../../context/RoleContext";
 
 import { executiveService } from "../../../services/executiveService";
 
 export function MultiPlantKPIs() {
   const { addToast } = useApp();
+  const { currentRole } = useRole();
 
   const [kpis, setKpis] = useState([]);
 
@@ -26,7 +28,7 @@ export function MultiPlantKPIs() {
 
   // Form State for Audit Modal
   const [auditType, setAuditType] = useState("Full Operational & Quality Audit");
-  const [leadAuditor, setLeadAuditor] = useState("Sarah Jenkins");
+  const [leadAuditor, setLeadAuditor] = useState(() => currentRole?.user?.name || currentRole?.user?.email || "");
   const [auditDate, setAuditDate] = useState("2026-09-02");
   const [checklist, setChecklist] = useState({
     oee: true,
@@ -102,19 +104,12 @@ export function MultiPlantKPIs() {
       );
 
       addToast(`On-site performance audit for ${selectedPlant.plant || selectedPlant.name} initiated successfully! Lead Auditor: ${leadAuditor}.`, "success");
+      setIsAuditModalOpen(false);
     } catch (err) {
       console.warn("Audit init error:", err);
-      setKpis(prev =>
-        prev.map(p =>
-          p.id === selectedPlant.id
-            ? { ...p, auditStatus: "Audit In Progress", lastAudit: "Just Now", status: "Audit Dispatched" }
-            : p
-        )
-      );
-      addToast(`On-site performance audit initiated for ${selectedPlant.plant || selectedPlant.name}.`, "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to initiate performance audit.", "error");
     } finally {
       setIsDispatching(false);
-      setIsAuditModalOpen(false);
     }
   };
 

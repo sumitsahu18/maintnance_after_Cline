@@ -18,11 +18,11 @@ import { Card } from "../../components/common/Card";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { StatCard } from "../../components/common/StatCard";
+import { ESignaturePinCard } from "../../components/common/ESignaturePinCard";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
 import { useRole } from "../../context/RoleContext";
 import { maintenanceService } from "../../services/maintenanceService";
-import { DEFAULT_USER_PROFILE } from "../../data/mockUserProfile";
 
 export function ProfilePage() {
   const { userProfile, updateUserProfile, refreshProfile, workOrders, pmSchedules } = useCMMS();
@@ -35,22 +35,17 @@ export function ProfilePage() {
     userProfile.email.toLowerCase() === sessionUser.email.toLowerCase();
 
   const profile = {
-    ...DEFAULT_USER_PROFILE,
-    ...userProfile,
-    name: (sameUser ? userProfile?.name : sessionUser.name) || sessionUser.name || DEFAULT_USER_PROFILE.name,
-    role: (sameUser ? userProfile?.role : (sessionUser.role || currentRole?.label)) || sessionUser.role || currentRole?.label || DEFAULT_USER_PROFILE.role,
-    avatar: (sameUser ? userProfile?.avatar : sessionUser.avatar) || sessionUser.avatar || DEFAULT_USER_PROFILE.avatar,
-    bio: userProfile?.bio || DEFAULT_USER_PROFILE.bio,
-    email: (sameUser ? userProfile?.email : sessionUser.email) || sessionUser.email || DEFAULT_USER_PROFILE.email,
-    phone: userProfile?.phone || sessionUser.phone || DEFAULT_USER_PROFILE.phone,
-    plant: userProfile?.plant || sessionUser.plant || DEFAULT_USER_PROFILE.plant,
-    shift: userProfile?.shift || sessionUser.shift || DEFAULT_USER_PROFILE.shift,
-    certifications: (userProfile?.certifications && userProfile.certifications.length > 0)
-      ? userProfile.certifications
-      : DEFAULT_USER_PROFILE.certifications,
-    skills: (userProfile?.skills && userProfile.skills.length > 0)
-      ? userProfile.skills
-      : DEFAULT_USER_PROFILE.skills,
+    ...(userProfile || {}),
+    name: (sameUser ? userProfile?.name : sessionUser.name) || sessionUser.name || sessionUser.email || "",
+    role: (sameUser ? userProfile?.role : (sessionUser.role || currentRole?.label)) || sessionUser.role || currentRole?.label || "",
+    avatar: (sameUser ? userProfile?.avatar : sessionUser.avatar) || sessionUser.avatar || "",
+    bio: userProfile?.bio || "",
+    email: (sameUser ? userProfile?.email : sessionUser.email) || sessionUser.email || "",
+    phone: userProfile?.phone || sessionUser.phone || "",
+    plant: userProfile?.plant || sessionUser.plant || "",
+    shift: userProfile?.shift || sessionUser.shift || "",
+    certifications: Array.isArray(userProfile?.certifications) ? userProfile.certifications : [],
+    skills: Array.isArray(userProfile?.skills) ? userProfile.skills : [],
   };
 
   React.useEffect(() => {
@@ -150,13 +145,13 @@ export function ProfilePage() {
               flexShrink: 0
             }}
           >
-            {profile.avatar || "MV"}
+            {profile.avatar || (profile.name ? profile.name.split(" ").filter(Boolean).map(p => p[0]).join("").toUpperCase().slice(0, 2) : "—")}
           </div>
 
           <div style={{ flex: 1, minWidth: "260px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <h2 style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-primary, #2B1D11)" }}>
-                {profile.name}
+                {profile.name || "—"}
               </h2>
             </div>
 
@@ -167,15 +162,15 @@ export function ProfilePage() {
             <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", marginTop: "10px", fontSize: "12px", color: "var(--text-muted)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 <Mail size={14} color="#38BDF8" />
-                <span>{profile.email}</span>
+                <span>{profile.email || "—"}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 <Phone size={14} color="#10B981" />
-                <span>{profile.phone}</span>
+                <span>{profile.phone || "—"}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 <Building2 size={14} color="#F59E0B" />
-                <span>{profile.plant} ({profile.shift})</span>
+                <span>{profile.plant || "—"}{profile.shift ? ` (${profile.shift})` : ""}</span>
               </div>
             </div>
           </div>
@@ -458,6 +453,7 @@ export function ProfilePage() {
           </div>
         </div>
       )}
+      <ESignaturePinCard />
     </div>
   );
 }

@@ -280,14 +280,11 @@ export function NetRequirements() {
         `Purchase Requisition ${reqNum} generated for ${reqQty.toLocaleString()} ${requisitionModalSku.uom} of ${requisitionModalSku.name}! (Connected to Procurement API)`,
         "success"
       );
+      setRequisitionModalSku(null);
     } catch (err) {
-      console.warn("Purchase requisition API fallback:", err.message);
-      addToast(
-        `Purchase Requisition PR-2026-${Math.floor(1000 + Math.random() * 9000)} generated for ${reqQty.toLocaleString()} ${requisitionModalSku.uom} of ${requisitionModalSku.name}!`,
-        "success"
-      );
+      console.warn("Purchase requisition API error:", err.message);
+      addToast(err?.response?.data?.message || err?.message || "Failed to generate purchase requisition.", "error");
     }
-    setRequisitionModalSku(null);
   };
 
 

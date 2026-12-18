@@ -346,7 +346,7 @@ export class PlanningController {
   async mitigateServiceRisk(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const input = request.body ? (request.body as any) : {};
     const riskId = request.params.id || input.riskId;
-    const data = await planningService.mitigateServiceRisk(request.user.tenantId, request.user.plantId || "default-plant", { ...input, riskId });
+    const data = await planningService.mitigateServiceRisk(request.user.tenantId, request.user.plantId || "", { ...input, riskId }, { name: (request.user as any).name, email: (request.user as any).email });
     return reply.send(formatSuccess(data, data.message));
   }
 

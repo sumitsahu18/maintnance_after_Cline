@@ -25,6 +25,10 @@ export const authService = {
     return apiClient.post("/auth/sign-off", { pin, meaning, comments });
   },
 
+  async setSignaturePin(currentPassword, pin) {
+    return apiClient.post("/auth/signature-pin", { currentPassword, pin });
+  },
+
   async logout() {
     try {
       await apiClient.post("/auth/logout", {});

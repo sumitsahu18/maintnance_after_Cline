@@ -32,7 +32,7 @@ export function WorkOrderDetail() {
   const isPlantManager = currentRole?.id === "plant_manager";
   const managerName = currentRole?.user?.name
     ? `${currentRole.user.name} (${currentRole.label || "Plant Manager"})`
-    : "Alex Morgan (Plant Manager)";
+    : "—";
 
   const {
     workOrders,
@@ -89,37 +89,38 @@ export function WorkOrderDetail() {
   const handleStatusTransition = async (newStatus) => {
     try {
       await maintenanceService.updateWorkOrderStatus(wo.id, newStatus);
+      if (newStatus === "In Progress") {
+          startWorkOrder(wo.id);
+          addToast(`Work Order ${wo.id} started. Timer active.`);
+      } else if (newStatus === "Completed") {
+          completeWorkOrder(wo.id, { repairAction: repairActionText, testResult: testResultText, actualHours: parseFloat(actualHoursInput) || 0 });
+          addToast(`Work Order ${wo.id} marked as completed. Duration calculated.`);
+      } else {
+          updateWorkOrderStatus(wo.id, newStatus, `Transitioned to ${newStatus}`);
+          addToast(`Work Order ${wo.id} updated to ${newStatus}`);
+      }
     } catch (err) {
-      console.warn("Update status notice:", err);
-    }
-
-    if (newStatus === "In Progress") {
-        startWorkOrder(wo.id);
-        addToast(`Work Order ${wo.id} started. Timer active.`);
-    } else if (newStatus === "Completed") {
-        completeWorkOrder(wo.id, { repairAction: repairActionText, testResult: testResultText, actualHours: parseFloat(actualHoursInput) || 0 });
-        addToast(`Work Order ${wo.id} marked as completed. Duration calculated.`);
-    } else {
-        updateWorkOrderStatus(wo.id, newStatus, `Transitioned to ${newStatus}`);
-        addToast(`Work Order ${wo.id} updated to ${newStatus}`);
+      console.warn("Update status error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to update work order status.", "error");
     }
   };
 
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (!commentText.trim()) return;
-    const author = isPlantManager ? managerName : (currentRole?.user?.name || "Marcus Vance (Maintenance Lead)");
+    const author = isPlantManager ? managerName : (currentRole?.user?.name || "—");
     try {
       await maintenanceService.addWorkOrderComment(wo.id, {
         text: commentText,
         user: author
       });
+      updateWorkOrderStatus(wo.id, wo.status, `[${author}]: ${commentText}`);
+      setCommentText("");
+      addToast("Directive logged to Work Order activity trail.", "success");
     } catch (err) {
-      console.warn("Add comment notice:", err);
+      console.warn("Add comment error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to log directive.", "error");
     }
-    updateWorkOrderStatus(wo.id, wo.status, `[${author}]: ${commentText}`);
-    setCommentText("");
-    addToast("Directive logged to Work Order activity trail.", "success");
   };
 
   const handleSaveRepairNotes = async () => {
@@ -136,14 +137,15 @@ export function WorkOrderDetail() {
           description: repairActionText ? `${wo.description || ''}\n[Execution Note]: ${repairActionText}` : wo.description
         });
       }
+      completeWorkOrder(wo.id, { repairAction: repairActionText, testResult: testResultText, actualHours: hoursNum });
+      if (refreshWorkOrders) {
+        await refreshWorkOrders();
+      }
+      addToast(`Repair actions & ${hoursNum}h labour hours saved to database!`, "success");
     } catch (err) {
-      console.warn("Save execution record notice:", err);
+      console.warn("Save execution record error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to save execution record.", "error");
     }
-    completeWorkOrder(wo.id, { repairAction: repairActionText, testResult: testResultText, actualHours: hoursNum });
-    if (refreshWorkOrders) {
-      await refreshWorkOrders();
-    }
-    addToast(`Repair actions & ${hoursNum}h labour hours saved to database!`, "success");
   };
 
   const handleSupervisorSignOff = async (e) => {
@@ -154,27 +156,28 @@ export function WorkOrderDetail() {
         supervisorName,
         actualHours: hoursNum
       });
+      const signOffNote = isPlantManager
+        ? `Managerial sign-off & operational clearance authorized by ${supervisorName}. Labour: ${hoursNum} hrs.`
+        : `Supervisor sign-off completed by ${supervisorName}. Labour: ${hoursNum} hrs.`;
+      await completeWorkOrder(wo.id, {
+        actualHours: hoursNum,
+        status: "Closed",
+        resolution: signOffNote,
+      });
+      if (refreshWorkOrders) {
+        await refreshWorkOrders();
+      }
+      setIsSignOffModalOpen(false);
+      addToast(
+        isPlantManager
+          ? `Work order ${wo.id} verified and signed off by Management!`
+          : `Work order ${wo.id} verified and ${hoursNum} labour hrs signed off!`,
+        "success"
+      );
     } catch (err) {
-      console.warn("Sign off notice:", err);
+      console.warn("Sign off error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to sign off work order.", "error");
     }
-    const signOffNote = isPlantManager
-      ? `Managerial sign-off & operational clearance authorized by ${supervisorName}. Labour: ${hoursNum} hrs.`
-      : `Supervisor sign-off completed by ${supervisorName}. Labour: ${hoursNum} hrs.`;
-    await completeWorkOrder(wo.id, {
-      actualHours: hoursNum,
-      status: "Closed",
-      resolution: signOffNote,
-    });
-    if (refreshWorkOrders) {
-      await refreshWorkOrders();
-    }
-    setIsSignOffModalOpen(false);
-    addToast(
-      isPlantManager
-        ? `Work order ${wo.id} verified and signed off by Management!`
-        : `Work order ${wo.id} verified and ${hoursNum} labour hrs signed off!`,
-      "success"
-    );
   };
 
   const handleIssuePart = async (e) => {
@@ -186,14 +189,15 @@ export function WorkOrderDetail() {
         qty: parseInt(issueQty),
         workOrderId: wo.id
       });
+      issueSparePart(selectedPartNo, parseInt(issueQty), wo.id);
+      addToast(`Issued ${issueQty} unit(s) of ${selectedPartNo} to Work Order ${wo.id}.`);
+      setIsIssuePartModalOpen(false);
+      setSelectedPartNo("");
+      setIssueQty(1);
     } catch (err) {
-      console.warn("Issue spare part notice:", err);
+      console.warn("Issue spare part error:", err);
+      addToast(err?.response?.data?.message || err?.message || "Failed to issue spare part.", "error");
     }
-    issueSparePart(selectedPartNo, parseInt(issueQty), wo.id);
-    addToast(`Issued ${issueQty} unit(s) of ${selectedPartNo} to Work Order ${wo.id}.`);
-    setIsIssuePartModalOpen(false);
-    setSelectedPartNo("");
-    setIssueQty(1);
   };
 
   const handleConvertToSolution = () => {
@@ -390,7 +394,7 @@ export function WorkOrderDetail() {
               <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>
                 Execution & Verification Results
               </h3>
-              <Badge variant="cyan">Tech Scope: {wo.assignedTechnician || "Marcus Vance"}</Badge>
+              <Badge variant="cyan">Tech Scope: {wo.assignedTechnician || "—"}</Badge>
             </div>
 
             {isPlantManager && (

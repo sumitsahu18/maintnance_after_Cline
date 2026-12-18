@@ -88,22 +88,21 @@ export function Training() {
       const res = await dashboardService.addSupervisorTraining(newTraining);
       addToast(res.message || `Enrolled ${newTraining.employee} into "${newTraining.trainingProgram}".`, "success");
       await fetchTrainings();
+      setIsEnrollModalOpen(false);
+      setNewTraining({
+        trainingProgram: "",
+        employee: "",
+        employeeId: "",
+        trainingType: "Technical Qualification",
+        completionDate: "Pending",
+        expiryDate: "2027-09-30",
+        trainer: "Dr. Rachel Thorne (QA & Safety Lead)",
+        status: "In Progress",
+        certification: "Pending Certification Exam"
+      });
     } catch (err) {
-      addToast(`Enrolled ${newTraining.employee} into "${newTraining.trainingProgram}".`, "success");
-      await fetchTrainings();
+      addToast(err?.response?.data?.message || err?.message || "Failed to enroll in training.", "error");
     }
-    setIsEnrollModalOpen(false);
-    setNewTraining({
-      trainingProgram: "",
-      employee: "",
-      employeeId: "",
-      trainingType: "Technical Qualification",
-      completionDate: "Pending",
-      expiryDate: "2027-09-30",
-      trainer: "Dr. Rachel Thorne (QA & Safety Lead)",
-      status: "In Progress",
-      certification: "Pending Certification Exam"
-    });
   };
 
   const handleMarkCompleted = async (e) => {
@@ -117,11 +116,10 @@ export function Training() {
       });
       addToast(res.message || `Training for ${completionModal.employee} marked Completed. Certificate ${completionData.certificationNumber} issued.`, "success");
       await fetchTrainings();
+      setCompletionModal(null);
     } catch (err) {
-      addToast(`Training for ${completionModal.employee} marked Completed.`, "success");
-      await fetchTrainings();
+      addToast(err?.response?.data?.message || err?.message || "Failed to mark training completed.", "error");
     }
-    setCompletionModal(null);
   };
 
 

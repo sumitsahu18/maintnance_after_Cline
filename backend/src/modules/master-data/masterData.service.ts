@@ -1862,12 +1862,13 @@ export class MasterDataService {
         ? sql`
             SELECT id, tenant_id, code, name, category, description, plant_id, allergen_risk, standard_margin, status, effective_from, effective_to, created_at
             FROM public.product_families
-            WHERE tenant_id = ${tenantId} OR tenant_id IS NULL
+            WHERE tenant_id = ${tenantId}
             ORDER BY created_at DESC
           `
         : sql`
             SELECT id, tenant_id, code, name, category, description, plant_id, allergen_risk, standard_margin, status, effective_from, effective_to, created_at
             FROM public.product_families
+            WHERE false
             ORDER BY created_at DESC
           `;
       const dbFamilies = await db.execute(query);

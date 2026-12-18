@@ -64,7 +64,7 @@ export function PalletsContainers() {
       }));
     } catch (e) {
       console.warn("Load Cargo error:", e);
-      addToast(`Pallet ${id} marked as Loaded into Carrier.`, "success");
+      addToast(e?.response?.data?.message || e?.message || `Failed to load pallet ${id}.`, "error");
     }
   };
 

@@ -35,12 +35,15 @@ import { Button } from "../../components/common/Button";
 import { DataTable } from "../../components/tables/DataTable";
 import { useCMMS } from "../../context/CMMSContext";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 import { maintenanceService } from "../../services/maintenanceService";
 
 
 
 export function PMScheduleList({ initialViewMode }) {
   const navigate = useNavigate();
+  const { currentRole } = useRole() || {};
+  const currentUserName = currentRole?.user?.name || "";
   const {
     pmSchedules = [],
     addPMSchedule,
@@ -96,7 +99,7 @@ export function PMScheduleList({ initialViewMode }) {
     assetId: "",
     frequency: "Weekly",
     status: "Upcoming",
-    assignedTo: "Marcus Vance",
+    assignedTo: currentUserName,
     dueDate: new Date().toISOString().substring(0, 10),
     templateId: "CHK-001"
   });
@@ -133,7 +136,7 @@ export function PMScheduleList({ initialViewMode }) {
         assetId: assets[0]?.id || "",
         frequency: "Weekly",
         status: "Upcoming",
-        assignedTo: "Marcus Vance",
+        assignedTo: currentUserName,
         dueDate: new Date().toISOString().substring(0, 10),
         templateId: "CHK-001"
       });
@@ -272,7 +275,7 @@ export function PMScheduleList({ initialViewMode }) {
             frequency: pm.frequency,
             priority: (pm.status || "").includes("Overdue") ? "P1 - Critical" : (pm.priority || "P2 - High"),
             duration: pm.estimatedMinutes ? `${pm.estimatedMinutes}m` : "45m",
-            assignedTo: pm.assignedTo || pm.assignedTechnician || "Marcus Vance",
+            assignedTo: pm.assignedTo || pm.assignedTechnician || "—",
             status: pm.status || "Upcoming",
             checklistId: pm.templateId || "CHK-001",
             spareParts: "OEM Specified Service Parts",
@@ -439,7 +442,7 @@ export function PMScheduleList({ initialViewMode }) {
                 title: row.title || "",
                 frequency: row.frequency || "Weekly",
                 dueDate: row.dueDate || (row.dueNext ? row.dueNext.substring(0, 10) : new Date().toISOString().substring(0, 10)),
-                assignedTo: row.assignedTo || row.assignedTechnician || "Marcus Vance",
+                assignedTo: row.assignedTo || row.assignedTechnician || "—",
                 status: row.status || "Upcoming",
               });
               setIsEditModalOpen(true);

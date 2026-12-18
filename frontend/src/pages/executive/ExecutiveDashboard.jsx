@@ -26,6 +26,7 @@ import { Button } from "../../components/common/Button";
 import { Badge } from "../../components/common/Badge";
 import { Modal } from "../../components/common/Modal";
 import { useApp } from "../../context/AppContext";
+import { useRole } from "../../context/RoleContext";
 
 // Contexts for Enterprise Data Integration
 import { useMasterData } from "../../context/MasterDataContext";
@@ -49,6 +50,7 @@ function SectionHeading({ eyebrow, title, description }) {
 
 export function ExecutiveDashboard() {
   const { addToast } = useApp();
+  const { currentRole } = useRole();
   const navigate = useNavigate();
 
   // Connect Contexts
@@ -108,13 +110,14 @@ export function ExecutiveDashboard() {
       addToast("Executive portfolio data synced with live operational modules.", "success");
     } catch (err) {
       console.warn("Sync error:", err);
-      addToast("Executive portfolio data synced with operational modules.", "success");
+      addToast(err?.response?.data?.message || err?.message || "Failed to sync executive portfolio data.", "error");
     } finally {
       setRefreshing(false);
     }
   };
 
   const handleExportBoardReport = async () => {
+    const authorName = currentRole?.user?.name || currentRole?.user?.email || "—";
     try {
       await executiveService.exportBoardReport({ plantId: selectedPlantId });
     } catch (err) {
@@ -127,7 +130,7 @@ Quarterly Enterprise Operations & Financial Intelligence
 =====================================================
 Report Scope: ${selectedPlantId === "ALL" ? "Enterprise (All Plants)" : "Plant ID: " + selectedPlantId}
 Generated At: ${new Date().toISOString()}
-Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
+Author: ${authorName}
 -----------------------------------------------------
 1. EXECUTIVE PERFORMANCE SUMMARY
    - Production Attainment: ${dashboardData?.productionAttainment || '88.4%'}
@@ -164,11 +167,10 @@ Author: Victoria Sterling (President) & Alex Morgan (Plant Manager)
         plant: "Austin Skid 2"
       });
       addToast("AI Routing Recommendation Approved! Production order routed to Austin Skid 2.", "success");
+      setIsAiModalOpen(false);
     } catch (err) {
       console.warn("AI approval error:", err);
-      addToast("AI Routing Recommendation Approved!", "success");
-    } finally {
-      setIsAiModalOpen(false);
+      addToast(err?.response?.data?.message || err?.message || "Failed to approve AI recommendation.", "error");
     }
   };
 

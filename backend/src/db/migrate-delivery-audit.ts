@@ -75,6 +75,10 @@ export async function runDeliveryAuditMigration() {
       ["allergen_rules", "changeover_restriction", "TEXT"],
       ["allergen_rules", "verification_test", "TEXT"],
       ["allergen_rules", "updated_at", "TIMESTAMP DEFAULT NOW()"],
+      // Breakdown -> work order link and supervisor sign-off evidence (nullable, additive)
+      ["work_orders", "downtime_log_id", "UUID"],
+      ["work_orders", "signed_off_by", "UUID"],
+      ["work_orders", "signed_off_at", "TIMESTAMP"],
     ];
     for (const [table, column, type] of driftColumns) {
       const exists = await client.query(
@@ -84,6 +88,28 @@ export async function runDeliveryAuditMigration() {
       if (!exists.rowCount) continue; // table is created lazily elsewhere; nothing to align yet
       await client.query(`ALTER TABLE public.${table} ADD COLUMN IF NOT EXISTS "${column}" ${type};`);
     }
+
+    // Executive risk register (previously kept in process memory and lost on restart).
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS public.executive_risks (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+        risk_code VARCHAR(40) NOT NULL,
+        title TEXT NOT NULL,
+        probability VARCHAR(20) NOT NULL DEFAULT 'Medium',
+        impact VARCHAR(20) NOT NULL DEFAULT 'High',
+        owner VARCHAR(255),
+        status VARCHAR(30) NOT NULL DEFAULT 'Open',
+        mitigation_action TEXT,
+        mitigation_target_date DATE,
+        created_by UUID,
+        mitigated_by UUID,
+        mitigated_at TIMESTAMP,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ux_executive_risks_tenant_code ON public.executive_risks(tenant_id, risk_code);`);
 
     // Allergen rule ids are unique per company (not globally).
     await client.query(`

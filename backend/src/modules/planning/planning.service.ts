@@ -330,13 +330,13 @@ export class PlanningService {
   }
 
   async deleteCustomerOrder(tenantId: string, id: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.customer_orders
-        WHERE id::text = ${id} OR order_number = ${id} OR id = ${id}
-      `);
-    } catch (err: any) {
-      console.warn("DB deleteCustomerOrder notice:", err.message);
+    const res = await db.execute(sql`
+      DELETE FROM public.customer_orders
+      WHERE (id::text = ${id} OR order_number = ${id} OR id = ${id}) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) {
+      throw new NotFoundError(`Customer order ${id} not found.`);
     }
     return { success: true, id };
   }
@@ -496,10 +496,13 @@ export class PlanningService {
 
   async deleteForecast(tenantId: string, id: string) {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
-    const condition = isUuid
-      ? and(eq(forecasts.tenantId, tenantId), eq(forecasts.id, id))
-      : and(eq(forecasts.tenantId, tenantId), eq(forecasts.period, id));
-    await db.delete(forecasts).where(condition);
+    const deleted = await db
+      .delete(forecasts)
+      .where(isUuid ? and(eq(forecasts.tenantId, tenantId), eq(forecasts.id, id)) : and(eq(forecasts.tenantId, tenantId), eq(forecasts.period, id)))
+      .returning();
+    if (deleted.length === 0) {
+      throw new NotFoundError(`Forecast ${id} not found.`);
+    }
     return { success: true, id };
   }
 
@@ -918,17 +921,19 @@ export class PlanningService {
   async updateShipmentStatus(tenantId: string, id: string, nextStatus: string) {
     const cleanStatus = nextStatus.toUpperCase().replace(/\s+/g, "_");
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
-    const condition = isUuid
-      ? and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, id))
-      : and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.shipmentNumber, id));
 
     const [updated] = await db
       .update(shipmentOrders)
       .set({ status: cleanStatus })
-      .where(condition)
+      .where(
+        isUuid
+          ? and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, id))
+          : and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.shipmentNumber, id))
+      )
       .returning();
 
-    return updated ? this.mapShipmentRow(updated) : { id, status: nextStatus };
+    if (!updated) throw new NotFoundError(`Shipment order ${id} not found.`);
+    return this.mapShipmentRow(updated);
   }
 
   // ============================================================
@@ -2999,7 +3004,7 @@ export class PlanningService {
       await db.execute(sql`
         UPDATE public.pm_schedule_versions
         SET status = 'Published', updated_at = NOW()
-        WHERE version_id = ${input.versionId} OR id::text = ${input.versionId}
+        WHERE (version_id = ${input.versionId} OR id::text = ${input.versionId}) AND tenant_id = ${tenantId}::uuid
       `);
     } catch (err: any) {
       console.warn("DB publishSchedule error:", err.message);
@@ -3489,26 +3494,31 @@ export class PlanningService {
     }
   }
 
-  async toggleScheduleLock(id: string, locked?: boolean) {
+  async toggleScheduleLock(id: string, locked?: boolean, tenantId?: string) {
     const client = await pool.connect();
     try {
       const res = await client.query(
         `UPDATE pm_production_schedules 
          SET locked = COALESCE($2, NOT locked), updated_at = NOW()
-         WHERE id = $1
+         WHERE id = $1 AND ($3::uuid IS NULL OR tenant_id = $3::uuid)
          RETURNING id, locked, status;`,
-        [id, locked !== undefined ? locked : null]
+        [id, locked !== undefined ? locked : null, tenantId || null]
       );
+      if (res.rows.length === 0) throw new NotFoundError(`Schedule ${id} not found.`);
       return res.rows[0];
     } finally {
       client.release();
     }
   }
 
-  async deleteSchedule(id: string) {
+  async deleteSchedule(id: string, tenantId?: string) {
     const client = await pool.connect();
     try {
-      await client.query(`DELETE FROM pm_production_schedules WHERE id = $1;`, [id]);
+      const res = await client.query(
+        `DELETE FROM pm_production_schedules WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid) RETURNING id;`,
+        [id, tenantId || null]
+      );
+      if (res.rows.length === 0) throw new NotFoundError(`Schedule ${id} not found.`);
       return { id, deleted: true };
     } finally {
       client.release();
@@ -3568,26 +3578,31 @@ export class PlanningService {
     }
   }
 
-  async resolveConstraint(id: string) {
+  async resolveConstraint(id: string, tenantId?: string) {
     const client = await pool.connect();
     try {
       const res = await client.query(
         `UPDATE pm_planning_constraints
          SET status = 'Resolved', resolved_at = NOW(), updated_at = NOW()
-         WHERE id = $1
+         WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid)
          RETURNING id, status;`,
-        [id]
+        [id, tenantId || null]
       );
+      if (res.rows.length === 0) throw new NotFoundError(`Constraint ${id} not found.`);
       return res.rows[0];
     } finally {
       client.release();
     }
   }
 
-  async deleteConstraint(id: string) {
+  async deleteConstraint(id: string, tenantId?: string) {
     const client = await pool.connect();
     try {
-      await client.query(`DELETE FROM pm_planning_constraints WHERE id = $1;`, [id]);
+      const res = await client.query(
+        `DELETE FROM pm_planning_constraints WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid) RETURNING id;`,
+        [id, tenantId || null]
+      );
+      if (res.rows.length === 0) throw new NotFoundError(`Constraint ${id} not found.`);
       return { id, deleted: true };
     } finally {
       client.release();

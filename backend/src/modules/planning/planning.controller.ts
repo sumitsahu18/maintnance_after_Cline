@@ -480,13 +480,15 @@ export class PlanningController {
   async toggleScheduleLock(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const body = request.body as any;
-    const data = await planningService.toggleScheduleLock(id, body?.locked);
+    const tenantId = (request as any).user?.tenantId;
+    const data = await planningService.toggleScheduleLock(id, body?.locked, tenantId);
     return reply.send(formatSuccess(data, "Schedule lock updated"));
   }
 
   async deleteSchedule(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const data = await planningService.deleteSchedule(id);
+    const tenantId = (request as any).user?.tenantId;
+    const data = await planningService.deleteSchedule(id, tenantId);
     return reply.send(formatSuccess(data, "Schedule run deleted"));
   }
 
@@ -515,13 +517,15 @@ export class PlanningController {
 
   async resolveConstraint(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const data = await planningService.resolveConstraint(id);
+    const tenantId = (request as any).user?.tenantId;
+    const data = await planningService.resolveConstraint(id, tenantId);
     return reply.send(formatSuccess(data, "Constraint marked resolved"));
   }
 
   async deleteConstraint(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const data = await planningService.deleteConstraint(id);
+    const tenantId = (request as any).user?.tenantId;
+    const data = await planningService.deleteConstraint(id, tenantId);
     return reply.send(formatSuccess(data, "Constraint deleted"));
   }
 

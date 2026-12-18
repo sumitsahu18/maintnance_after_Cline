@@ -8,6 +8,7 @@ import { dashboardsService } from "../src/modules/dashboards/dashboards.service.
 import { ciService } from "../src/modules/ci/ci.service.js";
 import { masterDataService } from "../src/modules/master-data/masterData.service.js";
 import { productionService } from "../src/modules/production/production.service.js";
+import { planningService } from "../src/modules/planning/planning.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -131,6 +132,18 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       productionService.updateOrderStatus(TENANT_A, "PO-TENANT-B", "COMPLETED")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("planning: Tenant A cannot delete Tenant B's forecast or update Tenant B's shipment (404)", async () => {
+    mockEmptyMutation();
+
+    await expect(
+      planningService.deleteForecast(TENANT_A, "00000000-0000-4000-8000-000000009999")
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      planningService.updateShipmentStatus(TENANT_A, "SHP-TENANT-B", "Dispatched")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

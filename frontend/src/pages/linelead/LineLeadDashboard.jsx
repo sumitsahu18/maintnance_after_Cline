@@ -244,6 +244,24 @@ export function LineLeadDashboard() {
             color="#6366F1"
           />
         </div>
+        <div onClick={() => navigate("/linelead/staffing")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Line Staffing"
+            value={`${staffingData.present} / ${staffingData.total}`}
+            description="View shift operators"
+            icon={Users}
+            color="#10B981"
+          />
+        </div>
+        <div onClick={() => navigate("/linelead/production-performance")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Line Performance"
+            value={`${pace} BPM`}
+            description="View line performance"
+            icon={Gauge}
+            color="#F59E0B"
+          />
+        </div>
       </div>
 
       {/* ─── SECTION 1: PROCESSING STAGE MODULES ───────────────────────────── */}

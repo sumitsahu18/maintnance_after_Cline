@@ -248,6 +248,15 @@ export function BlockedBatches() {
                         >
                           Disposition
                         </Button>
+                        <Button variant="outline" size="sm" onClick={() => navigate("/quality/disposition/rework")}>
+                          Rework
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => navigate("/quality/disposition/reject")}>
+                          Reject
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => navigate("/quality/disposition/downgrade")}>
+                          Downgrade
+                        </Button>
                       </div>
                     </td>
                   </tr>

@@ -1500,26 +1500,40 @@ export class ProductionService {
   }
 
   async deleteOrder(tenantId: string, orderId: string) {
+    const validTenant = requireTenantId(tenantId);
     const client = await pool.connect();
     try {
+      const own = await client.query(
+        `SELECT id FROM production_orders WHERE (id::text = $1 OR order_number = $1) AND tenant_id = $2 LIMIT 1;`,
+        [orderId, validTenant]
+      );
+      if (own.rows.length === 0) {
+        throw new NotFoundError(`Production Order ${orderId} not found.`);
+      }
+      const targetOrderId = own.rows[0].id;
+
       // 1. Delete associated batches & steps
-      await client.query(`
-        DELETE FROM batches WHERE production_order_id::text = $1;
-      `, [orderId]).catch(() => {});
+      await client.query(
+        `DELETE FROM batches WHERE production_order_id = $1 AND tenant_id = $2;`,
+        [targetOrderId, validTenant]
+      ).catch(() => {});
 
       // 2. Delete associated shift_logs
-      await client.query(`
-        DELETE FROM shift_logs WHERE order_id::text = $1;
-      `, [orderId]).catch(() => {});
+      await client.query(
+        `DELETE FROM shift_logs WHERE order_id = $1 AND tenant_id = $2;`,
+        [targetOrderId, validTenant]
+      ).catch(() => {});
 
       // 3. Delete production order
-      const res = await client.query(`
-        DELETE FROM production_orders 
-        WHERE id::text = $1 OR order_number = $1
-        RETURNING id, order_number as "orderNumber";
-      `, [orderId]);
+      const res = await client.query(
+        `DELETE FROM production_orders WHERE id = $1 AND tenant_id = $2 RETURNING id, order_number as "orderNumber";`,
+        [targetOrderId, validTenant]
+      );
+      if (res.rows.length === 0) {
+        throw new NotFoundError(`Production Order ${orderId} not found.`);
+      }
 
-      return res.rows[0] || { id: orderId, deleted: true };
+      return res.rows[0];
     } finally {
       client.release();
     }
@@ -1640,7 +1654,7 @@ export class ProductionService {
         SET produced_quantity = COALESCE(produced_quantity, 0) + ${input.goodUnitsIncrement},
             scrap_quantity = COALESCE(scrap_quantity, 0) + ${input.scrapUnitsIncrement || 0},
             updated_at = NOW()
-        WHERE id::text = ${input.orderId} OR order_number = ${input.orderId}
+        WHERE (id::text = ${input.orderId} OR order_number = ${input.orderId}) AND tenant_id = ${tenantId}::uuid
       `).catch(() => {});
     }
 
@@ -2640,13 +2654,14 @@ export class ProductionService {
                  remaining_quantity = $3,
                  status = $4,
                  updated_at = NOW()
-             WHERE id = $5;`,
+             WHERE id = $5 AND tenant_id = $6;`,
             [
               requiredQuantity,
               totalAllocated,
               finalRemainingRequirement,
               status,
-              existingRow.id
+              existingRow.id,
+              tenantId
             ]
           );
         } else {
@@ -2963,8 +2978,8 @@ export class ProductionService {
                 `UPDATE public.inventory_lots
                  SET reserved_quantity = reserved_quantity + $1,
                      updated_at = NOW()
-                 WHERE id = $2;`,
-                [reserveFromLot, lot.id]
+                 WHERE id = $2 AND tenant_id = $3;`,
+                [reserveFromLot, lot.id, tenantId]
               );
             }
           }
@@ -2996,7 +3011,7 @@ export class ProductionService {
                  status = $5,
                  lot_id = COALESCE($6, lot_id),
                  updated_at = NOW()
-             WHERE id = $7;`,
+             WHERE id = $7 AND tenant_id = $8;`,
             [
               requiredQty,
               allocatedQty,
@@ -3004,7 +3019,8 @@ export class ProductionService {
               finalRemainingReservation,
               status,
               selectedLotId,
-              existingRow.id
+              existingRow.id,
+              tenantId
             ]
           );
         } else {
@@ -3549,8 +3565,8 @@ export class ProductionService {
       // Requirement 9: If BOM changed, delete old ingredient selections belonging to a different BOM
       await client.query(
         `DELETE FROM public.raw_material_ingredient_selections 
-         WHERE processing_order_id = $1 AND bom_id != $2;`,
-        [order.id, bomRow.id]
+         WHERE processing_order_id = $1 AND bom_id != $2 AND tenant_id = $3;`,
+        [order.id, bomRow.id, orderTenantId]
       );
 
       const selectionsResult = [];
@@ -3625,8 +3641,8 @@ export class ProductionService {
                  reserved_quantity = $5,
                  status = $6,
                  updated_at = NOW()
-             WHERE id = $7;`,
-            [bomRow.id, requiredQuantity, availableQuantity, allocatedQuantity, reservedQuantity, status, existSel.rows[0].id]
+             WHERE id = $7 AND tenant_id = $8;`,
+            [bomRow.id, requiredQuantity, availableQuantity, allocatedQuantity, reservedQuantity, status, existSel.rows[0].id, orderTenantId]
           );
         } else {
           await client.query(
@@ -4670,9 +4686,10 @@ export class ProductionService {
              status = CASE WHEN (current_quantity - $1) <= 0 THEN 'DEPLETED' ELSE status END,
              updated_at = NOW()
          WHERE id = $2
+           AND tenant_id = $3
            AND current_quantity >= $1
          RETURNING current_quantity as "remainingQuantity", status;`,
-        [consumedQty, lot.id]
+        [consumedQty, lot.id, tenantId]
       );
 
       if (updateRes.rows.length === 0) {
@@ -4690,8 +4707,8 @@ export class ProductionService {
          SET remaining_reservation_quantity = GREATEST(0, COALESCE(remaining_reservation_quantity, 0) - $1),
              status = CASE WHEN GREATEST(0, COALESCE(remaining_reservation_quantity, 0) - $1) <= 0 THEN 'FULFILLED' ELSE status END,
              updated_at = NOW()
-         WHERE processing_order_id = $2 AND sku_id = $3;`,
-        [consumedQty, order.id, consumption.raw_material_id]
+         WHERE processing_order_id = $2 AND sku_id = $3 AND tenant_id = $4;`,
+        [consumedQty, order.id, consumption.raw_material_id, tenantId]
       ).catch(() => {});
 
       const newInventoryQty = Number(updateRes.rows[0].remainingQuantity);
@@ -4747,8 +4764,8 @@ export class ProductionService {
          SET inventory_deducted = true,
              inventory_deducted_at = NOW(),
              updated_at = NOW()
-         WHERE id = $1;`,
-        [consumption.id]
+         WHERE id = $1 AND tenant_id = $2;`,
+        [consumption.id, tenantId]
       );
 
       // 10. Commit Transaction
@@ -7549,8 +7566,8 @@ export class ProductionService {
         await client.query(
           `UPDATE public.processing_batch_steps
            SET status = 'IN_PROGRESS', updated_at = NOW()
-           WHERE id = $1;`,
-          [step.id]
+           WHERE id = $1 AND processing_batch_id IN (SELECT id FROM public.batches WHERE tenant_id = $2);`,
+          [step.id, batch.tenantId]
         );
       }
 
@@ -7794,8 +7811,8 @@ export class ProductionService {
       await client.query(
         `UPDATE public.processing_batch_steps
          SET status = 'COMPLETED', updated_at = NOW()
-         WHERE id = $1;`,
-        [step.id]
+         WHERE id = $1 AND processing_batch_id IN (SELECT id FROM public.batches WHERE tenant_id = $2);`,
+        [step.id, batch.tenantId]
       );
 
       await client.query("COMMIT;");
@@ -8342,8 +8359,8 @@ export class ProductionService {
       await client.query(
         `UPDATE public.batches
          SET actual_volume = $1, updated_at = NOW()
-         WHERE id = $2;`,
-        [outputQty, batch.batchId]
+         WHERE id = $2 AND tenant_id = $3;`,
+        [outputQty, batch.batchId, batch.tenantId]
       );
 
       await client.query("COMMIT;");
@@ -10670,7 +10687,7 @@ export class ProductionService {
              actual_volume = COALESCE($5, actual_volume),
              notes = CASE WHEN $6::text IS NOT NULL THEN COALESCE(notes || E'\n' || $6, $6) ELSE notes END,
              updated_at = NOW()
-         WHERE id = $1
+         WHERE id = $1 AND tenant_id = $7
          RETURNING id as "batchId",
                    batch_number as "batchNumber",
                    status,
@@ -10687,7 +10704,8 @@ export class ProductionService {
           completingUserName,
           completingUserId,
           validated.actualQuantity || null,
-          validated.notes || null
+          validated.notes || null,
+          batch.tenantId
         ]
       );
 
@@ -10695,8 +10713,8 @@ export class ProductionService {
       await client.query(
         `UPDATE public.processing_batch_steps
          SET status = 'COMPLETED', updated_at = NOW()
-         WHERE processing_batch_id = $1 AND status != 'COMPLETED';`,
-        [batch.batchId]
+         WHERE processing_batch_id = $1 AND status != 'COMPLETED' AND processing_batch_id IN (SELECT id FROM public.batches WHERE tenant_id = $2);`,
+        [batch.batchId, batch.tenantId]
       );
 
       await client.query("COMMIT;");
@@ -11200,7 +11218,7 @@ export class ProductionService {
           corrected_by_name = CASE WHEN $10 = true THEN $6 ELSE corrected_by_name END,
           corrected_at = CASE WHEN $10 = true THEN $4 ELSE corrected_at END,
           version = $12
-        WHERE id = $13;
+        WHERE id = $13 AND tenant_id = $14;
       `, [
         evaluatedStatus,
         measuredValue,
@@ -11214,7 +11232,8 @@ export class ProductionService {
         isCorrection,
         input.correctionReason || input.notes || null,
         nextVersion,
-        check.id
+        check.id,
+        tenantId
       ]);
 
       // 8. Insert into ccp_check_revisions

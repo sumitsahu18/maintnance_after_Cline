@@ -7,6 +7,7 @@ import { maintenanceService } from "../src/modules/maintenance/maintenance.servi
 import { dashboardsService } from "../src/modules/dashboards/dashboards.service.js";
 import { ciService } from "../src/modules/ci/ci.service.js";
 import { masterDataService } from "../src/modules/master-data/masterData.service.js";
+import { productionService } from "../src/modules/production/production.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -117,6 +118,19 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       masterDataService.deleteRouting(TENANT_A, "RTG-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("production: Tenant A cannot delete or update Tenant B's production order (404)", async () => {
+    vi.spyOn(db, "select").mockReturnValue({ from: () => ({ where: () => ({ limit: async () => [] }) }) } as any);
+    mockEmptyMutation();
+
+    await expect(
+      productionService.deleteOrder(TENANT_A, "PO-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      productionService.updateOrderStatus(TENANT_A, "PO-TENANT-B", "COMPLETED")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

@@ -16,6 +16,7 @@ import {
   Send
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
+import { StatCard } from "../../components/common/StatCard";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { Modal } from "../../components/common/Modal";
@@ -43,13 +44,20 @@ export function OperatorDashboard() {
   const [loggingMicroStop, setLoggingMicroStop] = useState(false);
   const [changingJobStatus, setChangingJobStatus] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const fetchDashboardData = async () => {
+    setLoading(true);
     try {
       const data = await dashboardService.getOperatorDashboard();
       if (data) setDashboardData(data);
+      setLoadError("");
     } catch (err) {
       console.warn("[OperatorDashboard] Failed to fetch telemetry:", err.message);
+      setLoadError(err?.response?.data?.message || err?.message || "Failed to load operator dashboard.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -180,13 +188,11 @@ export function OperatorDashboard() {
         durationMins: Number(stopMins),
         reason: stopReason
       });
-      addToast(res?.message || `Micro-stop of ${stopMins} mins logged. Reason: ${stopReason}. Sent to Line Lead H/B log.`, "warning");
+      addToast(res?.message || `Micro-stop of ${stopMins} mins logged. Reason: ${stopReason}. Sent to Line Lead Hourly Output log.`, "warning");
       setIsMicroStopModalOpen(false);
       await fetchDashboardData();
     } catch (err) {
-      addToast(`Micro-stop of ${stopMins} mins logged. Reason: ${stopReason}. Sent to Line Lead H/B log.`, "warning");
-      setIsMicroStopModalOpen(false);
-      await fetchDashboardData();
+      addToast(err?.response?.data?.message || err?.message || "Failed to log micro-stop.", "error");
     } finally {
       setLoggingMicroStop(false);
     }
@@ -200,9 +206,12 @@ export function OperatorDashboard() {
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <Activity size={20} color="#34D399" />
             <h1 style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
-              Operator Live Console (Today&apos;s Work)
+              Dashboard
             </h1>
           </div>
+          <p style={{ fontSize: "12px", color: "var(--text-muted)", margin: "4px 0 0 0" }}>
+            View your active job, log production output, and report line issues.
+          </p>
         </div>
 
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -219,6 +228,66 @@ export function OperatorDashboard() {
           </Button>
         </div>
       </div>
+
+      {loading && <Badge variant="cyan">Loading live telemetry...</Badge>}
+      {loadError && (
+        <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(239, 68, 68, 0.08)", color: "#B91C1C", fontSize: "12px" }}>
+          <span>{loadError}</span>
+          <Button variant="secondary" size="sm" onClick={fetchDashboardData}>Retry</Button>
+        </div>
+      )}
+
+      {/* Top Clickable KPI Cards (max 6) */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+        <div onClick={() => navigate("/operator/production-entry")} style={{ cursor: "pointer" }}>
+          <StatCard title="Produced Today" value={Number(actual).toLocaleString()} description={`Target: ${Number(target).toLocaleString()}`} icon={TrendingUp} color="#10B981" />
+        </div>
+        <div onClick={() => navigate("/operator/my-jobs")} style={{ cursor: "pointer" }}>
+          <StatCard title="Remaining Units" value={Number(remaining).toLocaleString()} description={activeOrder.orderNumber} icon={Cpu} color="#38BDF8" />
+        </div>
+        <div onClick={() => navigate("/operator/downtime-loss")} style={{ cursor: "pointer" }}>
+          <StatCard title="Today's Downtime" value={`${operatorSummary.todayDowntimeMins || 0} min`} description="View downtime log" icon={AlertTriangle} color="#F59E0B" />
+        </div>
+        <div onClick={() => navigate("/operator/material-request")} style={{ cursor: "pointer" }}>
+          <StatCard title="Material Requests" value={operatorSummary.pendingMaterialCount || 0} description="Pending requests" icon={Package} color="#8B5CF6" />
+        </div>
+      </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "16px" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          if (!activeOrder.id) {
+            actions.push({ label: "No active job running — select a job to start", path: "/operator/my-jobs" });
+          }
+          if (!operatorSummary.sopAcknowledged) {
+            actions.push({ label: "Review & acknowledge work instructions for this shift", path: "/operator/work-instructions" });
+          }
+          if ((operatorSummary.pendingMaterialCount || 0) > 0) {
+            actions.push({ label: `${operatorSummary.pendingMaterialCount} material request(s) pending`, path: "/operator/material-request" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No pending actions right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* Current Job Status Summary Card with Control Action Bar */}
       <div className="grid-3">

@@ -394,7 +394,7 @@ function RoleProtectedRoute({ children }) {
         <div>
           <h2 style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-primary, #FFFFFF)" }}>Access Restricted</h2>
           <p style={{ fontSize: "14px", color: "var(--text-secondary)", marginTop: "8px", maxWidth: "480px", lineHeight: 1.5 }}>
-            Your simulated role perspective (<strong>{currentRole?.label || "Current Role"}</strong>) does not hold security clearance for this screen or module.
+            Your current role (<strong>{currentRole?.label || "Current Role"}</strong>) does not hold permission for this screen or module.
           </p>
         </div>
         <div style={{ padding: "14px 18px", borderRadius: "8px", backgroundColor: "var(--bg-card-subtle)", border: "1px solid var(--border-subtle)", fontSize: "12px", color: "var(--text-muted)", maxWidth: "440px" }}>

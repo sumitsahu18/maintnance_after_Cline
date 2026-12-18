@@ -74,12 +74,22 @@ export function LineLeadDashboard() {
   const [qualityLogData, setQualityLogData] = useState(null);
   const [materialLogLoading, setMaterialLogLoading] = useState(false);
   const [qualityLogLoading, setQualityLogLoading] = useState(false);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Load live DB dashboard metrics on mount
   const fetchDashboardMetrics = () => {
+    setLoadingDashboard(true);
     dashboardService.getLineLeadDashboard()
-      .then(data => setDashboardData(data))
-      .catch(err => console.warn("[LineLeadDashboard] KPI load failed:", err.message));
+      .then((data) => {
+        setDashboardData(data);
+        setLoadError("");
+      })
+      .catch((err) => {
+        console.warn("[LineLeadDashboard] KPI load failed:", err.message);
+        setLoadError(err?.response?.data?.message || err?.message || "Failed to load line lead dashboard.");
+      })
+      .finally(() => setLoadingDashboard(false));
   };
 
   useEffect(() => {
@@ -196,36 +206,53 @@ export function LineLeadDashboard() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-primary)" }}>
-              Line Lead Dashboard
+            <h1 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
+              Dashboard
             </h1>
           </div>
+          <p style={{ fontSize: "12px", color: "var(--text-muted)", margin: "4px 0 0 0" }}>
+            Monitor hourly line output, active orders, and shift handoffs.
+          </p>
         </div>
+        {loadingDashboard && <Badge variant="cyan">Loading...</Badge>}
       </div>
 
-      {/* Top KPI Scorecards */}
+      {loadError && (
+        <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(239, 68, 68, 0.08)", color: "#B91C1C", fontSize: "12px" }}>
+          <span>{loadError}</span>
+          <Button variant="secondary" size="sm" onClick={fetchDashboardMetrics}>Retry</Button>
+        </div>
+      )}
+
+      {/* Top KPI Scorecards (max 6, all clickable) */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
-        <StatCard
-          title="Shift Output"
-          value={`${actual.toLocaleString()} / ${target.toLocaleString()}`}
-          description="Done vs Target"
-          icon={TrendingUp}
-          color="#38BDF8"
-        />
-        <StatCard
-          title="Current Line Speed"
-          value={`${pace} BPM`}
-          description={`Target: ${targetPace} BPM`}
-          icon={Gauge}
-          color={pace < targetPace ? "#F59E0B" : "#10B981"}
-        />
-        <StatCard
-          title="Shift Status"
-          value={actual + pace * 60 * remainingHours >= target ? "On Target" : "Behind Schedule"}
-          description="Based on current speed"
-          icon={Factory}
-          color={actual + pace * 60 * remainingHours >= target ? "#10B981" : "#EF4444"}
-        />
+        <div onClick={() => navigate("/linelead/hb-management")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Hourly Output"
+            value={`${actual.toLocaleString()} / ${target.toLocaleString()}`}
+            description="Done vs Target"
+            icon={TrendingUp}
+            color="#38BDF8"
+          />
+        </div>
+        <div onClick={() => navigate("/linelead/production-performance")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Current Line Speed"
+            value={`${pace} BPM`}
+            description={`Target: ${targetPace} BPM`}
+            icon={Gauge}
+            color={pace < targetPace ? "#F59E0B" : "#10B981"}
+          />
+        </div>
+        <div onClick={() => navigate("/linelead/downtime-loss")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Downtime & Stops"
+            value={`${downtimeData.totalMinutes || 0} min`}
+            description={downtimeData.microStopsActive ? "Micro-stops active" : "View downtime log"}
+            icon={AlertTriangle}
+            color={downtimeData.totalMinutes > 0 ? "#EF4444" : "#10B981"}
+          />
+        </div>
         <div onClick={() => navigate("/linelead/production-orders")} style={{ cursor: "pointer" }}>
           <StatCard
             title="Today's Orders"
@@ -253,16 +280,43 @@ export function LineLeadDashboard() {
             color="#10B981"
           />
         </div>
-        <div onClick={() => navigate("/linelead/production-performance")} style={{ cursor: "pointer" }}>
-          <StatCard
-            title="Line Performance"
-            value={`${pace} BPM`}
-            description="View line performance"
-            icon={Gauge}
-            color="#F59E0B"
-          />
-        </div>
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "16px" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          (exceptions || []).filter((e) => e.status !== "CLOSED" && e.status !== "RESOLVED").slice(0, 3).forEach((ex) => {
+            actions.push({ label: `${ex.title || ex.type || "Open alert"} (${ex.severity || "OPEN"})`, path: "/linelead/escalations" });
+          });
+          if (actual < target && target > 0) {
+            actions.push({ label: `Hourly Output behind target (${actual.toLocaleString()} / ${target.toLocaleString()}) — review recovery`, path: "/linelead/recovery-management" });
+          }
+          if (changeoverData?.toSKU && changeoverData.toSKU !== "None") {
+            actions.push({ label: `Upcoming changeover to ${changeoverData.toSKU}`, path: "/linelead/changeover" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No actions needed right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* ─── SECTION 1: PROCESSING STAGE MODULES ───────────────────────────── */}
       {(activeStageTab === "ALL" || activeStageTab === "PROCESSING") && (

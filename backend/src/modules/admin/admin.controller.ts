@@ -309,8 +309,9 @@ export class AdminController {
     return reply.status(200).send(result);
   }
 
-  async pingIoTGateways(_request: FastifyRequest, reply: FastifyReply) {
-    const result = await adminService.pingIoTGateways();
+  async pingIoTGateways(request: FastifyRequest, reply: FastifyReply) {
+    const tenantId = (request as any).user?.tenantId;
+    const result = await adminService.pingIoTGateways(tenantId);
     return reply.status(200).send(result);
   }
 

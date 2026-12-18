@@ -718,25 +718,25 @@ export class AdminService {
       if ((sigCheck as any).rows?.length > 0) {
         throw new ValidationError("User has signed 21 CFR Part 11 records and cannot be hard-deleted. Deactivate the user instead.");
       }
-      await db.execute(sql`DELETE FROM notifications WHERE user_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE qa_releases SET disposition_by = NULL WHERE disposition_by = ${targetUser.id}`).catch(() => {});
+      await db.execute(sql`DELETE FROM notifications WHERE user_id = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE qa_releases SET disposition_by = NULL WHERE disposition_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
       await db.execute(sql`UPDATE batch_steps SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
       await db.execute(sql`UPDATE batch_steps SET verified_by = NULL WHERE verified_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE capa_records SET assigned_to = NULL WHERE assigned_to = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE ccp_checks SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE ccp_checks SET verified_by = NULL WHERE verified_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE ci_ideas SET submitted_by = NULL WHERE submitted_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE deviations SET reported_by = NULL WHERE reported_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE documents SET approved_by = NULL WHERE approved_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE documents SET author_id = NULL WHERE author_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE downtime_logs SET logged_by = NULL WHERE logged_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE goods_receipts SET received_by = NULL WHERE received_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE inventory_transactions SET performed_by = NULL WHERE performed_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE quality_holds SET hold_by = NULL WHERE hold_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE recall_events SET initiated_by = NULL WHERE initiated_by = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE shift_logs SET operator_id = NULL WHERE operator_id = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE work_orders SET assigned_to = NULL WHERE assigned_to = ${targetUser.id}`).catch(() => {});
-      await db.execute(sql`UPDATE work_orders SET reported_by = NULL WHERE reported_by = ${targetUser.id}`).catch(() => {});
+      await db.execute(sql`UPDATE capa_records SET assigned_to = NULL WHERE assigned_to = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE ccp_checks SET operator_id = NULL WHERE operator_id = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE ccp_checks SET verified_by = NULL WHERE verified_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE ci_ideas SET submitted_by = NULL WHERE submitted_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE deviations SET reported_by = NULL WHERE reported_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE documents SET approved_by = NULL WHERE approved_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE documents SET author_id = NULL WHERE author_id = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE downtime_logs SET logged_by = NULL WHERE logged_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE goods_receipts SET received_by = NULL WHERE received_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE inventory_transactions SET performed_by = NULL WHERE performed_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE quality_holds SET hold_by = NULL WHERE hold_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE recall_events SET initiated_by = NULL WHERE initiated_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE shift_logs SET operator_id = NULL WHERE operator_id = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE work_orders SET assigned_to = NULL WHERE assigned_to = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
+      await db.execute(sql`UPDATE work_orders SET reported_by = NULL WHERE reported_by = ${targetUser.id} AND tenant_id = ${tenantId}`).catch(() => {});
 
       // 3. HARD DELETE from PostgreSQL users table
       await db.delete(users).where(and(eq(users.id, targetUser.id), eq(users.tenantId, tenantId)));
@@ -1115,37 +1115,27 @@ export class AdminService {
           if (logs[indexNum]) targetId = logs[indexNum].id;
         }
       }
+      if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
       const updateValues: any = {};
       if (data.action) updateValues.action = data.action;
       if (data.category) updateValues.entityType = data.category;
-      const [updated] = await db.update(auditLogs).set(updateValues).where(eq(auditLogs.id, targetId)).returning();
+      const [updated] = await db
+        .update(auditLogs)
+        .set(updateValues)
+        .where(and(eq(auditLogs.id, targetId), eq(auditLogs.tenantId, tenantId)))
+        .returning();
+      if (!updated) throw new NotFoundError(`Audit log ${logId} not found.`);
       return { success: true, updated };
     } catch (err: any) {
+      if (err instanceof ValidationError || err instanceof NotFoundError) throw err;
       console.warn("updateActivityLog error:", err.message);
       return { success: false, message: err.message };
     }
   }
 
-  async deleteActivityLog(tenantId: string | undefined, logId: string) {
-    try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(logId);
-      if (isUuid) {
-        await db.delete(auditLogs).where(eq(auditLogs.id, logId));
-      } else {
-        const indexMatch = logId.match(/ACT-(\d+)/i);
-        if (indexMatch) {
-          const indexNum = parseInt(indexMatch[1], 10) - 801;
-          const logs = await db.select().from(auditLogs).orderBy(sql`${auditLogs.createdAt} DESC`).limit(150);
-          if (logs[indexNum]) {
-            await db.delete(auditLogs).where(eq(auditLogs.id, logs[indexNum].id));
-          }
-        }
-      }
-      return { success: true, message: `Audit log ${logId} successfully deleted from database.` };
-    } catch (err: any) {
-      console.warn("deleteActivityLog error:", err.message);
-      return { success: false, message: err.message };
-    }
+  async deleteActivityLog(_tenantId: string | undefined, _logId: string) {
+    // Rule D8: Audit logs must never be deleted.
+    throw new ForbiddenError("Audit logs cannot be deleted.");
   }
 
   async clearActivityLogs(_tenantId?: string) {
@@ -1326,7 +1316,16 @@ export class AdminService {
       if (input.name) updateValues.name = input.name.trim();
       if (input.description !== undefined) updateValues.description = input.description.trim();
 
-      const [updated] = await db.update(roles).set(updateValues).where(eq(roles.id, targetRole.id)).returning();
+      const [updated] = await db
+        .update(roles)
+        .set(updateValues)
+        .where(
+          isUuidString(tenantId) && !input._actorIsMasterAdmin
+            ? and(eq(roles.id, targetRole.id), eq(roles.tenantId, tenantId))
+            : eq(roles.id, targetRole.id)
+        )
+        .returning();
+      if (!updated) throw new NotFoundError(`Role ${targetRole.id} not found.`);
 
       return {
         id: updated.id,
@@ -1369,7 +1368,15 @@ export class AdminService {
 
       await db.delete(userRoles).where(eq(userRoles.roleId, targetRole.id)).catch(() => {});
       await db.delete(rolePermissions).where(eq(rolePermissions.roleId, targetRole.id)).catch(() => {});
-      await db.delete(roles).where(eq(roles.id, targetRole.id));
+      const deleted = await db
+        .delete(roles)
+        .where(
+          isUuidString(tenantId) && !actor?.actorIsMasterAdmin
+            ? and(eq(roles.id, targetRole.id), eq(roles.tenantId, tenantId))
+            : eq(roles.id, targetRole.id)
+        )
+        .returning();
+      if (deleted.length === 0) throw new NotFoundError(`Role with ID ${id} not found.`);
       return { success: true, message: `Role "${targetRole.name}" deleted successfully.` };
     } catch (err: any) {
       if (err instanceof ForbiddenError || err instanceof NotFoundError) throw err;
@@ -1995,18 +2002,21 @@ export class AdminService {
     if (data.compliance) updateData.compliance = data.compliance;
     if (data.description !== undefined) updateData.description = data.description;
 
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     const [updated] = await db
       .update(approvalRules)
       .set(updateData)
-      .where(eq(approvalRules.id, id))
+      .where(and(eq(approvalRules.id, id), eq(approvalRules.tenantId, tenantId)))
       .returning();
 
+    if (!updated) throw new NotFoundError(`Approval Rule "${id}" not found.`);
     return updated;
   }
 
   async deleteApprovalRule(tenantId: string | undefined, id: string) {
     if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
-    await db.delete(approvalRules).where(and(eq(approvalRules.id, id), eq(approvalRules.tenantId, tenantId)));
+    const deleted = await db.delete(approvalRules).where(and(eq(approvalRules.id, id), eq(approvalRules.tenantId, tenantId))).returning();
+    if (deleted.length === 0) throw new NotFoundError(`Approval Rule "${id}" not found.`);
     return { success: true, message: `Approval Rule "${id}" deleted successfully.` };
   }
 
@@ -2132,6 +2142,7 @@ export class AdminService {
   }
 
   async updateDataHealthRecord(tenantId: string | undefined, category: string, id: string, input: any) {
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     const cat = category.toLowerCase().replace(/[-_]/g, "");
     if (cat.includes("missing")) {
       await db.execute(sql`
@@ -2143,7 +2154,7 @@ export class AdminService {
           suggestion = COALESCE(${input.suggestion || null}, suggestion),
           status = COALESCE(${input.status || null}, status),
           updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
+        WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
       `);
     } else if (cat.includes("dup")) {
       await db.execute(sql`
@@ -2155,7 +2166,7 @@ export class AdminService {
           similarity = COALESCE(${input.similarity || null}, similarity),
           status = COALESCE(${input.status || null}, status),
           updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
+        WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
       `);
     } else if (cat.includes("inv") || cat.includes("ref")) {
       await db.execute(sql`
@@ -2167,7 +2178,7 @@ export class AdminService {
           issue = COALESCE(${input.issue || null}, issue),
           status = COALESCE(${input.status || null}, status),
           updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
+        WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
       `);
     } else if (cat.includes("brok") || cat.includes("rel")) {
       await db.execute(sql`
@@ -2179,7 +2190,7 @@ export class AdminService {
           issue = COALESCE(${input.issue || null}, issue),
           status = COALESCE(${input.status || null}, status),
           updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
+        WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
       `);
     } else if (cat.includes("stal")) {
       await db.execute(sql`
@@ -2191,21 +2202,22 @@ export class AdminService {
           inventory_on_hand = COALESCE(${input.inventoryOnHand || null}, inventory_on_hand),
           status = COALESCE(${input.status || null}, status),
           updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
+        WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
       `);
     }
     return { id, ...input, updatedAt: new Date().toISOString() };
   }
 
   async remediateDataHealthItem(tenantId: string | undefined, input: { type?: string; category?: string; id: string; recordKey?: string; resolution?: string }) {
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     const id = input.id;
     if (id) {
       await Promise.all([
-        db.execute(sql`UPDATE public.data_health_missing SET status = 'Remediated', updated_at = NOW() WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`UPDATE public.data_health_duplicates SET status = 'Merged / Resolved', updated_at = NOW() WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`UPDATE public.data_health_invalid_references SET status = 'Resolved', updated_at = NOW() WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`UPDATE public.data_health_broken_relationships SET status = 'Connected', updated_at = NOW() WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`UPDATE public.data_health_stale_records SET status = 'Archived', updated_at = NOW() WHERE id = ${id} OR lower(id) = lower(${id})`),
+        db.execute(sql`UPDATE public.data_health_missing SET status = 'Remediated', updated_at = NOW() WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`UPDATE public.data_health_duplicates SET status = 'Merged / Resolved', updated_at = NOW() WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`UPDATE public.data_health_invalid_references SET status = 'Resolved', updated_at = NOW() WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`UPDATE public.data_health_broken_relationships SET status = 'Connected', updated_at = NOW() WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`UPDATE public.data_health_stale_records SET status = 'Archived', updated_at = NOW() WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
       ]);
     }
     return {
@@ -2217,14 +2229,15 @@ export class AdminService {
   }
 
   async deleteDataHealthItem(tenantId: string | undefined, input: { type?: string; category?: string; id: string; recordKey?: string }) {
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     const id = input.id;
     if (id) {
       await Promise.all([
-        db.execute(sql`DELETE FROM public.data_health_missing WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`DELETE FROM public.data_health_duplicates WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`DELETE FROM public.data_health_invalid_references WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`DELETE FROM public.data_health_broken_relationships WHERE id = ${id} OR lower(id) = lower(${id})`),
-        db.execute(sql`DELETE FROM public.data_health_stale_records WHERE id = ${id} OR lower(id) = lower(${id})`),
+        db.execute(sql`DELETE FROM public.data_health_missing WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`DELETE FROM public.data_health_duplicates WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`DELETE FROM public.data_health_invalid_references WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`DELETE FROM public.data_health_broken_relationships WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
+        db.execute(sql`DELETE FROM public.data_health_stale_records WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid`),
       ]);
     }
     return {
@@ -2463,7 +2476,13 @@ export class AdminService {
       if (data.newValue !== undefined) updatePayload.newValues = data.newValue;
       if (data.notes !== undefined) updatePayload.userAgent = data.notes;
 
-      await db.update(auditLogs).set(updatePayload).where(sql`${auditLogs.id}::text = ${id} OR ${auditLogs.entityId} = ${id}`);
+      if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+      const updated = await db
+        .update(auditLogs)
+        .set(updatePayload)
+        .where(and(eq(auditLogs.tenantId, tenantId), sql`(${auditLogs.id}::text = ${id} OR ${auditLogs.entityId} = ${id})`))
+        .returning();
+      if (updated.length === 0) throw new NotFoundError(`Audit log ${id} not found.`);
       return { success: true, id, ...data };
     } catch (e: any) {
       console.error("updateAuditLog DB error:", e.message);
@@ -2471,20 +2490,9 @@ export class AdminService {
     }
   }
 
-  async deleteAuditLog(tenantId: string | undefined, id: string) {
-    try {
-      const cleanId = id.replace(/^AUD-/i, "").toLowerCase();
-      await db.delete(auditLogs).where(sql`
-        ${auditLogs.id}::text = ${id} 
-        OR ${auditLogs.entityId} = ${id}
-        OR lower(replace(${auditLogs.id}::text, '-', '')) LIKE ${cleanId + "%"}
-        OR lower(substring(${auditLogs.id}::text from 1 for 4)) = ${cleanId}
-        OR lower(right(${auditLogs.id}::text, 4)) = ${cleanId}
-      `);
-    } catch (e: any) {
-      console.warn("deleteAuditLog DB error:", e.message);
-    }
-    return { success: true, id };
+  async deleteAuditLog(_tenantId: string | undefined, _id: string) {
+    // Rule D8: Audit logs must never be deleted.
+    throw new ForbiddenError("Audit logs cannot be deleted.");
   }
 
   // ==========================================
@@ -2538,6 +2546,7 @@ export class AdminService {
   }
 
   async updateRemediationLog(tenantId: string | undefined, id: string, data: any) {
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     await db.execute(sql`
       UPDATE public.data_health_remediations
       SET
@@ -2547,7 +2556,7 @@ export class AdminService {
         status = COALESCE(${data.status || null}, status),
         details = COALESCE(${data.details || null}, details),
         updated_at = NOW()
-      WHERE id = ${id} OR lower(id) = lower(${id})
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}
     `);
     return { success: true, id, ...data };
   }
@@ -2595,19 +2604,14 @@ export class AdminService {
   }
 
   async deleteRemediationLog(tenantId: string | undefined, id: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.data_health_remediations 
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-      await db.execute(sql`
-        DELETE FROM audit_logs 
-        WHERE entity_id = ${id} 
-           OR id::text = ${id} 
-           OR (new_values->>'remediationId') = ${id}
-      `);
-    } catch (e: any) {
-      console.warn("deleteRemediationLog DB error:", e.message);
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      DELETE FROM public.data_health_remediations 
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}
+      RETURNING id
+    `);
+    if (!res?.rows?.length) {
+      throw new NotFoundError(`Remediation record ${id} not found.`);
     }
     return { success: true, id, message: `Remediation record ${id} deleted permanently from database!` };
   }
@@ -2667,7 +2671,8 @@ export class AdminService {
   }
 
   async updateMigrationBatch(tenantId: string | undefined, id: string, data: any) {
-    await db.update(dataMigrationBatches)
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const updated = await db.update(dataMigrationBatches)
       .set({
         target: data.target,
         connector: data.connector,
@@ -2677,18 +2682,20 @@ export class AdminService {
         recordsCount: data.recordsCount !== undefined ? Number(data.recordsCount) : undefined,
         updatedAt: new Date(),
       })
-      .where(eq(dataMigrationBatches.id, id));
+      .where(and(eq(dataMigrationBatches.id, id), eq(dataMigrationBatches.tenantId, tenantId)))
+      .returning();
 
+    if (updated.length === 0) throw new NotFoundError(`Migration batch ${id} not found.`);
     return { success: true, id };
   }
 
   async deleteMigrationBatch(tenantId: string | undefined, id: string) {
-    try {
-      await db.delete(dataMigrationBatches).where(eq(dataMigrationBatches.id, id));
-      await db.delete(auditLogs).where(sql`${auditLogs.entityId} = ${id} OR ${auditLogs.id}::text = ${id}`);
-    } catch (e: any) {
-      console.warn("deleteMigrationBatch DB error:", e.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const deleted = await db
+      .delete(dataMigrationBatches)
+      .where(and(eq(dataMigrationBatches.id, id), eq(dataMigrationBatches.tenantId, tenantId)))
+      .returning();
+    if (deleted.length === 0) throw new NotFoundError(`Migration batch ${id} not found.`);
     return { success: true, id };
   }
 
@@ -2875,7 +2882,8 @@ export class AdminService {
   }
 
   async updateSystemReport(tenantId: string | undefined, id: string, data: any) {
-    await db.update(systemGovernanceReports)
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const updated = await db.update(systemGovernanceReports)
       .set({
         title: data.title,
         status: data.status,
@@ -2886,18 +2894,20 @@ export class AdminService {
         generatedBy: data.generatedBy,
         updatedAt: new Date(),
       })
-      .where(eq(systemGovernanceReports.id, id));
+      .where(and(eq(systemGovernanceReports.id, id), eq(systemGovernanceReports.tenantId, tenantId)))
+      .returning();
 
+    if (updated.length === 0) throw new NotFoundError(`System report ${id} not found.`);
     return { success: true, id };
   }
 
   async deleteSystemReport(tenantId: string | undefined, id: string) {
-    try {
-      await db.delete(systemGovernanceReports).where(eq(systemGovernanceReports.id, id));
-      await db.delete(auditLogs).where(sql`${auditLogs.entityId} = ${id} OR ${auditLogs.id}::text = ${id}`);
-    } catch (e: any) {
-      console.warn("deleteSystemReport DB error:", e.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const deleted = await db
+      .delete(systemGovernanceReports)
+      .where(and(eq(systemGovernanceReports.id, id), eq(systemGovernanceReports.tenantId, tenantId)))
+      .returning();
+    if (deleted.length === 0) throw new NotFoundError(`System report ${id} not found.`);
     return { success: true, id };
   }
 
@@ -3025,43 +3035,38 @@ export class AdminService {
   }
 
   async updateIoTGateway(tenantId: string | undefined, id: string, input: any) {
-    try {
-      await db.execute(sql`
-        UPDATE public.iot_gateways
-        SET
-          name = COALESCE(${input.name || null}, name),
-          protocol = COALESCE(${input.protocol || null}, protocol),
-          endpoint_url = COALESCE(${input.endpointUrl || null}, endpoint_url),
-          connected_nodes = COALESCE(${input.connectedNodes !== undefined ? Number(input.connectedNodes) : null}, connected_nodes),
-          telemetry_rate = COALESCE(${input.telemetryRate || null}, telemetry_rate),
-          status = COALESCE(${input.status || null}, status),
-          updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB updateIoTGateway error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      UPDATE public.iot_gateways
+      SET
+        name = COALESCE(${input.name || null}, name),
+        protocol = COALESCE(${input.protocol || null}, protocol),
+        endpoint_url = COALESCE(${input.endpointUrl || null}, endpoint_url),
+        connected_nodes = COALESCE(${input.connectedNodes !== undefined ? Number(input.connectedNodes) : null}, connected_nodes),
+        telemetry_rate = COALESCE(${input.telemetryRate || null}, telemetry_rate),
+        status = COALESCE(${input.status || null}, status),
+        updated_at = NOW()
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`IoT Gateway ${id} not found.`);
     return { id, ...input, updatedAt: new Date().toISOString() };
   }
 
   async deleteIoTGateway(tenantId: string | undefined, id: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.iot_gateways
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB deleteIoTGateway error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      DELETE FROM public.iot_gateways
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`IoT Gateway ${id} not found.`);
     return { success: true, id, message: "IoT Gateway deleted from database" };
   }
 
-  async pingIoTGateways() {
-    try {
-      await db.execute(sql`UPDATE public.iot_gateways SET last_ping_at = NOW(), status = 'Connected'`);
-    } catch (err: any) {
-      console.warn("DB pingIoTGateways error:", err.message);
-    }
+  async pingIoTGateways(tenantId?: string) {
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    await db.execute(sql`UPDATE public.iot_gateways SET last_ping_at = NOW(), status = 'Connected' WHERE tenant_id = ${tenantId}::uuid`);
     return {
       success: true,
       message: "Polled all industrial edge brokers: 0 packet loss (Latency 1.2ms).",
@@ -3108,39 +3113,33 @@ export class AdminService {
   }
 
   async updateERPConfig(tenantId: string | undefined, input: any) {
-    try {
-      await db.execute(sql`
-        UPDATE public.erp_connector_config
-        SET
-          gateway_endpoint = COALESCE(${input.gatewayEndpoint || null}, gateway_endpoint),
-          client_system = COALESCE(${input.clientSystem || null}, client_system),
-          auth_mode = COALESCE(${input.authMode || null}, auth_mode),
-          sync_frequency = COALESCE(${input.syncFrequency || null}, sync_frequency),
-          updated_at = NOW()
-        WHERE id = 'SAP_S4HANA'
-      `);
-    } catch (err: any) {
-      console.warn("DB updateERPConfig error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    await db.execute(sql`
+      UPDATE public.erp_connector_config
+      SET
+        gateway_endpoint = COALESCE(${input.gatewayEndpoint || null}, gateway_endpoint),
+        client_system = COALESCE(${input.clientSystem || null}, client_system),
+        auth_mode = COALESCE(${input.authMode || null}, auth_mode),
+        sync_frequency = COALESCE(${input.syncFrequency || null}, sync_frequency),
+        updated_at = NOW()
+      WHERE id = 'SAP_S4HANA' AND tenant_id = ${tenantId}::uuid
+    `);
     return this.getERPStatus(tenantId);
   }
 
   async syncERP(tenantId?: string) {
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     const newEventId = `ERP-EVT-${Date.now().toString().slice(-4)}`;
     const randomCount = Math.floor(100 + Math.random() * 80).toString();
-    try {
-      await db.execute(sql`
-        UPDATE public.erp_connector_config
-        SET sync_status = 'Synchronized (Just now)', updated_at = NOW()
-        WHERE id = 'SAP_S4HANA'
-      `);
-      await db.execute(sql`
-        INSERT INTO public.erp_sync_events (id, time, event_type, entity_scope, records_processed, status, created_at, updated_at)
-        VALUES (${newEventId}, 'Just now', 'Delta Sync', 'Purchase Orders, Inventory', ${randomCount}, 'Success', NOW(), NOW())
-      `);
-    } catch (err: any) {
-      console.warn("DB syncERP error:", err.message);
-    }
+    await db.execute(sql`
+      UPDATE public.erp_connector_config
+      SET sync_status = 'Synchronized (Just now)', updated_at = NOW()
+      WHERE id = 'SAP_S4HANA' AND tenant_id = ${tenantId}::uuid
+    `);
+    await db.execute(sql`
+      INSERT INTO public.erp_sync_events (id, tenant_id, time, event_type, entity_scope, records_processed, status, created_at, updated_at)
+      VALUES (${newEventId}, ${tenantId}::uuid, 'Just now', 'Delta Sync', 'Purchase Orders, Inventory', ${randomCount}, 'Success', NOW(), NOW())
+    `);
     return {
       success: true,
       syncStatus: "Synchronized (Just now)",
@@ -3174,14 +3173,13 @@ export class AdminService {
   }
 
   async deleteERPEvent(tenantId: string | undefined, id: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.erp_sync_events
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB deleteERPEvent error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      DELETE FROM public.erp_sync_events
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`Sync event ${id} not found.`);
     return { success: true, id, message: "Sync event removed from database log" };
   }
 
@@ -3249,32 +3247,30 @@ export class AdminService {
   }
 
   async updateBarcodeFormat(tenantId: string | undefined, id: string, input: any) {
-    try {
-      await db.execute(sql`
-        UPDATE public.barcode_formats
-        SET
-          standard = COALESCE(${input.standard || null}, standard),
-          use_case = COALESCE(${input.useCase || null}, use_case),
-          ai_app_prefix = COALESCE(${input.aiAppPrefix || null}, ai_app_prefix),
-          status = COALESCE(${input.status || null}, status),
-          updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB updateBarcodeFormat error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      UPDATE public.barcode_formats
+      SET
+        standard = COALESCE(${input.standard || null}, standard),
+        use_case = COALESCE(${input.useCase || null}, use_case),
+        ai_app_prefix = COALESCE(${input.aiAppPrefix || null}, ai_app_prefix),
+        status = COALESCE(${input.status || null}, status),
+        updated_at = NOW()
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`Barcode format ${id} not found.`);
     return { id, ...input, updatedAt: new Date().toISOString() };
   }
 
   async deleteBarcodeFormat(tenantId: string | undefined, id: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.barcode_formats
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB deleteBarcodeFormat error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      DELETE FROM public.barcode_formats
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`Barcode format ${id} not found.`);
     return { success: true, id, message: "Barcode format deleted from database" };
   }
 
@@ -3341,31 +3337,29 @@ export class AdminService {
   }
 
   async updateApiKey(tenantId: string | undefined, id: string, input: any) {
-    try {
-      await db.execute(sql`
-        UPDATE public.api_keys
-        SET
-          name = COALESCE(${input.name || null}, name),
-          rate_limit = COALESCE(${input.rateLimit || null}, rate_limit),
-          status = COALESCE(${input.status || null}, status),
-          updated_at = NOW()
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB updateApiKey error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      UPDATE public.api_keys
+      SET
+        name = COALESCE(${input.name || null}, name),
+        rate_limit = COALESCE(${input.rateLimit || null}, rate_limit),
+        status = COALESCE(${input.status || null}, status),
+        updated_at = NOW()
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`API key ${id} not found.`);
     return { id, ...input, updatedAt: new Date().toISOString() };
   }
 
   async revokeApiKey(tenantId: string | undefined, id: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.api_keys
-        WHERE id = ${id} OR lower(id) = lower(${id})
-      `);
-    } catch (err: any) {
-      console.warn("DB revokeApiKey error:", err.message);
-    }
+    if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
+    const res = await db.execute(sql`
+      DELETE FROM public.api_keys
+      WHERE (id = ${id} OR lower(id) = lower(${id})) AND tenant_id = ${tenantId}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) throw new NotFoundError(`API key ${id} not found.`);
     return { success: true, id, message: "API key revoked and deleted from database" };
   }
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { db } from "../src/config/database.js";
 import { qualityService } from "../src/modules/quality/quality.service.js";
 import { warehouseService } from "../src/modules/warehouse/warehouse.service.js";
+import { adminService } from "../src/modules/admin/admin.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -41,6 +42,18 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       warehouseService.markWarehouseNotificationRead(TENANT_A, "00000000-0000-4000-8000-000000009999")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("admin: Tenant A cannot update/delete Tenant B's approval rule or migration batch (404)", async () => {
+    mockEmptyMutation();
+
+    await expect(
+      adminService.updateApprovalRule(TENANT_A, "00000000-0000-4000-8000-000000009999", { tier: "Tier 2" })
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      adminService.deleteMigrationBatch(TENANT_A, "MIG-TENANT-B")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

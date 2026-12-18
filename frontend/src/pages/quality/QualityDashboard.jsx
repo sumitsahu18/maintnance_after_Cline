@@ -95,7 +95,12 @@ export function QualityDashboard() {
       </div>
 
       {/* KPI Stats — all live from DB */}
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertOctagon size={15} /><span>{loadError}</span></div>}
+      {loadError && (
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><AlertOctagon size={15} /><span>{loadError}</span></div>
+          <Button variant="secondary" size="sm" onClick={() => { fetchSummary(); fetchPendingReleaseQueue(); }}>Retry</Button>
+        </div>
+      )}
 
       <h2 style={{ margin: 0, color: "var(--text-primary)", fontSize: "16px", fontWeight: 800 }}>Quality Summary</h2>
       <div className="kpi-grid-responsive grid-3">
@@ -121,7 +126,7 @@ export function QualityDashboard() {
 
         <div onClick={() => navigate("/quality/events/deviations")} style={{ cursor: "pointer" }}>
           <StatCard
-            title="Open non-conformances"
+            title="Open Deviations"
             value={summary.openDeviations}
             description={summary.openInvestigations > 0 ? `${summary.openInvestigations} active investigations` : "0 active investigations"}
             icon={SearchCode}
@@ -129,7 +134,65 @@ export function QualityDashboard() {
           />
         </div>
 
+        <div onClick={() => navigate("/quality/release/queue")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="QA Release Queue"
+            value={summary.pendingReleases}
+            description="Batches awaiting release"
+            icon={Package}
+            color="#0284C7"
+          />
+        </div>
+
+        <div onClick={() => navigate("/quality/events/investigations")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Open Investigations"
+            value={summary.openInvestigations}
+            description="Deviation root causes"
+            icon={SearchCode}
+            color="#8B5CF6"
+          />
+        </div>
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          (pendingBatches || []).forEach((b) => {
+            actions.push({
+              label: `Batch ${b.batchNumber || b.id} waiting for QA release (${b.productName || "Product"})`,
+              path: "/quality/release/review",
+            });
+          });
+          if (summary.activeHolds > 0) {
+            actions.push({ label: `${summary.activeHolds} active quality hold(s) require review`, path: "/quality/events/holds" });
+          }
+          if ((summary.line1PreOp || "").toUpperCase() === "NOT STARTED") {
+            actions.push({ label: "Pre-Op sanitation checklist not started", path: "/quality/sanitation/preop" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No holds or pending releases right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* Operational Modules */}
       <div className="grid-3">

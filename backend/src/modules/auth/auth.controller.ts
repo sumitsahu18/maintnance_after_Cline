@@ -7,6 +7,8 @@ import { logAuditTrail } from "../../middleware/auditContext.js";
 import { masterAdminService } from "../master/master.service.js";
 import { db, tenants, subscriptions, tenantModules } from "../../db/index.js";
 import { eq, desc } from "drizzle-orm";
+import { buildModulesMap, getAllowedModulesForPlan } from "../../config/planModules.js";
+import { getTenantEntitlements } from "../../middleware/requireModule.js";
 
 export class AuthController {
   async register(request: FastifyRequest, reply: FastifyReply) {
@@ -116,38 +118,8 @@ export class AuthController {
             .limit(1);
 
           const activePlan = sub?.planName || tenant.plan || "Plant Pilot";
-          const planKey = activePlan.toLowerCase().trim();
-
-          const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-            "plant pilot": ["produce"],
-            "pilot": ["produce"],
-            "trial": ["produce"],
-            "starter": ["produce", "verify"],
-            "individual modules": ["produce", "verify"],
-            "bundles": ["plan", "produce", "verify", "maintain", "move"],
-            "advanced": ["plan", "produce", "verify", "maintain", "move"],
-            "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-            "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-          };
-
-          const allowed = CANONICAL_PLAN_MODULES[planKey] || (
-            activePlan.toUpperCase() === "ENTERPRISE" || planKey.includes("complete")
-              ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"]
-              : planKey.includes("bundle")
-              ? ["plan", "produce", "verify", "maintain", "move"]
-              : ["produce"]
-          );
-
-          const modulesMap: Record<string, boolean> = {
-            plan: allowed.includes("plan"),
-            produce: allowed.includes("produce"),
-            verify: allowed.includes("verify"),
-            maintain: allowed.includes("maintain"),
-            move: allowed.includes("move"),
-            people: allowed.includes("people"),
-            improve: allowed.includes("improve"),
-            intelligence: allowed.includes("intelligence"),
-          };
+          const allowed = getAllowedModulesForPlan(activePlan);
+          const modulesMap: Record<string, boolean> = buildModulesMap(allowed);
 
           try {
             const explicitMods = await db.select().from(tenantModules).where(eq(tenantModules.tenantId, tenant.id));
@@ -199,6 +171,15 @@ export class AuthController {
       ipAddress: request.ip,
     });
     return reply.send(formatSuccess({ updated: true }, "Electronic signature PIN updated"));
+  }
+
+  async getEntitlements(request: FastifyRequest, reply: FastifyReply) {
+    const reqUser = (request as any).user;
+    if (!reqUser?.tenantId) {
+      throw new UnauthorizedError("Authenticated organization context required");
+    }
+    const entitlements = await getTenantEntitlements(reqUser.tenantId);
+    return reply.send(formatSuccess(entitlements));
   }
 
   async digitalSignOff(request: FastifyRequest, reply: FastifyReply) {

@@ -2,9 +2,11 @@ import { FastifyInstance } from "fastify";
 import { executiveController } from "./executive.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorizeRoles } from "../../middleware/authorize.js";
+import { requireModule } from "../../middleware/requireModule.js";
 
 export async function executiveRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("intelligence"));
   fastify.addHook("preHandler", authorizeRoles([
     "executive", "plant_manager", "admin", "company_admin", "system_admin", "super_admin", "master_admin",
   ]));

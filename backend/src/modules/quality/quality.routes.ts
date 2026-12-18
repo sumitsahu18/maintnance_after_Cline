@@ -2,10 +2,12 @@ import { FastifyInstance } from "fastify";
 import { qualityController } from "./quality.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorizeRoles } from "../../middleware/authorize.js";
+import { requireModule } from "../../middleware/requireModule.js";
 import { ForbiddenError } from "../../shared/errors/AppError.js";
 
 export async function qualityRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("verify"));
   fastify.addHook("preHandler", authorizeRoles([
     "quality", "supervisor", "line_lead", "operator", "plant_manager",
     "admin", "company_admin", "system_admin", "super_admin", "master_admin",

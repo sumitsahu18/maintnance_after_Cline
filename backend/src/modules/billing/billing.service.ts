@@ -2,6 +2,7 @@ import { db, pool } from "../../config/database.js";
 import { subscriptions, payments, paymentWebhooks, tenants } from "../../db/schema/index.js";
 import { eq, and, desc } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { CORE_MODULES, getAllowedModulesForPlan } from "../../config/planModules.js";
 import { razorpayAdapter } from "./razorpay.adapter.js";
 import { ValidationError, NotFoundError, BusinessRuleError } from "../../shared/errors/AppError.js";
 
@@ -79,33 +80,10 @@ export class BillingService {
   }
 
   async syncTenantModules(tenantId: string, planNameOrId: string) {
-    const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-      pilot: ["produce"],
-      "plant pilot": ["produce"],
-      starter: ["produce", "verify"],
-      "individual modules": ["produce", "verify"],
-      standard: ["plan", "produce", "verify", "maintain", "move"],
-      bundles: ["plan", "produce", "verify", "maintain", "move"],
-      advanced: ["plan", "produce", "verify", "maintain", "move"],
-      enterprise: ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-    };
-
-    const key = (planNameOrId || "").toLowerCase().trim();
-    const allowedMods = CANONICAL_PLAN_MODULES[key] || (
-      key.includes("complete") || key.includes("enterprise")
-        ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"]
-        : key.includes("bundle")
-        ? ["plan", "produce", "verify", "maintain", "move"]
-        : key.includes("individual") || key.includes("starter")
-        ? ["produce", "verify"]
-        : ["produce"]
-    );
-
-    const coreModules = ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"];
+    const allowedMods: readonly string[] = getAllowedModulesForPlan(planNameOrId);
     const modulesMap: Record<string, boolean> = {};
 
-    for (const mod of coreModules) {
+    for (const mod of CORE_MODULES) {
       const isEnabled = allowedMods.includes(mod);
       modulesMap[mod] = isEnabled;
       await pool.query(

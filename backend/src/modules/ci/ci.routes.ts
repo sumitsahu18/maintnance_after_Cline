@@ -1,9 +1,11 @@
 import { FastifyInstance } from "fastify";
 import { ciController } from "./ci.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
+import { requireModule } from "../../middleware/requireModule.js";
 
 export async function ciRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("improve"));
 
   // 1. Executive CI Dashboard
   fastify.get("/dashboard/summary", { schema: { tags: ["CI Dashboard"], summary: "Get Executive CI KPIs" } }, ciController.getDashboardSummary.bind(ciController));

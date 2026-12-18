@@ -27,6 +27,8 @@ import { billingRoutes } from "./modules/billing/billing.routes.js";
 import { iotRoutes } from "./modules/iot/iot.routes.js";
 import { masterRoutes } from "./modules/master/master.routes.js";
 import { documentsRoutes } from "./modules/documents/documents.routes.js";
+import { authenticate } from "./middleware/authenticate.js";
+import { authController } from "./modules/auth/auth.controller.js";
 import { createDemoRequest } from "./modules/master/demoRequests.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -98,6 +100,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     await app.register(iotRoutes, { prefix: `${prefix}/iot` });
     await app.register(masterRoutes, { prefix: `${prefix}/master` });
     await app.register(documentsRoutes, { prefix: `${prefix}/documents` });
+    app.get(`${prefix}/me/entitlements`, { preHandler: [authenticate] }, authController.getEntitlements.bind(authController));
     app.post(`${prefix}/public/demo-requests`, async (request, reply) => {
       const created = await createDemoRequest((request.body as any) || {});
       return reply.status(201).send({ success: true, data: created });

@@ -2,9 +2,11 @@ import { FastifyInstance } from "fastify";
 import { warehouseController } from "./warehouse.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorizeRoles } from "../../middleware/authorize.js";
+import { requireModule } from "../../middleware/requireModule.js";
 
 export async function warehouseRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("move"));
   const warehouseRoles = [
     "warehouse", "plant_manager", "supervisor", "line_lead", "operator", "planner",
     "admin", "company_admin", "system_admin", "super_admin", "master_admin",
@@ -116,9 +118,11 @@ export async function warehouseRoutes(fastify: FastifyInstance) {
   // 360° Supply Lot Traceability & FDA 21 CFR
   fastify.get("/traceability", { schema: { tags: ["Warehouse & Traceability"], summary: "Get 360° Lot Traceability Data" } }, warehouseController.getTraceability.bind(warehouseController));
   fastify.get("/traceability/:lotNumber", { schema: { tags: ["Warehouse & Traceability"], summary: "Get 360° Lot Traceability by Lot Number" } }, warehouseController.getTraceability.bind(warehouseController));
-  fastify.post("/traceability/batch", { schema: { tags: ["Warehouse & Traceability"], summary: "Create / Register Traceability Batch" } }, warehouseController.createTraceabilityBatch.bind(warehouseController));
-  fastify.put("/traceability/batch/:id", { schema: { tags: ["Warehouse & Traceability"], summary: "Update Traceability Batch" } }, warehouseController.updateTraceabilityBatch.bind(warehouseController));
-  fastify.delete("/traceability/batch/:id", { schema: { tags: ["Warehouse & Traceability"], summary: "Delete Traceability Batch" } }, warehouseController.deleteTraceabilityBatch.bind(warehouseController));
+  const traceabilityWriteGuard = authorizeRoles(["warehouse", "quality", "admin", "company_admin", "system_admin", "super_admin", "master_admin"]);
+  const traceabilityDeleteGuard = authorizeRoles(["quality", "admin", "company_admin", "system_admin", "super_admin", "master_admin"]);
+  fastify.post("/traceability/batch", { preHandler: [traceabilityWriteGuard], schema: { tags: ["Warehouse & Traceability"], summary: "Create / Register Traceability Batch" } }, warehouseController.createTraceabilityBatch.bind(warehouseController) as any);
+  fastify.put("/traceability/batch/:id", { preHandler: [traceabilityWriteGuard], schema: { tags: ["Warehouse & Traceability"], summary: "Update Traceability Batch" } }, warehouseController.updateTraceabilityBatch.bind(warehouseController) as any);
+  fastify.delete("/traceability/batch/:id", { preHandler: [traceabilityDeleteGuard], schema: { tags: ["Warehouse & Traceability"], summary: "Delete Traceability Batch" } }, warehouseController.deleteTraceabilityBatch.bind(warehouseController) as any);
   fastify.post("/traceability/recall", { schema: { tags: ["Warehouse & Traceability"], summary: "Initiate Mock Recall / Quarantine Hold" } }, warehouseController.simulateRecall.bind(warehouseController));
 
   // Raw Materials Inventory

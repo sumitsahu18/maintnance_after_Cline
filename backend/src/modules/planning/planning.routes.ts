@@ -3,6 +3,7 @@ import { planningController } from "./planning.controller.js";
 import { productionController } from "../production/production.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorizeRoles } from "../../middleware/authorize.js";
+import { requireModule } from "../../middleware/requireModule.js";
 
 const planningRoles = authorizeRoles([
   "planner", "plant_manager", "supervisor", "line_lead",
@@ -11,6 +12,7 @@ const planningRoles = authorizeRoles([
 
 export async function planningRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("plan"));
   fastify.addHook("preHandler", planningRoles);
 
   // Planning Command Center Dashboard KPI Summary

@@ -430,7 +430,15 @@ export class AdminService {
       const roleList = validTenantId
         ? await db.select().from(roles).where(or(eq(roles.tenantId, validTenantId), eq(roles.isSystem, true), isNull(roles.tenantId)))
         : await db.select().from(roles);
-      const userRoleList = await db.select().from(userRoles);
+      const userRoleList = validTenantId
+        ? (
+            await db
+              .select({ userRole: userRoles })
+              .from(userRoles)
+              .innerJoin(users, eq(userRoles.userId, users.id))
+              .where(eq(users.tenantId, validTenantId))
+          ).map((r) => r.userRole)
+        : await db.select().from(userRoles);
       const plantList = validTenantId
         ? await db.select().from(plants).where(eq(plants.tenantId, validTenantId))
         : await db.select().from(plants);
@@ -644,9 +652,10 @@ export class AdminService {
         allRoles.find((r) => r.code.toLowerCase() === roleKey || r.name.toLowerCase() === rLower) ||
         allRoles.find((r) => normalizeRoleDisplayName(r.code, r.name).toLowerCase() === rLower);
 
-      if (matchedRole) {
-        updates.roleId = matchedRole.id;
+      if (!matchedRole) {
+        throw new ValidationError(`Role "${input.role || input.roleId}" not found.`);
       }
+      updates.roleId = matchedRole.id;
     }
 
     const [updatedUser] = await db
@@ -1701,20 +1710,9 @@ export class AdminService {
       let targetRoles = scopedRoles.filter(matchesRole);
 
       if (targetRoles.length === 0 && isUuidString(tenantId)) {
-        // Clone tenant-local copy from system template instead of mutating shared/other-tenant roles
-        const templateRoles = (await db.select().from(roles).where(isNull(roles.tenantId))).filter(matchesRole);
-        for (const tpl of templateRoles) {
-          const [cloned] = await db
-            .insert(roles)
-            .values({
-              tenantId,
-              name: tpl.name,
-              code: tpl.code,
-              description: tpl.description,
-              isSystem: false,
-            })
-            .returning();
-          if (cloned) targetRoles.push(cloned);
+        const globalMatches = (await db.select().from(roles).where(isNull(roles.tenantId))).filter(matchesRole);
+        if (globalMatches.length > 0) {
+          throw new ForbiddenError("Global/shared roles cannot be modified by a tenant administrator.");
         }
       }
 
@@ -1723,6 +1721,9 @@ export class AdminService {
       }
 
       for (const targetRole of targetRoles) {
+        if (targetRole.isSystem || !targetRole.tenantId || (isUuidString(tenantId) && targetRole.tenantId !== tenantId)) {
+          throw new ForbiddenError("Global/shared roles cannot be modified by a tenant administrator.");
+        }
         if (input.permissions) {
           for (const [modName, actionsObj] of Object.entries(input.permissions)) {
             for (const [actName, isAllowed] of Object.entries(actionsObj as Record<string, boolean>)) {
@@ -1890,7 +1891,7 @@ export class AdminService {
     }
 
     if (!matchedRole) {
-      throw new NotFoundError(`Role "${roleNameOrCode}" not found.`);
+      throw new ValidationError(`Role "${roleNameOrCode}" not found.`);
     }
 
     const [defaultPlant] = await db.select().from(plants).where(eq(plants.tenantId, tenantId)).limit(1);

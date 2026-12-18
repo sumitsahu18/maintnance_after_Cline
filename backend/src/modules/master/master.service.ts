@@ -16,6 +16,7 @@ import {
   tenantModules,
 } from "../../db/schema/index.js";
 import { NotFoundError, ValidationError, ForbiddenError } from "../../shared/errors/AppError.js";
+import { CORE_MODULES, buildModulesMap, getAllowedModulesForPlan } from "../../config/planModules.js";
 
 export interface ActorContext {
   userId?: string;
@@ -282,22 +283,6 @@ export class MasterAdminService {
       }
     }
 
-    const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-      "plant pilot": ["produce"],
-      "plant-pilot": ["produce"],
-      "trial": ["produce"],
-      "starter": ["produce", "verify"],
-      "individual modules": ["produce", "verify"],
-      "individual-modules": ["produce", "verify"],
-      "bundles": ["plan", "produce", "verify", "maintain", "move"],
-      "advanced": ["plan", "produce", "verify", "maintain", "move"],
-      "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "maintenx-complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "custom": ["produce"],
-      "custom ": ["produce"],
-    };
-
     let result = allTenants.map((t) => {
       const sub = tenantSubs.get(t.id);
       const admin = tenantAdmins.get(t.id) || { name: "System Administrator", email: `admin@${t.slug}.com`, phone: "", lastLogin: "Never" };
@@ -306,7 +291,7 @@ export class MasterAdminService {
 
       // Plan-based module access calculation
       const planKey = (subName || "").toLowerCase().trim();
-      const allowedModules = planModulesMap.get(planKey) || CANONICAL_PLAN_MODULES[planKey] || (t.plan?.toUpperCase() === "ENTERPRISE" ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"] : ["produce"]);
+      const allowedModules = planModulesMap.get(planKey) || getAllowedModulesForPlan(subName, t.plan);
 
       const baseModules: Record<string, boolean> = {
         plan: allowedModules.includes("plan"),
@@ -395,25 +380,8 @@ export class MasterAdminService {
     // 4. Modules
     const activeSub = companySubs[0];
     const subPlanName = activeSub?.planName || tenant.plan || "Plant Pilot";
-    const planKey = (subPlanName || "").toLowerCase().trim();
 
-    const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-      "plant pilot": ["produce"],
-      "plant-pilot": ["produce"],
-      "trial": ["produce"],
-      "starter": ["produce", "verify"],
-      "individual modules": ["produce", "verify"],
-      "individual-modules": ["produce", "verify"],
-      "bundles": ["plan", "produce", "verify", "maintain", "move"],
-      "advanced": ["plan", "produce", "verify", "maintain", "move"],
-      "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "maintenx-complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "custom": ["produce"],
-      "custom ": ["produce"],
-    };
-
-    const allowedMods = CANONICAL_PLAN_MODULES[planKey] || (tenant.plan?.toUpperCase() === "ENTERPRISE" ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"] : ["produce"]);
+    const allowedMods = getAllowedModulesForPlan(subPlanName, tenant.plan);
     const compModules = await db.select().from(tenantModules).where(eq(tenantModules.tenantId, id));
     const modulesMap: Record<string, boolean> = {
       plan: allowedMods.includes("plan"),
@@ -592,26 +560,9 @@ export class MasterAdminService {
       }
 
       // 5. Seed Plan-Specific Module Entitlements
-      const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-        "plant pilot": ["produce"],
-        "plant-pilot": ["produce"],
-        "trial": ["produce"],
-        "starter": ["produce", "verify"],
-        "individual modules": ["produce", "verify"],
-        "individual-modules": ["produce", "verify"],
-        "bundles": ["plan", "produce", "verify", "maintain", "move"],
-        "advanced": ["plan", "produce", "verify", "maintain", "move"],
-        "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "maintenx-complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "custom": ["produce"],
-        "custom ": ["produce"],
-      };
+      const planAllowedMods = getAllowedModulesForPlan(planName);
 
-      const planKey = (planName || "").toLowerCase().trim();
-      const planAllowedMods = CANONICAL_PLAN_MODULES[planKey] || (planName?.toUpperCase() === "ENTERPRISE" ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"] : ["produce"]);
-
-      const coreModules = ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"];
+      const coreModules = [...CORE_MODULES];
       for (const mod of coreModules) {
         const isModEnabled = planAllowedMods.includes(mod);
         await client.query(
@@ -734,30 +685,9 @@ export class MasterAdminService {
         })
         .where(eq(subscriptions.tenantId, id));
 
-      const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-        "plant pilot": ["produce"],
-        "pilot": ["produce"],
-        "trial": ["produce"],
-        "starter": ["produce", "verify"],
-        "individual modules": ["produce", "verify"],
-        "individual-modules": ["produce", "verify"],
-        "bundles": ["plan", "produce", "verify", "maintain", "move"],
-        "advanced": ["plan", "produce", "verify", "maintain", "move"],
-        "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "maintenx-complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      };
+      const planAllowedMods = getAllowedModulesForPlan(planName);
 
-      const planKey = (planName || "").toLowerCase().trim();
-      const planAllowedMods = CANONICAL_PLAN_MODULES[planKey] || (
-        planName.toUpperCase() === "ENTERPRISE" || planKey.includes("complete")
-          ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"]
-          : planKey.includes("bundle")
-          ? ["plan", "produce", "verify", "maintain", "move"]
-          : ["produce"]
-      );
-
-      const coreModules = ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"];
+      const coreModules = [...CORE_MODULES];
       for (const mod of coreModules) {
         const isModEnabled = planAllowedMods.includes(mod);
         await pool.query(
@@ -1470,37 +1400,11 @@ export class MasterAdminService {
 
     const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.tenantId, companyId)).limit(1);
     const subPlanName = sub?.planName || tenant.plan || "Plant Pilot";
-    const planKey = (subPlanName || "").toLowerCase().trim();
 
-    const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-      "plant pilot": ["produce"],
-      "plant-pilot": ["produce"],
-      "trial": ["produce"],
-      "starter": ["produce", "verify"],
-      "individual modules": ["produce", "verify"],
-      "individual-modules": ["produce", "verify"],
-      "bundles": ["plan", "produce", "verify", "maintain", "move"],
-      "advanced": ["plan", "produce", "verify", "maintain", "move"],
-      "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "maintenx-complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-      "custom": ["produce"],
-      "custom ": ["produce"],
-    };
-
-    const allowedMods = CANONICAL_PLAN_MODULES[planKey] || (tenant.plan?.toUpperCase() === "ENTERPRISE" ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"] : ["produce"]);
+    const allowedMods = getAllowedModulesForPlan(subPlanName, tenant.plan);
 
     const modules = await db.select().from(tenantModules).where(eq(tenantModules.tenantId, companyId));
-    const modulesMap: Record<string, boolean> = {
-      plan: allowedMods.includes("plan"),
-      produce: allowedMods.includes("produce"),
-      verify: allowedMods.includes("verify"),
-      maintain: allowedMods.includes("maintain"),
-      move: allowedMods.includes("move"),
-      people: allowedMods.includes("people"),
-      improve: allowedMods.includes("improve"),
-      intelligence: allowedMods.includes("intelligence"),
-    };
+    const modulesMap: Record<string, boolean> = buildModulesMap(allowedMods);
 
     for (const m of modules) {
       modulesMap[m.moduleKey] = m.isEnabled;

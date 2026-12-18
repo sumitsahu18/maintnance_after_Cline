@@ -2,10 +2,12 @@ import { FastifyInstance } from "fastify";
 import { productionController } from "./production.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { authorize } from "../../middleware/authorize.js";
+import { requireModule } from "../../middleware/requireModule.js";
 import { ForbiddenError } from "../../shared/errors/AppError.js";
 
 export async function productionRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("produce"));
 
   // Dynamic PostgreSQL RBAC Permission Enforcement Hook
   fastify.addHook("preHandler", async (request, reply) => {

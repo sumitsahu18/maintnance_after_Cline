@@ -46,6 +46,19 @@ export async function authRoutes(fastify: FastifyInstance) {
     authController.me.bind(authController)
   );
 
+  fastify.get(
+    "/me/entitlements",
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ["Authentication"],
+        summary: "Get current tenant module entitlements & subscription status",
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    authController.getEntitlements.bind(authController)
+  );
+
   fastify.post(
     "/sign-off",
     {

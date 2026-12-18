@@ -588,9 +588,51 @@ export function RoleProvider({ children }) {
     }
   };
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (currentRole?.id === "master_admin") return;
+    let cancelled = false;
+    apiClient
+      .get("/me/entitlements")
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data || res;
+        if (!data || !data.modules) return;
+        try {
+          localStorage.setItem("maintenx_tenant_modules", JSON.stringify(data.modules));
+          const resolvedPlan = data.plan || data.planName;
+          if (resolvedPlan) localStorage.setItem("maintenx_tenant_plan", resolvedPlan);
+          if (data.subscriptionStatus) localStorage.setItem("maintenx_subscription_status", data.subscriptionStatus);
+        } catch (e) {}
+        setCurrentRole((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            user: {
+              ...prev.user,
+              tenant: {
+                ...prev.user?.tenant,
+                plan: data.plan || data.planName || prev.user?.tenant?.plan,
+                modules: data.modules,
+                subscriptionStatus: data.subscriptionStatus || prev.user?.tenant?.subscriptionStatus,
+                isSubscriptionBlocked: Boolean(data.isExpired ?? data.isSubscriptionBlocked),
+              },
+            },
+          };
+        });
+      })
+      .catch(() => {
+        // Keep cached/login entitlements if /me/entitlements is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, currentRole?.user?.id]);
+
   const isModuleEnabled = (moduleKey) => {
     if (!moduleKey || moduleKey === "admin") return true;
     if (currentRole?.id === "master_admin" || currentRole?.id === "admin") return true;
+    if (currentRole?.user?.tenant?.isSubscriptionBlocked) return false;
 
     // 1. Direct tenant modules on current role user if explicitly configured
     let tenantModules = currentRole?.user?.tenant?.modules || currentRole?.user?.modules;

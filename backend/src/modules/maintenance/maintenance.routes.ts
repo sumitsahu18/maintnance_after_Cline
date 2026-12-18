@@ -1,10 +1,12 @@
 import { FastifyInstance } from "fastify";
 import { maintenanceController } from "./maintenance.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
+import { requireModule } from "../../middleware/requireModule.js";
 import { ForbiddenError } from "../../shared/errors/AppError.js";
 
 export async function maintenanceRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", authenticate);
+  fastify.addHook("preHandler", requireModule("maintain"));
 
   // Write access by responsibility. Reads stay open to authenticated users of the company.
   const admins = ["admin", "company_admin", "system_admin", "super_admin", "master_admin"];

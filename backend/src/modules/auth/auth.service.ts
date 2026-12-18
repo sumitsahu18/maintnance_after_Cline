@@ -4,6 +4,7 @@ import { users, roles, userRoles, tenants, plants, permissions, rolePermissions,
 import { and, eq, isNull, or } from "drizzle-orm";
 import { UnauthorizedError, NotFoundError } from "../../shared/errors/AppError.js";
 import { normalizeRoleDisplayName } from "../../shared/utils/roleNormalizer.js";
+import { buildModulesMap, getAllowedModulesForPlan } from "../../config/planModules.js";
 import { LoginInput } from "./auth.schema.js";
 
 export class AuthService {
@@ -158,35 +159,8 @@ export class AuthService {
       if (sub?.planName) {
         activePlan = sub.planName;
       }
-      const planKey = activePlan.toLowerCase().trim();
-
-      const CANONICAL_PLAN_MODULES: Record<string, string[]> = {
-        "plant pilot": ["produce"],
-        "plant-pilot": ["produce"],
-        "trial": ["produce"],
-        "starter": ["produce", "verify"],
-        "individual modules": ["produce", "verify"],
-        "individual-modules": ["produce", "verify"],
-        "bundles": ["plan", "produce", "verify", "maintain", "move"],
-        "advanced": ["plan", "produce", "verify", "maintain", "move"],
-        "maintenx os complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "maintenx-complete": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "enterprise": ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"],
-        "custom": ["produce"],
-        "custom ": ["produce"],
-      };
-
-      const allowed = CANONICAL_PLAN_MODULES[planKey] || (tenant.plan?.toUpperCase() === "ENTERPRISE" ? ["plan", "produce", "verify", "maintain", "move", "people", "improve", "intelligence"] : ["produce"]);
-      tenantModulesMap = {
-        plan: allowed.includes("plan"),
-        produce: allowed.includes("produce"),
-        verify: allowed.includes("verify"),
-        maintain: allowed.includes("maintain"),
-        move: allowed.includes("move"),
-        people: allowed.includes("people"),
-        improve: allowed.includes("improve"),
-        intelligence: allowed.includes("intelligence"),
-      };
+      const allowed = getAllowedModulesForPlan(activePlan, tenant.plan);
+      tenantModulesMap = buildModulesMap(allowed);
 
       const explicitMods = await db.select().from(tenantModules).where(eq(tenantModules.tenantId, tenant.id));
       for (const m of explicitMods) {

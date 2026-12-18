@@ -356,7 +356,12 @@ Author: ${authorName}
         </div>
       </div>
 
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
+      {loadError && (
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>
+          <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      )}
 
       <SectionHeading eyebrow="Decision view" title="Executive summary" description="High-level production, quality, maintenance and operational risk signals." />
       {/* Top Executive Stats Row */}
@@ -404,11 +409,40 @@ Author: ${authorName}
         <div onClick={() => navigate("/executive/finance/machine")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
           <StatCard title="Active maintenance issues" value={activeMaintenanceIssues} icon={Wrench} color={activeMaintenanceIssues > 0 ? "#D97706" : "#059669"} />
         </div>
-
-        <div onClick={() => navigate("/executive/finance/machine")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
-          <StatCard title="Machine availability" value={machineAvailability || "—"} icon={Gauge} color="#0284C7" />
-        </div>
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)", padding: "16px" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          if (activeQualityHolds > 0) {
+            actions.push({ label: `${activeQualityHolds} active quality hold(s) across plants`, path: "/quality/events/holds" });
+          }
+          if (activeMaintenanceIssues > 0) {
+            actions.push({ label: `${activeMaintenanceIssues} active maintenance issue(s) impacting machine cost`, path: "/executive/finance/machine" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No executive escalations right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* Main Content Layout */}
       <div style={{ display: "flex", flexDirection: "column", gap: "24px", width: "100%" }}>

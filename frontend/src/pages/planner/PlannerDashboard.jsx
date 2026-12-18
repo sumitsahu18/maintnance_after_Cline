@@ -49,7 +49,7 @@ export function PlannerDashboard() {
   const fetchDashboardData = useCallback(async (showToast = false) => {
     try {
       setLoading(true);
-      setError(null);
+      setLoadError("");
       const res = await planningService.getDashboardSummary();
       if (res && res.metrics) {
         setApiData(res);
@@ -141,9 +141,9 @@ export function PlannerDashboard() {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
             <span>{selectedPlant?.name || "Selected plant"}</span>
-            <span style={{ color: "var(--text-muted)" }}>â€¢</span>
+            <span style={{ color: "var(--text-muted)" }}>•</span>
             <span>{publishedVersionLabel}</span>
-            <span style={{ color: "var(--text-muted)" }}>â€¢</span>
+            <span style={{ color: "var(--text-muted)" }}>•</span>
             <span>Planning horizon: active schedule</span>
           </div>
         </div>
@@ -164,11 +164,16 @@ export function PlannerDashboard() {
         </div>
       </div>
 
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
+      {loadError && (
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>
+          <Button variant="secondary" size="sm" onClick={() => fetchDashboardData(false)}>Retry</Button>
+        </div>
+      )}
 
-
+      {/* Top Clickable KPI Cards (max 6) */}
       <div
-        className="kpi-grid-responsive grid-4"
+        className="kpi-grid-responsive grid-3"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
@@ -187,7 +192,7 @@ export function PlannerDashboard() {
           />
         </div>
 
-        <div onClick={() => navigate("/planner/material-reservation")} style={{ cursor: "pointer" }}>
+        <div onClick={() => navigate("/planner/mrp/shortages")} style={{ cursor: "pointer" }}>
           <StatCard
             title="MATERIAL SHORTAGES"
             value={`${shortagesCount} Low Items`}
@@ -197,7 +202,7 @@ export function PlannerDashboard() {
           />
         </div>
 
-        <div onClick={() => navigate("/planner/production-orders")} style={{ cursor: "pointer" }}>
+        <div onClick={() => navigate("/planner/aps/capacity")} style={{ cursor: "pointer" }}>
           <StatCard
             title="LINE CAPACITY USED"
             value={`${avgLineUtil}% Used`}
@@ -206,22 +211,55 @@ export function PlannerDashboard() {
             colorVariant={conflictsCount > 0 ? "rose" : "amber"}
           />
         </div>
+
+        <div onClick={() => navigate("/planner/production-orders")} style={{ cursor: "pointer" }}>
+          <StatCard title="Production Orders" value={prodOrdersCount.toLocaleString()} unit="Orders" description={`${schedulesCount.toLocaleString()} scheduled`} icon={Factory} colorVariant="cyan" />
+        </div>
+
+        <div onClick={() => navigate("/planner/material-reservation")} style={{ cursor: "pointer" }}>
+          <StatCard title="Material Readiness" value={`${materialAllocationsCount - unreservedMaterialsCount}/${materialAllocationsCount}`} unit="Reserved" description={`${unreservedMaterialsCount} unreserved or partial`} icon={Boxes} colorVariant={unreservedMaterialsCount > 0 ? "amber" : "emerald"} />
+        </div>
+
+        <div onClick={() => navigate("/planner/aps/validation")} style={{ cursor: "pointer" }}>
+          <StatCard title="Schedule Status" value={validationStatus} unit={validationScore} description={`${conflictsCount} capacity conflicts`} icon={CheckCircle2} colorVariant={validationStatus === "VALIDATED" ? "emerald" : "amber"} />
+        </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", width: "100%" }}>
-        <div onClick={() => navigate("/planner/production-orders")} style={{ cursor: "pointer" }}>
-          <StatCard title="Planned production orders" value={prodOrdersCount.toLocaleString()} unit="Orders" description="Current planning order volume" icon={Factory} colorVariant="cyan" />
-        </div>
-        <div onClick={() => navigate("/planner/production-orders")} style={{ cursor: "pointer" }}>
-          <StatCard title="Scheduled orders" value={schedulesCount.toLocaleString()} unit="Schedules" description={activePublishedVer ? "Published schedule available" : "No published schedule"} icon={CalendarRange} colorVariant={activePublishedVer ? "emerald" : "amber"} />
-        </div>
-        <div onClick={() => navigate("/planner/material-reservation")} style={{ cursor: "pointer" }}>
-          <StatCard title="Material readiness" value={`${materialAllocationsCount - unreservedMaterialsCount}/${materialAllocationsCount}`} unit="Reserved" description={`${unreservedMaterialsCount} unreserved or partial`} icon={Boxes} colorVariant={unreservedMaterialsCount > 0 ? "amber" : "emerald"} />
-        </div>
-        <div onClick={() => navigate("/planner/planning-reports")} style={{ cursor: "pointer" }}>
-          <StatCard title="Plan status" value={validationStatus} unit={validationScore} description={`${conflictsCount} capacity conflicts`} icon={CheckCircle2} colorVariant={validationStatus === "VALIDATED" ? "emerald" : "amber"} />
-        </div>
-      </div>
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          if (shortagesCount > 0) {
+            actions.push({ label: `${shortagesCount} material shortage(s) flagged by Material Planning`, path: "/planner/mrp/shortages" });
+          }
+          if (unreservedMaterialsCount > 0) {
+            actions.push({ label: `${unreservedMaterialsCount} order(s) with unreserved or partial materials`, path: "/planner/material-reservation" });
+          }
+          if (conflictsCount > 0 || validationStatus !== "VALIDATED") {
+            actions.push({ label: `Schedule check: ${validationStatus} (${conflictsCount} capacity conflicts)`, path: "/planner/aps/validation" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No planning actions needed right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
 
       <SectionHeading eyebrow="Pending planning tasks" title="Material availability and scheduling" description="Resolve shortages and capacity issues before publishing." />

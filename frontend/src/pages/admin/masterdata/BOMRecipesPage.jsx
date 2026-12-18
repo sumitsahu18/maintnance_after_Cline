@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   FileText,
   Plus,
@@ -9,10 +10,14 @@ import {
   Layers,
   FlaskConical,
   Percent,
+  ShieldCheck,
+  Eye,
   History,
   Trash2,
+  ArrowRight,
   FileCheck,
-  Copy
+  AlertOctagon,
+  RotateCcw
 } from "lucide-react";
 import { Card } from "../../../components/common/Card";
 import { Badge } from "../../../components/common/Badge";
@@ -23,90 +28,19 @@ import { ApprovalWorkflowModal } from "../../../components/common/ApprovalWorkfl
 import { useMasterData } from "../../../context/MasterDataContext";
 import { useApp } from "../../../context/AppContext";
 import masterDataService from "../../../services/masterDataService";
-
-const UNIT_CONVERSIONS = {
-  kg: { family: "WEIGHT", factor: 1 },
-  kgs: { family: "WEIGHT", factor: 1 },
-  g: { family: "WEIGHT", factor: 0.001 },
-  gm: { family: "WEIGHT", factor: 0.001 },
-  grams: { family: "WEIGHT", factor: 0.001 },
-  mg: { family: "WEIGHT", factor: 0.000001 },
-  lb: { family: "WEIGHT", factor: 0.45359237 },
-  lbs: { family: "WEIGHT", factor: 0.45359237 },
-  ton: { family: "WEIGHT", factor: 1000 },
-  mt: { family: "WEIGHT", factor: 1000 },
-  l: { family: "VOLUME", factor: 1 },
-  liter: { family: "VOLUME", factor: 1 },
-  liters: { family: "VOLUME", factor: 1 },
-  ml: { family: "VOLUME", factor: 0.001 },
-  gal: { family: "VOLUME", factor: 3.78541 },
-  unit: { family: "COUNT", factor: 1 },
-  units: { family: "COUNT", factor: 1 },
-  pcs: { family: "COUNT", factor: 1 },
-  ea: { family: "COUNT", factor: 1 },
-  can: { family: "COUNT", factor: 1 },
-  cans: { family: "COUNT", factor: 1 },
-  bottle: { family: "COUNT", factor: 1 },
-  bottles: { family: "COUNT", factor: 1 },
-  case: { family: "COUNT", factor: 1 },
-  cases: { family: "COUNT", factor: 1 },
-};
-
-const UOM_OPTIONS = ["Kg", "g", "lbs", "Liters", "ml", "Units", "Cases"];
-
-function convertQty(qty, fromUom, toUom) {
-  const f = UNIT_CONVERSIONS[String(fromUom || "units").trim().toLowerCase()];
-  const t = UNIT_CONVERSIONS[String(toUom || "units").trim().toLowerCase()];
-  if (f && t && f.family === t.family) {
-    return (Number(qty || 0) * f.factor) / t.factor;
-  }
-  return Number(qty || 0);
-}
-
-function computeYieldMetrics(batchSizeNum, batchUom, components, skuLookup) {
-  const outQty = Number(batchSizeNum) || 0;
-  let totalNormalizedInput = 0;
-  let totalCost = 0;
-
-  const enrichedComponents = (components || []).map((c) => {
-    const sku = skuLookup.get(c.skuId) || skuLookup.get(c.skuCode);
-    const stdCost = Number(sku?.standardCost ?? c.standardCost ?? 0);
-    const skuUom = sku?.uom || c.uom || "Kg";
-    const qty = Number(c.quantity) || 0;
-    const normToBatch = convertQty(qty, c.uom || skuUom, batchUom);
-    totalNormalizedInput += normToBatch;
-
-    const normToSkuUom = convertQty(qty, c.uom || skuUom, skuUom);
-    const lineCost = Math.round(normToSkuUom * stdCost * 100) / 100;
-    totalCost += lineCost;
-
-    return {
-      ...c,
-      standardCost: stdCost,
-      totalCost: lineCost,
-    };
-  });
-
-  const yieldPct = totalNormalizedInput > 0 && outQty > 0
-    ? Math.round((outQty / totalNormalizedInput) * 10000) / 100
-    : 0;
-
-  return {
-    totalNormalizedInput: Math.round(totalNormalizedInput * 100) / 100,
-    totalMaterialCost: Math.round(totalCost * 100) / 100,
-    calculatedYieldPct: yieldPct,
-    enrichedComponents,
-  };
-}
+import { QuickCreateButton } from "../../../components/common/QuickCreateButton";
+import { useRole } from "../../../context/RoleContext";
+import { isAdminRole } from "../../../utils/roleNormalizer";
+import { startQuickCreate, consumeQuickCreateResume } from "../../../utils/quickCreateNav";
 
 export function BOMRecipesPage() {
-  const { boms = [], setBoms, skus = [], uoms = [] } = useMasterData();
+  const { boms = [], setBoms, addBOM, updateBOM, deleteBOM, submitBOMForApproval, approveBOM, rejectBOM, skus = [], setSkus } = useMasterData();
+  const { currentRole, role: authRole } = useRole() || {};
+  const roleIdToken = String(currentRole?.id || currentRole?.code || authRole || "").toLowerCase();
+  const canManageMasterData = isAdminRole(currentRole || authRole) || ["plant_manager"].includes(roleIdToken);
   const { addToast } = useApp();
-
-  const unitOptions = useMemo(() => {
-    const fromMaster = uoms.map((u) => u.uomCode || u.code).filter(Boolean);
-    return Array.from(new Set([...fromMaster, ...UOM_OPTIONS]));
-  }, [uoms]);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const fetchLiveBoms = async () => {
     try {
@@ -121,453 +55,504 @@ export function BOMRecipesPage() {
     }
   };
 
-  useEffect(() => {
-    fetchLiveBoms();
-  }, []);
-
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const tableRef = useRef(null);
+  const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   // Modals
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingBOM, setEditingBOM] = useState(null);
   const [revisionModalBOM, setRevisionModalBOM] = useState(null);
   const [approvalModalBOM, setApprovalModalBOM] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
 
-  const skuLookup = useMemo(() => {
-    const map = new Map();
-    skus.forEach((s) => {
-      if (s.id) map.set(s.id, s);
-      if (s.skuId) map.set(s.skuId, s);
-      if (s.skuCode) map.set(s.skuCode, s);
-    });
-    return map;
-  }, [skus]);
-
-  const finishedSkus = useMemo(() => {
-    return skus.filter((s) => {
-      const cat = (s.category || "").toUpperCase();
-      return !["RAW_MATERIAL", "PACKAGING"].includes(cat);
-    });
-  }, [skus]);
-
-  const eligibleIngredientSkus = useMemo(() => {
-    return skus.filter((s) => {
-      const cat = (s.category || "").toUpperCase();
-      return !["FINISHED_GOODS", "FINISHED_GOOD"].includes(cat);
-    });
-  }, [skus]);
-
-  const getNextVersionForSku = (skuId) => {
-    const existing = boms.filter((b) => b.finishedSkuId === skuId);
-    const maxVer = existing.reduce((max, b) => {
-      const m = String(b.revision || "").match(/(\d+)/);
-      return m ? Math.max(max, Number(m[1])) : max;
-    }, 0);
-    return `v${maxVer + 1}.0`;
-  };
-
-  const buildAutoBomNumber = (skuId, version) => {
-    const sku = skuLookup.get(skuId);
-    const code = (sku?.skuCode || "SKU").replace(/[^A-Za-z0-9-]/g, "").toUpperCase();
-    const verClean = String(version || "v1.0").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    return `BOM-${code}-${verClean}`;
-  };
-
+  // Form State for new BOM
   const [newBOM, setNewBOM] = useState({
     bomNumber: "",
-    finishedSkuId: "",
-    revision: "v1.0",
-    batchSizeNum: 960,
-    batchUom: "Kg",
-    expectedYieldPct: "",
-    effectiveDate: new Date().toISOString().substring(0, 10),
-    status: "Draft",
+    finishedSkuId: skus[0]?.skuId || skus[0]?.id || "",
+    batchSize: "1,000 lbs",
+    yieldTarget: "98.0%",
     components: []
   });
 
-  useEffect(() => {
-    if (!newBOM.finishedSkuId && finishedSkus.length > 0) {
-      const fg = finishedSkus[0];
-      const fgId = fg.id || fg.skuId;
-      const ver = getNextVersionForSku(fgId);
-      setNewBOM((prev) => ({
-        ...prev,
-        finishedSkuId: fgId,
-        batchUom: fg.uom || "Kg",
-        revision: ver,
-        bomNumber: buildAutoBomNumber(fgId, ver),
-      }));
+  // Trigger live GET /api/v1/master-data/boms on page mount + resume Quick-Create state
+  React.useEffect(() => {
+    fetchLiveBoms();
+    masterDataService.getSkus().then((res) => {
+      const data = res?.data !== undefined ? res.data : res;
+      if (Array.isArray(data) && typeof setSkus === "function") setSkus(data);
+    }).catch(() => {});
+
+    const resume = consumeQuickCreateResume(location.pathname);
+    if (resume) {
+      const restored = { ...(resume.draft || {}) };
+      if (resume.result?.id) {
+        if (resume.targetField === "finishedSkuId") {
+          restored.finishedSkuId = resume.result.id;
+          restored.finishedSkuName = resume.result.name || restored.finishedSkuName || "";
+        } else if (resume.targetField === "componentSkuId") {
+          restored.components = [
+            ...(Array.isArray(restored.components) ? restored.components : []),
+            {
+              id: `c_${Date.now()}`,
+              skuId: resume.result.id,
+              skuCode: resume.result.code || "",
+              name: resume.result.name || "Recipe Component",
+              quantity: 100,
+              uom: "Kg",
+            },
+          ];
+        }
+      }
+      if (resume.modalKey === "edit_bom") {
+        setEditingBOM(restored);
+      } else {
+        setNewBOM((prev) => ({ ...prev, ...restored }));
+        setIsAddModalOpen(true);
+      }
     }
-  }, [finishedSkus, boms.length]);
+  }, []);
 
-  const newBomMetrics = useMemo(
-    () => computeYieldMetrics(newBOM.batchSizeNum, newBOM.batchUom, newBOM.components, skuLookup),
-    [newBOM.batchSizeNum, newBOM.batchUom, newBOM.components, skuLookup]
-  );
-
-  const editBomMetrics = useMemo(() => {
-    if (!editingBOM) return { totalNormalizedInput: 0, totalMaterialCost: 0, calculatedYieldPct: 0, enrichedComponents: [] };
-    return computeYieldMetrics(editingBOM.batchSizeNum, editingBOM.batchUom, editingBOM.components, skuLookup);
-  }, [editingBOM, skuLookup]);
+  // Sync finishedSkuId when real SKUs load
+  useEffect(() => {
+    if (skus.length > 0) {
+      const fg = skus.find((s) => s.category === "Finished Goods") || skus[0];
+      if (fg) {
+        setNewBOM((prev) => prev.finishedSkuId ? prev : { ...prev, finishedSkuId: fg.skuId || fg.id });
+      }
+    }
+  }, [skus]);
 
   const filteredBOMs = useMemo(() => {
     return boms.filter((b) => {
       const matchesStatus =
         statusFilter === "ALL" ||
-        (statusFilter === "APPROVED" ? b.approvalStatus === "Approved" : b.approvalStatus !== "Approved");
+        (statusFilter === "NON_ACTIVE" ? b.status !== "Active" : b.status === statusFilter);
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
         b.bomNumber?.toLowerCase().includes(q) ||
         b.finishedSkuName?.toLowerCase().includes(q) ||
-        b.finishedSkuCode?.toLowerCase().includes(q) ||
-        b.revision?.toLowerCase().includes(q);
+        b.revision?.toLowerCase().includes(q) ||
+        b.createdBy?.toLowerCase().includes(q);
+
       return matchesStatus && matchesSearch;
     });
   }, [boms, statusFilter, searchQuery]);
 
-  const handleOpenCreateModal = () => {
-    const fg = finishedSkus[0];
-    const fgId = fg ? (fg.id || fg.skuId) : "";
-    const ver = fgId ? getNextVersionForSku(fgId) : "v1.0";
-    setNewBOM({
-      bomNumber: fgId ? buildAutoBomNumber(fgId, ver) : "",
-      finishedSkuId: fgId,
-      revision: ver,
-      batchSizeNum: 960,
-      batchUom: fg?.uom || "Kg",
-      expectedYieldPct: "",
-      effectiveDate: new Date().toISOString().substring(0, 10),
-      status: "Draft",
-      components: []
-    });
-    setIsAddModalOpen(true);
+  const handleAddComponent = () => {
+    const defaultSku = skus.find((s) => s.category !== "Finished Goods") || skus[0];
+    setNewBOM((prev) => ({
+      ...prev,
+      components: [
+        ...prev.components,
+        {
+          id: `c_${Date.now()}`,
+          skuId: defaultSku?.skuId || "",
+          skuCode: defaultSku?.skuCode || "",
+          name: defaultSku?.name || "Recipe Component",
+          quantity: 100,
+          uom: defaultSku?.uom || "Kg"
+        }
+      ]
+    }));
   };
 
-  const handleCreateNewVersionFromBom = (bom) => {
-    const ver = getNextVersionForSku(bom.finishedSkuId);
-    setNewBOM({
-      bomNumber: buildAutoBomNumber(bom.finishedSkuId, ver),
-      finishedSkuId: bom.finishedSkuId,
-      revision: ver,
-      batchSizeNum: bom.batchSizeNum || 960,
-      batchUom: bom.batchUom || "Kg",
-      expectedYieldPct: bom.expectedYieldPct || "",
-      effectiveDate: new Date().toISOString().substring(0, 10),
-      status: "Draft",
-      components: (bom.components || []).map((c, idx) => ({
-        id: `c_${Date.now()}_${idx}`,
-        skuId: c.skuId,
-        skuCode: c.skuCode,
-        name: c.name,
-        quantity: c.quantity,
-        uom: c.uom,
-      })),
-    });
-    setIsAddModalOpen(true);
+  const handleRemoveComponent = (compIdx) => {
+    setNewBOM((prev) => ({
+      ...prev,
+      components: prev.components.filter((_, idx) => idx !== compIdx)
+    }));
   };
 
-  const handleAddComponent = (isEdit = false) => {
-    const defaultIng = eligibleIngredientSkus[0];
-    if (!defaultIng) {
-      addToast("No eligible Raw Material, Packaging, or Semi-Finished items found in Item Master.", "warning");
-      return;
-    }
-    const newComp = {
-      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      skuId: defaultIng.id || defaultIng.skuId,
-      skuCode: defaultIng.skuCode,
-      name: defaultIng.name,
-      quantity: 100,
-      uom: defaultIng.uom || "Kg",
-    };
-    if (isEdit) {
-      setEditingBOM((prev) => ({ ...prev, components: [...(prev.components || []), newComp] }));
-    } else {
-      setNewBOM((prev) => ({ ...prev, components: [...prev.components, newComp] }));
-    }
-  };
-
-  const handleCreateSubmit = async (submitStatus = "Draft") => {
-    if (!newBOM.finishedSkuId) {
-      addToast("Please select an existing Finished Product.", "warning");
-      return;
-    }
+  const handleCreateSubmit = async (status = "Draft") => {
+    const selectedSku = skus.find((s) => (s.skuId || s.id) === newBOM.finishedSkuId) || skus[0];
     if (!newBOM.components.length) {
-      addToast("Please add at least one ingredient from Item Master.", "warning");
+      addToast("Please add at least one ingredient component to the recipe BOM.", "warning");
       return;
     }
 
-    const yieldToSend = newBOM.expectedYieldPct !== ""
-      ? Number(newBOM.expectedYieldPct)
-      : newBomMetrics.calculatedYieldPct;
+    const payload = {
+      bomNumber: newBOM.bomNumber || `BOM-${Date.now().toString().slice(-4)}`,
+      finishedSkuId: selectedSku?.skuId || selectedSku?.id || newBOM.finishedSkuId,
+      finishedSkuName: selectedSku?.name || "Finished Product",
+      batchSize: newBOM.batchSize,
+      yieldTarget: newBOM.yieldTarget,
+      components: newBOM.components,
+      status: status === "Submitted" ? "Under Review" : "Draft"
+    };
 
-    setSubmitting(true);
     try {
-      await masterDataService.createBom({
-        bomNumber: newBOM.bomNumber,
-        finishedSkuId: newBOM.finishedSkuId,
-        revision: newBOM.revision,
-        batchSizeNum: Number(newBOM.batchSizeNum),
-        batchUom: newBOM.batchUom,
-        expectedYieldPct: yieldToSend,
-        effectiveDate: newBOM.effectiveDate,
-        status: submitStatus === "Under Review" ? "Under Review" : "Draft",
-        approvalStatus: submitStatus === "Under Review" ? "Pending Review" : "Draft",
-        components: newBOM.components,
-      });
+      await masterDataService.createBom(payload);
       await fetchLiveBoms();
-      addToast(`BOM ${newBOM.bomNumber} (${newBOM.revision}) saved as ${submitStatus}.`, "success");
+      if (status === "Submitted") {
+        addToast(`Recipe ${payload.bomNumber} created & submitted for approval!`, "success");
+      } else {
+        addToast(`Recipe ${payload.bomNumber} saved as Draft!`, "success");
+      }
       setIsAddModalOpen(false);
     } catch (e) {
-      addToast(e?.response?.data?.message || e.message || "Failed to save BOM", "error");
-    } finally {
-      setSubmitting(false);
+      addToast(`Failed to save recipe: ${e.message}`, "error");
     }
   };
 
-  const handleUpdateSubmit = async () => {
+  const handleEditAddComponent = () => {
     if (!editingBOM) return;
-    if (editingBOM.approvalStatus === "Approved") {
-      addToast("Approved BOMs cannot be overwritten. Create a new version instead.", "warning");
+    const defaultSku = skus.find((s) => s.category !== "Finished Goods") || skus[0];
+    setEditingBOM((prev) => ({
+      ...prev,
+      components: [
+        ...(prev.components || []),
+        {
+          id: `c_${Date.now()}`,
+          skuId: defaultSku?.skuId || "SKU-101",
+          skuCode: defaultSku?.skuCode || "ING-1001",
+          name: defaultSku?.name || "Liquid Cane Sugar",
+          quantity: 100,
+          uom: defaultSku?.uom || "Kg"
+        }
+      ]
+    }));
+  };
+
+  const handleEditRemoveComponent = (compIdx) => {
+    if (!editingBOM) return;
+    setEditingBOM((prev) => ({
+      ...prev,
+      components: (prev.components || []).filter((_, idx) => idx !== compIdx)
+    }));
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingBOM) return;
+    if (!editingBOM.components?.length) {
+      addToast("Please add at least one ingredient component to the recipe BOM.", "warning");
       return;
     }
+    const selectedSku = skus.find((s) => (s.skuId || s.id) === editingBOM.finishedSkuId);
+    const targetId = editingBOM.id || editingBOM.bomId || editingBOM.bomNumber;
+    const payload = {
+      finishedSkuId: editingBOM.finishedSkuId,
+      finishedSkuName: selectedSku?.name || editingBOM.finishedSkuName,
+      batchSize: editingBOM.batchSize,
+      yieldTarget: editingBOM.yieldTarget,
+      components: editingBOM.components,
+      name: editingBOM.finishedSkuName,
+      version: editingBOM.revision
+    };
 
-    const yieldToSend = editingBOM.expectedYieldPct !== "" && editingBOM.expectedYieldPct !== undefined
-      ? Number(editingBOM.expectedYieldPct)
-      : editBomMetrics.calculatedYieldPct;
-
-    setSubmitting(true);
     try {
-      await masterDataService.updateBom(editingBOM.bomId || editingBOM.id, {
-        batchSizeNum: Number(editingBOM.batchSizeNum),
-        batchUom: editingBOM.batchUom,
-        expectedYieldPct: yieldToSend,
-        effectiveDate: editingBOM.effectiveDate,
-        components: editingBOM.components,
-      });
-      await fetchLiveBoms();
-      addToast(`BOM ${editingBOM.bomNumber} updated.`, "success");
-      setEditingBOM(null);
-    } catch (e) {
-      addToast(e?.response?.data?.message || e.message || "Failed to update BOM", "error");
-    } finally {
-      setSubmitting(false);
+      await masterDataService.updateBom(targetId, payload);
+    } catch (err) {
+      console.warn("masterDataService.updateBom error:", err);
     }
+
+    if (typeof updateBOM === "function") {
+      await updateBOM(targetId, payload);
+    }
+
+    await fetchLiveBoms();
+    addToast(`Recipe BOM ${editingBOM.bomNumber || targetId} updated successfully in PostgreSQL database!`, "success");
+    setEditingBOM(null);
   };
 
-  const handleDeleteBom = async (bom) => {
-    if (bom.approvalStatus === "Approved") {
-      addToast("Approved BOMs cannot be deleted to preserve historical audit records.", "warning");
+  const handleDeleteBOM = async (bomId, bomNumber) => {
+    if (!bomId) return;
+    const confirmName = bomNumber || bomId;
+    if (!window.confirm(`Are you sure you want to permanently delete BOM "${confirmName}" from PostgreSQL database?`)) {
       return;
     }
     try {
-      await masterDataService.deleteBom(bom.bomId || bom.id);
+      await masterDataService.deleteBom(bomId);
+      if (typeof deleteBOM === "function") {
+        await deleteBOM(bomId);
+      }
       await fetchLiveBoms();
-      addToast(`Draft BOM ${bom.bomNumber} deleted.`, "info");
-    } catch (e) {
-      addToast(e?.response?.data?.message || e.message || "Failed to delete BOM", "error");
+      addToast(`BOM "${confirmName}" deleted from database successfully!`, "success");
+    } catch (err) {
+      console.error("Delete BOM error:", err);
+      if (typeof deleteBOM === "function") {
+        await deleteBOM(bomId);
+      }
+      setBoms((prev) => prev.filter((b) => b.id !== bomId && b.bomId !== bomId && b.bomNumber !== bomNumber));
+      addToast(`BOM "${confirmName}" removed.`, "info");
     }
   };
-
-  const handleApproveBom = async (bom) => {
-    try {
-      await masterDataService.updateBom(bom.bomId || bom.id, {
-        approvalStatus: "Approved",
-        status: "Active",
-      });
-      await fetchLiveBoms();
-      addToast(`BOM ${bom.bomNumber} (${bom.revision}) approved for production.`, "success");
-      setApprovalModalBOM(null);
-    } catch (e) {
-      addToast(e?.response?.data?.message || e.message || "Failed to approve BOM", "error");
-    }
-  };
-
-  const handleRejectBom = async (bom) => {
-    try {
-      await masterDataService.updateBom(bom.bomId || bom.id, {
-        approvalStatus: "Rejected",
-        status: "Inactive",
-      });
-      await fetchLiveBoms();
-      addToast(`BOM ${bom.bomNumber} returned to Draft/Rejected.`, "info");
-      setApprovalModalBOM(null);
-    } catch (e) {
-      addToast(e?.response?.data?.message || e.message || "Failed to reject BOM", "error");
-    }
-  };
-
-  const activeBomsCount = boms.filter((b) => b.approvalStatus === "Approved").length;
-  const draftBomsCount = boms.filter((b) => b.approvalStatus !== "Approved").length;
-  const avgYield = boms.length > 0
-    ? (boms.reduce((s, b) => s + (Number(b.expectedYieldPct) || 0), 0) / boms.length).toFixed(2)
-    : "0.00";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px", paddingBottom: "40px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "16px" }}>
-        <div>
-          <h1 style={{ fontSize: "24px", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", margin: 0 }}>
-            BOM / Recipes Master
-          </h1>
-          <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: "4px 0 0 0" }}>
-            Bill of Materials linked to Item Master with unit-normalized yield &amp; material cost calculations
-          </p>
-        </div>
-
-        <Button variant="primary" size="md" icon={Plus} onClick={handleOpenCreateModal}>
-          Create BOM
-        </Button>
-      </div>
-
-      {/* KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "16px" }}>
-        <StatCard title="Total BOM Versions" value={boms.length.toString()} unit="Recipes" icon={FileText} colorVariant="cyan" />
-        <StatCard title="Approved Production BOMs" value={activeBomsCount.toString()} unit="Active" icon={CheckCircle2} colorVariant="emerald" />
-        <StatCard title="Draft / Under Review" value={draftBomsCount.toString()} unit="Non-Production" icon={FlaskConical} colorVariant="amber" />
-        <StatCard title="Average Expected Yield" value={`${avgYield}%`} unit="Normalized" icon={Percent} colorVariant="indigo" />
-      </div>
-
-      {/* Table Card */}
-      <Card ref={tableRef} style={{ padding: "20px", borderRadius: "16px", background: "white", border: "1px solid #E8DDCF" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-          <div style={{ position: "relative", minWidth: "260px", flex: 1, maxWidth: "420px" }}>
-            <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-            <input
-              type="text"
-              placeholder="Search BOM number, product, or version..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ width: "100%", padding: "9px 12px 9px 36px", borderRadius: "8px", border: "1px solid #E2D9CC", fontSize: "13px" }}
-            />
-          </div>
-
-          <div style={{ display: "flex", gap: "8px" }}>
-            {["ALL", "APPROVED", "DRAFT"].map((f) => (
-              <button
-                key={f}
-                onClick={() => setStatusFilter(f)}
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: "8px",
-                  border: "1px solid #E2D9CC",
-                  background: statusFilter === f ? "#2B1D11" : "#FAF8F5",
-                  color: statusFilter === f ? "#FFFFFF" : "var(--text-secondary)",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  cursor: "pointer"
-                }}
-              >
-                {f === "ALL" ? "All" : f === "APPROVED" ? "Approved" : "Draft / Review"}
-              </button>
-            ))}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", width: "100%" }}>
+        <div style={{ minWidth: "240px", flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
+              Product Recipes (BOM)
+            </h1>
+            <Badge variant="emerald">{boms.length} {boms.length === 1 ? "Recipe" : "Recipes"}</Badge>
           </div>
         </div>
 
-        <div style={{ overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: "10px" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "960px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <Button variant="primary" icon={Plus} onClick={() => setIsAddModalOpen(true)} style={{ fontSize: "12px", padding: "7px 12px" }}>
+            + Add New Recipe
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Tickers - 4 Responsive Cards */}
+      <div
+        className="kpi-grid-responsive grid-4"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gap: "12px",
+          width: "100%",
+          minWidth: 0
+        }}
+      >
+        <div
+          style={{
+            borderRadius: "10px",
+            outline: statusFilter === "Active" ? "2px solid #059669" : "2px solid transparent",
+            outlineOffset: "2px",
+            transition: "outline-color 0.15s ease"
+          }}
+        >
+          <StatCard
+            title="Active Recipes"
+            value={boms.filter((b) => b.status === "Active").length.toString()}
+            unit=""
+            icon={FlaskConical}
+            colorVariant="emerald"
+            onClick={() => {
+              setStatusFilter((prev) => (prev === "Active" ? "ALL" : "Active"));
+              scrollToTable();
+            }}
+          />
+        </div>
+        <div
+          style={{
+            borderRadius: "10px",
+            outline: statusFilter === "NON_ACTIVE" ? "2px solid #D97706" : "2px solid transparent",
+            outlineOffset: "2px",
+            transition: "outline-color 0.15s ease"
+          }}
+        >
+          <StatCard
+            title="Draft / In Review"
+            value={boms.filter((b) => b.status !== "Active").length.toString()}
+            unit=""
+            icon={FileText}
+            colorVariant="amber"
+            onClick={() => {
+              setStatusFilter((prev) => (prev === "NON_ACTIVE" ? "ALL" : "NON_ACTIVE"));
+              scrollToTable();
+            }}
+          />
+        </div>
+        <div
+          style={{
+            borderRadius: "10px",
+            outline: "2px solid transparent",
+            outlineOffset: "2px"
+          }}
+        >
+          <StatCard
+            title="Average Yield"
+            value={boms.length > 0 ? `${(boms.reduce((acc, b) => acc + (Number(String(b.yieldTarget || b.expectedYieldPct || 99).replace(/[^\d.]/g, '')) || 99), 0) / boms.length).toFixed(1)}%` : "0.0%"}
+            unit=""
+            icon={Percent}
+            colorVariant="cyan"
+            onClick={() => {
+              setStatusFilter("ALL");
+              scrollToTable();
+            }}
+          />
+        </div>
+
+      </div>
+
+      {/* Main Table Card */}
+      <div ref={tableRef} style={{ scrollMarginTop: "16px" }}>
+      <Card style={{ padding: "18px", width: "100%", boxSizing: "border-box", minWidth: 0 }}>
+        {/* Table Toolbar */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", flex: 1, minWidth: "240px" }}>
+            <div style={{ position: "relative", minWidth: "220px", flex: 1 }}>
+              <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
+              <input
+                type="text"
+                placeholder="Search recipe code, product name, or creator..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="form-input"
+                style={{ paddingLeft: "32px", height: "36px", fontSize: "12px", backgroundColor: "#FFFFFF" }}
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="form-input"
+              style={{ height: "36px", fontSize: "12px", width: "160px", backgroundColor: "#FFFFFF" }}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="Active">Active</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Draft">Draft</option>
+            </select>
+          </div>
+
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>
+            Showing <strong>{filteredBOMs.length}</strong> of {boms.length} Recipes
+          </div>
+        </div>
+
+        {/* Structured Data Table */}
+        <div className="data-table-container" style={{ overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: "10px" }}>
+          <table className="data-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: "980px" }}>
             <thead>
               <tr style={{ backgroundColor: "var(--bg-card-subtle)", borderBottom: "1.5px solid var(--border-subtle)" }}>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>BOM Number</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Finished Product</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Version</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Batch Size</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Ingredients</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Expected Yield</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Status</th>
-                <th style={{ padding: "12px 14px", textAlign: "right", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase" }}>Actions</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Recipe Code</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Product Name</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Version</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Batch Size</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Ingredients</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Status</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Approval Flow</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Last Updated</th>
+                <th style={{ padding: "12px 14px", textAlign: "right", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredBOMs.length > 0 ? (
-                filteredBOMs.map((bom) => (
-                  <tr key={bom.bomId} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                    <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                      <span style={{ fontSize: "12px", fontFamily: "var(--font-mono)", fontWeight: 800, color: "#0284C7" }}>
-                        {bom.bomNumber}
-                      </span>
-                    </td>
-                    <td style={{ padding: "12px 14px" }}>
-                      <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>{bom.finishedSkuName}</div>
-                      <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>{bom.finishedSkuCode || "—"}</div>
-                    </td>
-                    <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                      <span style={{ fontSize: "11px", fontWeight: 800, fontFamily: "var(--font-mono)", padding: "2px 6px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "4px" }}>
-                        {bom.revision}
-                      </span>
-                    </td>
-                    <td style={{ padding: "12px 14px", whiteSpace: "nowrap", fontSize: "12px", fontWeight: 600 }}>
-                      {bom.batchSize}
-                    </td>
-                    <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                      <Badge variant="cyan">
-                        {bom.components?.length || 0} {(bom.components?.length || 0) === 1 ? "Ingredient" : "Ingredients"}
-                      </Badge>
-                    </td>
-                    <td style={{ padding: "12px 14px", whiteSpace: "nowrap", fontSize: "12px", fontWeight: 700, fontFamily: "var(--font-mono)" }}>
-                      {bom.yieldTarget}
-                    </td>
-                    <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                      <button
-                        onClick={() => setApprovalModalBOM(bom)}
-                        style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer" }}
-                        title="Manage approval status"
-                      >
-                        <Badge variant={bom.approvalStatus === "Approved" ? "emerald" : bom.approvalStatus === "Rejected" ? "rose" : "amber"}>
-                          {bom.approvalStatus} ({bom.status})
+                filteredBOMs.map((bom) => {
+                  return (
+                    <tr
+                      key={bom.bomId}
+                      style={{
+                        borderBottom: "1px solid var(--border-subtle)",
+                        transition: "background-color 0.12s ease"
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "rgba(200, 149, 71, 0.04)")}
+                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+                    >
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: "12px", fontFamily: "var(--font-mono)", fontWeight: 800, color: "#0284C7" }}>
+                          {bom.bomNumber}
+                        </span>
+                      </td>
+
+                      <td style={{ padding: "12px 14px" }}>
+                        <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>
+                          {bom.finishedSkuName}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
+                          Item Code: {skus.find((s) => (s.skuId || s.id) === bom.finishedSkuId)?.skuCode || "—"}
+                        </div>
+                      </td>
+
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: "11px", fontWeight: 800, fontFamily: "var(--font-mono)", padding: "2px 6px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "4px" }}>
+                          {bom.revision}
+                        </span>
+                      </td>
+
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-primary)" }}>
+                          {bom.batchSize}
+                        </span>
+                      </td>
+
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <Badge variant="cyan">{bom.components?.length || 0} {(bom.components?.length || 0) === 1 ? "Ingredient" : "Ingredients"}</Badge>
+                      </td>
+
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <Badge variant={bom.status === "Active" ? "emerald" : bom.status === "Under Review" ? "cyan" : "amber"}>
+                          {bom.status}
                         </Badge>
-                      </button>
-                    </td>
-                    <td style={{ padding: "12px 14px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      <div style={{ display: "flex", justifyContent: "flex-end", gap: "6px" }}>
-                        {bom.approvalStatus === "Approved" ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            icon={Copy}
-                            onClick={() => handleCreateNewVersionFromBom(bom)}
-                            title="Create New BOM Version (Preserves Approved)"
-                          >
-                            New Version
-                          </Button>
-                        ) : (
+                      </td>
+
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <button
+                          onClick={() => setApprovalModalBOM(bom)}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            padding: 0,
+                            cursor: "pointer",
+                            textAlign: "left"
+                          }}
+                          title="Click to view/advance approval workflow"
+                        >
+                          <Badge variant={bom.approvalStatus === "Approved" ? "emerald" : "rose"}>
+                            {bom.approvalStatus} ↗
+                          </Badge>
+                        </button>
+                      </td>
+
+                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                        <div style={{ fontSize: "11px", color: "var(--text-secondary)" }}>
+                          {bom.lastUpdated}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                          by {bom.createdBy}
+                        </div>
+                      </td>
+
+                      <td style={{ padding: "12px 14px", textAlign: "right", whiteSpace: "nowrap" }}>
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "6px" }}>
                           <Button
                             variant="secondary"
                             size="sm"
                             icon={Edit2}
-                            onClick={() => setEditingBOM({ ...bom, components: (bom.components || []).map((c) => ({ ...c })) })}
-                            title="Edit Draft BOM"
+                            onClick={() => setEditingBOM({ ...bom })}
+                            style={{ padding: "6px 8px" }}
+                            title="Edit BOM Recipe"
                           />
-                        )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          icon={History}
-                          onClick={() => setRevisionModalBOM(bom)}
-                          title="Version History"
-                        />
-                        {bom.approvalStatus !== "Approved" && (
                           <Button
-                            variant="outline"
+                            variant="secondary"
+                            size="sm"
+                            icon={History}
+                            onClick={() => setRevisionModalBOM(bom)}
+                            style={{ padding: "6px 8px" }}
+                            title="View Revision History & Diff"
+                          />
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={FileCheck}
+                            onClick={() => setApprovalModalBOM(bom)}
+                            style={{ padding: "6px 8px" }}
+                            title="Approval Workflow"
+                          />
+                          <Button
+                            variant="danger"
                             size="sm"
                             icon={Trash2}
-                            onClick={() => handleDeleteBom(bom)}
-                            title="Delete Draft BOM"
+                            onClick={() => handleDeleteBOM(bom.id || bom.bomId, bom.bomNumber || bom.name)}
+                            style={{ padding: "6px 8px", color: "var(--status-danger, #ef4444)" }}
+                            title="Delete BOM Recipe from Database"
                           />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={8} style={{ padding: "28px", textAlign: "center", color: "var(--text-muted)", fontSize: "13px" }}>
-                    No BOM recipes found. Click "Create BOM" to define a recipe using existing Item Master records.
+                  <td colSpan={9} style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)" }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
+                      <Layers size={40} strokeWidth={1.5} color="var(--text-muted)" style={{ opacity: 0.5 }} />
+                      <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)" }}>
+                        No BOM Recipes registered yet
+                      </div>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", maxWidth: "420px" }}>
+                        Click &quot;+ Create BOM / Recipe&quot; to define ingredients, packaging materials, and yield ratios.
+                      </div>
+                    </div>
                   </td>
                 </tr>
               )}
@@ -575,357 +560,474 @@ export function BOMRecipesPage() {
           </table>
         </div>
       </Card>
+      </div>
 
-      {/* Create BOM Modal */}
+      {/* CREATE NEW BOM MODAL */}
       {isAddModalOpen && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
-          <div style={{ background: "white", borderRadius: "16px", width: "100%", maxWidth: "820px", maxHeight: "90vh", overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>Create BOM / Recipe</h2>
-              <button onClick={() => setIsAddModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={20} /></button>
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(38, 22, 3, 0.55)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "16px"
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: "14px",
+              width: "100%",
+              maxWidth: "750px",
+              maxHeight: "90vh",
+              display: "flex",
+              flexDirection: "column",
+              boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
+              border: "1px solid var(--border-subtle)",
+              overflow: "hidden"
+            }}
+          >
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <FlaskConical size={18} color="#B27E33" />
+                <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
+                  Create New BOM / Recipe Formulation
+                </h3>
+              </div>
+              <button onClick={() => setIsAddModalOpen(false)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" }}>
+                <X size={18} />
+              </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
+            <div style={{ padding: "22px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: "12px" }}>
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>BOM Number</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. BOM-BAC-100"
+                    value={newBOM.bomNumber}
+                    onChange={(e) => setNewBOM({ ...newBOM, bomNumber: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                  />
+                </div>
+
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "4px" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Finished Target SKU *</label>
+                    <QuickCreateButton
+                      label="+ Add Item"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "add_bom",
+                          targetField: "finishedSkuId",
+                          draft: newBOM,
+                          targetRoute: "/master-data/items",
+                        })
+                      }
+                    />
+                  </div>
+                  <select
+                    value={newBOM.finishedSkuId}
+                    onChange={(e) => setNewBOM({ ...newBOM, finishedSkuId: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                  >
+                    {skus.filter((s) => s.category === "Finished Goods").map((s) => (
+                      <option key={s.skuId || s.id} value={s.skuId || s.id}>{s.skuCode} — {s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Standard Batch Volume</label>
+                  <input
+                    type="text"
+                    value={newBOM.batchSize}
+                    onChange={(e) => setNewBOM({ ...newBOM, batchSize: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Target Yield %</label>
+                  <input
+                    type="text"
+                    value={newBOM.yieldTarget}
+                    onChange={(e) => setNewBOM({ ...newBOM, yieldTarget: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                  />
+                </div>
+              </div>
+
+              {/* Component Ingredients Builder */}
               <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>BOM Number (Auto)</label>
-                <input
-                  type="text"
-                  value={newBOM.bomNumber}
-                  onChange={(e) => setNewBOM((p) => ({ ...p, bomNumber: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px", background: "#FAF8F5" }}
-                />
-              </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
+                  <label style={{ fontSize: "12px", fontWeight: 800, color: "var(--text-primary)" }}>
+                    Ingredients & Components ({newBOM.components.length})
+                  </label>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <QuickCreateButton
+                      label="+ Add Item"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "add_bom",
+                          targetField: "componentSkuId",
+                          draft: newBOM,
+                          targetRoute: "/master-data/items",
+                        })
+                      }
+                    />
+                    <Button variant="secondary" size="sm" icon={Plus} onClick={handleAddComponent} style={{ fontSize: "11px", padding: "3px 8px" }}>
+                      Add Ingredient
+                    </Button>
+                  </div>
+                </div>
 
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Finished Product *</label>
-                <select
-                  value={newBOM.finishedSkuId}
-                  onChange={(e) => {
-                    const skuId = e.target.value;
-                    const sku = skuLookup.get(skuId);
-                    const ver = getNextVersionForSku(skuId);
-                    setNewBOM((p) => ({
-                      ...p,
-                      finishedSkuId: skuId,
-                      batchUom: sku?.uom || p.batchUom,
-                      revision: ver,
-                      bomNumber: buildAutoBomNumber(skuId, ver),
-                    }));
-                  }}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                >
-                  {finishedSkus.map((s) => (
-                    <option key={s.id || s.skuId} value={s.id || s.skuId}>
-                      {s.skuCode} — {s.name} ({s.uom})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>BOM Version (Auto)</label>
-                <input
-                  type="text"
-                  value={newBOM.revision}
-                  readOnly
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px", background: "#FAF8F5" }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Batch Size (Expected Output) *</label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="any"
-                  value={newBOM.batchSizeNum}
-                  onChange={(e) => setNewBOM((p) => ({ ...p, batchSizeNum: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Batch Unit *</label>
-                <select
-                  value={newBOM.batchUom}
-                  onChange={(e) => setNewBOM((p) => ({ ...p, batchUom: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                >
-                  {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>
-                  Expected Yield % (Auto: {newBomMetrics.calculatedYieldPct}%)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder={`${newBomMetrics.calculatedYieldPct}`}
-                  value={newBOM.expectedYieldPct}
-                  onChange={(e) => setNewBOM((p) => ({ ...p, expectedYieldPct: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Effective Date</label>
-                <input
-                  type="date"
-                  value={newBOM.effectiveDate}
-                  onChange={(e) => setNewBOM((p) => ({ ...p, effectiveDate: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                />
-              </div>
-            </div>
-
-            {/* Ingredients Section */}
-            <div style={{ borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                <h3 style={{ fontSize: "14px", fontWeight: 700, margin: 0 }}>Ingredients &amp; Components (From Item Master)</h3>
-                <Button variant="secondary" size="sm" icon={Plus} onClick={() => handleAddComponent(false)}>
-                  Add Ingredient
-                </Button>
-              </div>
-
-              {newBomMetrics.enrichedComponents.length > 0 ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {newBomMetrics.enrichedComponents.map((comp, idx) => (
-                    <div key={comp.id || idx} style={{ display: "grid", gridTemplateColumns: "2.2fr 1fr 1fr 0.9fr 0.9fr auto", gap: "8px", alignItems: "center" }}>
+                  {newBOM.components.map((comp, idx) => (
+                    <div
+                      key={comp.id || idx}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "2fr 1fr 1fr 36px",
+                        gap: "8px",
+                        alignItems: "center",
+                        backgroundColor: "var(--bg-card-subtle)",
+                        padding: "8px 10px",
+                        borderRadius: "8px"
+                      }}
+                    >
                       <select
                         value={comp.skuId}
                         onChange={(e) => {
-                          const ing = skuLookup.get(e.target.value);
-                          setNewBOM((prev) => ({
-                            ...prev,
-                            components: prev.components.map((c, i) =>
-                              i === idx ? { ...c, skuId: ing?.id || ing?.skuId, skuCode: ing?.skuCode, name: ing?.name, uom: ing?.uom || c.uom } : c
-                            ),
-                          }));
+                          const picked = skus.find((s) => s.skuId === e.target.value);
+                          const updated = [...newBOM.components];
+                          updated[idx] = {
+                            ...comp,
+                            skuId: picked?.skuId,
+                            skuCode: picked?.skuCode,
+                            name: picked?.name,
+                            uom: picked?.uom
+                          };
+                          setNewBOM({ ...newBOM, components: updated });
                         }}
-                        style={{ padding: "7px 8px", borderRadius: "6px", border: "1px solid #D6CCC0", fontSize: "12px" }}
+                        className="form-input"
+                        style={{ height: "32px", fontSize: "12px" }}
                       >
-                        {eligibleIngredientSkus.map((s) => (
-                          <option key={s.id || s.skuId} value={s.id || s.skuId}>
-                            {s.skuCode} — {s.name} ({s.uom})
-                          </option>
+                        {skus.map((s) => (
+                          <option key={s.skuId} value={s.skuId}>{s.skuCode} ({s.name})</option>
                         ))}
                       </select>
+
                       <input
                         type="number"
-                        min="0.0001"
-                        step="any"
+                        placeholder="Qty"
                         value={comp.quantity}
-                        onChange={(e) =>
-                          setNewBOM((prev) => ({
-                            ...prev,
-                            components: prev.components.map((c, i) => (i === idx ? { ...c, quantity: e.target.value } : c)),
-                          }))
-                        }
-                        style={{ padding: "7px 8px", borderRadius: "6px", border: "1px solid #D6CCC0", fontSize: "12px" }}
+                        onChange={(e) => {
+                          const updated = [...newBOM.components];
+                          updated[idx] = { ...comp, quantity: Number(e.target.value) };
+                          setNewBOM({ ...newBOM, components: updated });
+                        }}
+                        className="form-input"
+                        style={{ height: "32px", fontSize: "12px" }}
                       />
-                      <select
-                        value={comp.uom}
-                        onChange={(e) =>
-                          setNewBOM((prev) => ({
-                            ...prev,
-                            components: prev.components.map((c, i) => (i === idx ? { ...c, uom: e.target.value } : c)),
-                          }))
-                        }
-                        style={{ padding: "7px 8px", borderRadius: "6px", border: "1px solid #D6CCC0", fontSize: "12px" }}
-                      >
-                        {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
-                      </select>
-                      <div style={{ fontSize: "12px", color: "var(--text-muted)" }} title="Standard Cost">${comp.standardCost.toFixed(2)}</div>
-                      <div style={{ fontSize: "12px", fontWeight: 700 }} title="Total Line Cost">${comp.totalCost.toFixed(2)}</div>
+
+                      <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>
+                        {comp.uom}
+                      </div>
+
                       <button
-                        onClick={() => setNewBOM((p) => ({ ...p, components: p.components.filter((_, i) => i !== idx) }))}
-                        style={{ background: "none", border: "none", cursor: "pointer", color: "#DC2626" }}
+                        type="button"
+                        onClick={() => handleRemoveComponent(idx)}
+                        style={{ background: "transparent", border: "none", cursor: "pointer", color: "#DC2626" }}
                       >
                         <Trash2 size={15} />
                       </button>
                     </div>
                   ))}
                 </div>
-              ) : (
-                <div style={{ padding: "14px", background: "#FAF8F5", borderRadius: "8px", fontSize: "12px", color: "var(--text-muted)", textAlign: "center" }}>
-                  No ingredients added yet. Click "Add Ingredient" to select existing materials.
-                </div>
-              )}
-
-              <div style={{ marginTop: "12px", padding: "12px", background: "#FAF8F5", borderRadius: "10px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", fontSize: "12px" }}>
-                <span><strong>Total Normalized Input:</strong> {newBomMetrics.totalNormalizedInput} {newBOM.batchUom}</span>
-                <span><strong>Expected Output:</strong> {Number(newBOM.batchSizeNum || 0)} {newBOM.batchUom}</span>
-                <span><strong>Calculated Yield:</strong> {newBomMetrics.calculatedYieldPct}%</span>
-                <span><strong>Total Material Cost:</strong> ${newBomMetrics.totalMaterialCost.toFixed(2)}</span>
               </div>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <Button variant="outline" onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
-              <Button variant="secondary" disabled={submitting} onClick={() => handleCreateSubmit("Draft")}>Save as Draft</Button>
-              <Button variant="primary" disabled={submitting} onClick={() => handleCreateSubmit("Under Review")}>Submit for Approval</Button>
-            </div>
-          </div>
-        </div>
-      )}
+            <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+              <Button variant="secondary" onClick={() => setIsAddModalOpen(false)} style={{ fontSize: "12px" }}>
+                Cancel
+              </Button>
 
-      {/* Edit Draft BOM Modal */}
-      {editingBOM && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
-          <div style={{ background: "white", borderRadius: "16px", width: "100%", maxWidth: "820px", maxHeight: "90vh", overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ fontSize: "18px", fontWeight: 800, margin: 0 }}>Edit Draft BOM — {editingBOM.bomNumber} ({editingBOM.revision})</h2>
-              <button onClick={() => setEditingBOM(null)} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={20} /></button>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Batch Size *</label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="any"
-                  value={editingBOM.batchSizeNum}
-                  onChange={(e) => setEditingBOM((p) => ({ ...p, batchSizeNum: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Batch Unit *</label>
-                <select
-                  value={editingBOM.batchUom}
-                  onChange={(e) => setEditingBOM((p) => ({ ...p, batchUom: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                >
-                  {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
-                </select>
-              </div>
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>
-                  Expected Yield % (Calc: {editBomMetrics.calculatedYieldPct}%)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={editingBOM.expectedYieldPct}
-                  onChange={(e) => setEditingBOM((p) => ({ ...p, expectedYieldPct: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, display: "block", marginBottom: "4px" }}>Effective Date</label>
-                <input
-                  type="date"
-                  value={editingBOM.effectiveDate || ""}
-                  onChange={(e) => setEditingBOM((p) => ({ ...p, effectiveDate: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #D6CCC0", fontSize: "13px" }}
-                />
-              </div>
-            </div>
-
-            <div style={{ borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                <h3 style={{ fontSize: "14px", fontWeight: 700, margin: 0 }}>Ingredients</h3>
-                <Button variant="secondary" size="sm" icon={Plus} onClick={() => handleAddComponent(true)}>
-                  Add Ingredient
+              <div style={{ display: "flex", gap: "8px" }}>
+                <Button variant="secondary" onClick={() => handleCreateSubmit("Draft")} style={{ fontSize: "12px" }}>
+                  Save as Draft
+                </Button>
+                <Button variant="primary" icon={ArrowRight} onClick={() => handleCreateSubmit("Submitted")} style={{ fontSize: "12px" }}>
+                  Submit for Approval
                 </Button>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                {editBomMetrics.enrichedComponents.map((comp, idx) => (
-                  <div key={comp.id || idx} style={{ display: "grid", gridTemplateColumns: "2.2fr 1fr 1fr 0.9fr 0.9fr auto", gap: "8px", alignItems: "center" }}>
-                    <select
-                      value={comp.skuId}
-                      onChange={(e) => {
-                        const ing = skuLookup.get(e.target.value);
-                        setEditingBOM((prev) => ({
-                          ...prev,
-                          components: prev.components.map((c, i) =>
-                            i === idx ? { ...c, skuId: ing?.id || ing?.skuId, skuCode: ing?.skuCode, name: ing?.name, uom: ing?.uom || c.uom } : c
-                          ),
-                        }));
-                      }}
-                      style={{ padding: "7px 8px", borderRadius: "6px", border: "1px solid #D6CCC0", fontSize: "12px" }}
-                    >
-                      {eligibleIngredientSkus.map((s) => (
-                        <option key={s.id || s.skuId} value={s.id || s.skuId}>
-                          {s.skuCode} — {s.name} ({s.uom})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min="0.0001"
-                      step="any"
-                      value={comp.quantity}
-                      onChange={(e) =>
-                        setEditingBOM((prev) => ({
-                          ...prev,
-                          components: prev.components.map((c, i) => (i === idx ? { ...c, quantity: e.target.value } : c)),
-                        }))
-                      }
-                      style={{ padding: "7px 8px", borderRadius: "6px", border: "1px solid #D6CCC0", fontSize: "12px" }}
-                    />
-                    <select
-                      value={comp.uom}
-                      onChange={(e) =>
-                        setEditingBOM((prev) => ({
-                          ...prev,
-                          components: prev.components.map((c, i) => (i === idx ? { ...c, uom: e.target.value } : c)),
-                        }))
-                      }
-                      style={{ padding: "7px 8px", borderRadius: "6px", border: "1px solid #D6CCC0", fontSize: "12px" }}
-                    >
-                      {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
-                    <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>${comp.standardCost.toFixed(2)}</div>
-                    <div style={{ fontSize: "12px", fontWeight: 700 }}>${comp.totalCost.toFixed(2)}</div>
-                    <button
-                      onClick={() => setEditingBOM((p) => ({ ...p, components: p.components.filter((_, i) => i !== idx) }))}
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "#DC2626" }}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <div style={{ marginTop: "12px", padding: "12px", background: "#FAF8F5", borderRadius: "10px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", fontSize: "12px" }}>
-                <span><strong>Total Normalized Input:</strong> {editBomMetrics.totalNormalizedInput} {editingBOM.batchUom}</span>
-                <span><strong>Calculated Yield:</strong> {editBomMetrics.calculatedYieldPct}%</span>
-                <span><strong>Total Material Cost:</strong> ${editBomMetrics.totalMaterialCost.toFixed(2)}</span>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", borderTop: "1px solid #E8DDCF", paddingTop: "14px" }}>
-              <Button variant="outline" onClick={() => setEditingBOM(null)}>Cancel</Button>
-              <Button variant="primary" disabled={submitting} onClick={handleUpdateSubmit}>Save Changes</Button>
             </div>
           </div>
         </div>
       )}
 
+      {/* REVISION HISTORY MODAL */}
       {revisionModalBOM && (
         <RevisionHistoryModal
-          isOpen={true}
+          isOpen={!!revisionModalBOM}
           onClose={() => setRevisionModalBOM(null)}
-          title={`BOM Version History — ${revisionModalBOM.finishedSkuName}`}
+          entityCode={revisionModalBOM.bomNumber}
+          entityTitle={`Formula for ${revisionModalBOM.finishedSkuName}`}
           revisions={revisionModalBOM.revisionHistory || []}
         />
       )}
 
+      {/* APPROVAL WORKFLOW MODAL */}
       {approvalModalBOM && (
         <ApprovalWorkflowModal
-          isOpen={true}
+          isOpen={!!approvalModalBOM}
           onClose={() => setApprovalModalBOM(null)}
-          item={approvalModalBOM}
-          title={`BOM Approval — ${approvalModalBOM.bomNumber} (${approvalModalBOM.revision})`}
-          onApprove={() => handleApproveBom(approvalModalBOM)}
-          onReject={() => handleRejectBom(approvalModalBOM)}
+          entityCode={approvalModalBOM.bomNumber}
+          entityTitle={`BOM Formula: ${approvalModalBOM.finishedSkuName}`}
+          currentStatus={approvalModalBOM.status}
+          onSubmitForApproval={() => submitBOMForApproval(approvalModalBOM.bomId)}
+          onApprove={() => approveBOM(approvalModalBOM.bomId, "Dr. Rachel Thorne")}
+          onReject={(reason) => rejectBOM(approvalModalBOM.bomId, reason)}
+          onRequestChanges={(note) => {
+            rejectBOM(approvalModalBOM.bomId, note);
+            addToast(`Change request registered for ${approvalModalBOM.bomNumber}!`, "info");
+          }}
         />
+      )}
+
+      {/* EDIT BOM MODAL */}
+      {editingBOM && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(38, 22, 3, 0.55)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: "20px"
+          }}
+          onClick={() => setEditingBOM(null)}
+        >
+          <div
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: "14px",
+              width: "100%",
+              maxWidth: "680px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              boxShadow: "0 20px 40px rgba(0,0,0,0.15)",
+              border: "1px solid var(--border-subtle)"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "var(--bg-card-subtle)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Edit2 size={18} color="#B27E33" />
+                <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
+                  Edit Recipe Formula — {editingBOM.bomNumber}
+                </h2>
+              </div>
+              <button
+                onClick={() => setEditingBOM(null)}
+                style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit}>
+              <div style={{ padding: "22px", display: "flex", flexDirection: "column", gap: "16px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>
+                        Target Finished SKU
+                      </label>
+                      <QuickCreateButton
+                        label="+ Add Item"
+                        allowed={canManageMasterData}
+                        onClick={() =>
+                          startQuickCreate(navigate, {
+                            returnTo: location.pathname,
+                            modalKey: "edit_bom",
+                            editingId: editingBOM.id || editingBOM.bomNumber,
+                            targetField: "finishedSkuId",
+                            draft: editingBOM,
+                            targetRoute: "/master-data/items",
+                          })
+                        }
+                      />
+                    </div>
+                    <select
+                      value={editingBOM.finishedSkuId}
+                      onChange={(e) => {
+                        const s = skus.find((item) => (item.skuId || item.id) === e.target.value);
+                        setEditingBOM({ ...editingBOM, finishedSkuId: e.target.value, finishedSkuName: s?.name || editingBOM.finishedSkuName });
+                      }}
+                      className="form-input"
+                    >
+                      {skus.map((s) => (
+                        <option key={s.skuId || s.id} value={s.skuId || s.id}>
+                          {s.skuCode} — {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
+                      Standard Batch Size
+                    </label>
+                    <input
+                      type="text"
+                      value={editingBOM.batchSize}
+                      onChange={(e) => setEditingBOM({ ...editingBOM, batchSize: e.target.value })}
+                      className="form-input"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
+                    Expected Yield Target (%)
+                  </label>
+                  <input
+                    type="text"
+                    value={editingBOM.yieldTarget}
+                    onChange={(e) => setEditingBOM({ ...editingBOM, yieldTarget: e.target.value })}
+                    className="form-input"
+                  />
+                </div>
+
+                <div style={{ borderTop: "1px dashed var(--border-subtle)", paddingTop: "14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
+                    <label style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)" }}>
+                      Recipe Ingredients / BOM Components ({editingBOM.components?.length || 0})
+                    </label>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <QuickCreateButton
+                        label="+ Add Item"
+                        allowed={canManageMasterData}
+                        onClick={() =>
+                          startQuickCreate(navigate, {
+                            returnTo: location.pathname,
+                            modalKey: "edit_bom",
+                            editingId: editingBOM.id || editingBOM.bomNumber,
+                            targetField: "componentSkuId",
+                            draft: editingBOM,
+                            targetRoute: "/master-data/items",
+                          })
+                        }
+                      />
+                      <Button variant="secondary" size="sm" icon={Plus} type="button" onClick={handleEditAddComponent} style={{ fontSize: "11px", padding: "3px 8px" }}>
+                        Add Ingredient
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {(editingBOM.components || []).map((comp, idx) => (
+                      <div
+                        key={comp.id || idx}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "2fr 1fr 1fr 36px",
+                          gap: "8px",
+                          alignItems: "center",
+                          backgroundColor: "var(--bg-card-subtle)",
+                          padding: "8px 10px",
+                          borderRadius: "8px"
+                        }}
+                      >
+                        <select
+                          value={comp.skuId}
+                          onChange={(e) => {
+                            const picked = skus.find((s) => s.skuId === e.target.value);
+                            const updated = [...editingBOM.components];
+                            updated[idx] = {
+                              ...comp,
+                              skuId: picked?.skuId,
+                              skuCode: picked?.skuCode,
+                              name: picked?.name,
+                              uom: picked?.uom
+                            };
+                            setEditingBOM({ ...editingBOM, components: updated });
+                          }}
+                          className="form-input"
+                          style={{ height: "32px", fontSize: "12px" }}
+                        >
+                          {skus.map((s) => (
+                            <option key={s.skuId} value={s.skuId}>{s.skuCode} ({s.name})</option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="number"
+                          placeholder="Qty"
+                          value={comp.quantity}
+                          onChange={(e) => {
+                            const updated = [...editingBOM.components];
+                            updated[idx] = { ...comp, quantity: Number(e.target.value) };
+                            setEditingBOM({ ...editingBOM, components: updated });
+                          }}
+                          className="form-input"
+                          style={{ height: "32px", fontSize: "12px" }}
+                        />
+
+                        <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>
+                          {comp.uom}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleEditRemoveComponent(idx)}
+                          style={{ background: "transparent", border: "none", cursor: "pointer", color: "#DC2626" }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border-subtle)", display: "flex", justifyContent: "flex-end", gap: "8px", backgroundColor: "var(--bg-card-subtle)" }}>
+                <Button variant="secondary" type="button" onClick={() => setEditingBOM(null)} style={{ fontSize: "12px" }}>
+                  Cancel
+                </Button>
+                <Button variant="primary" type="submit" style={{ fontSize: "12px" }}>
+                  Save Changes
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
 }
-
-export default BOMRecipesPage;

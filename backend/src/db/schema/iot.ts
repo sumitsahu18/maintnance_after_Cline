@@ -1,5 +1,5 @@
-import { pgTable, uuid, varchar, text, timestamp, numeric, integer, jsonb } from "drizzle-orm/pg-core";
-import { tenants } from "./tenants.js";
+import { pgTable, uuid, varchar, text, timestamp, numeric, integer, jsonb, boolean } from "drizzle-orm/pg-core";
+import { tenants, plants } from "./tenants.js";
 
 // 1. Normalized Machine Telemetry Time-Series Table
 export const machineTelemetry = pgTable("machine_telemetry", {
@@ -40,4 +40,17 @@ export const iotGateways = pgTable("iot_gateways", {
   lastPingAt: timestamp("last_ping_at", { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// 3. Per-Gateway API Keys (P1-10)
+export const gatewayApiKeys = pgTable("gateway_api_keys", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  plantId: uuid("plant_id").references(() => plants.id, { onDelete: "set null" }),
+  gatewayId: varchar("gateway_id", { length: 100 }),
+  name: varchar("name", { length: 150 }).notNull(),
+  keyHash: varchar("key_hash", { length: 128 }).notNull().unique(),
+  isActive: boolean("is_active").default(true).notNull(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

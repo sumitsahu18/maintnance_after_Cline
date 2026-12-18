@@ -1,61 +1,12 @@
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { checkDatabaseConnection } from "./config/database.js";
-import { migrateIntegrations } from "./migrate-integrations.js";
-import { runQualitySanitationMigration } from "./db/migrate-quality-sanitation.js";
-import { runQualityChecksMigration } from "./db/migrate-quality-checks.js";
-import { runQualityEventsMigration } from "./db/migrate-quality-events.js";
-import { runBatchQualityMigration } from "./db/migrate-batch-quality.js";
-import { runQaReleaseMigration } from "./db/migrate-qa-release.js";
-import { runQaDispositionMigration } from "./db/migrate-qa-disposition.js";
-import { runQaGovernanceMigration } from "./db/migrate-qa-governance.js";
-import { runMaintenanceMigration } from "./db/migrate-maintenance.js";
-import { runProductionOrdersMigration } from "./db/migrate-production-orders.js";
-import { runTask34Migration } from "./db/migrate-task34-ccp-evaluation.js";
-import { runDeliveryAuditMigration } from "./db/migrate-delivery-audit.js";
 
 async function start() {
   const app = await buildApp();
 
-  // Check database connection
+  // Check database connection (migrations are run via `npm run db:migrate`, never at server boot)
   await checkDatabaseConnection();
-
-  // Run startup schema verifications quietly (keep warnings/errors visible)
-  const startupMigrations: Array<[string, () => Promise<unknown>]> = [
-    ["Production Orders", runProductionOrdersMigration],
-    ["Maintenance", runMaintenanceMigration],
-    ["Integrations", migrateIntegrations],
-    ["Quality & Sanitation", runQualitySanitationMigration],
-    ["Quality Checks", runQualityChecksMigration],
-    ["Task 34", runTask34Migration],
-    ["Quality Events", runQualityEventsMigration],
-    ["Batch Quality", runBatchQualityMigration],
-    ["QA Release", runQaReleaseMigration],
-    ["QA Disposition", runQaDispositionMigration],
-    ["QA Governance", runQaGovernanceMigration],
-    ["Delivery Audit Alignment", runDeliveryAuditMigration],
-  ];
-
-  const originalConsoleLog = console.log;
-  let migrationWarnings = 0;
-  console.log = () => {};
-  try {
-    for (const [label, migrateFn] of startupMigrations) {
-      try {
-        await migrateFn();
-      } catch (err: any) {
-        migrationWarnings += 1;
-        console.warn(`⚠️ ${label} auto-migration check warning:`, err.message);
-      }
-    }
-  } finally {
-    console.log = originalConsoleLog;
-  }
-  console.log(
-    migrationWarnings === 0
-      ? "✅ Database connected & schema verified."
-      : `⚠️ Database connected with ${migrationWarnings} schema warning(s).`
-  );
 
   try {
     const address = await app.listen({

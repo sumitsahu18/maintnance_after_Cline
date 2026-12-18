@@ -1,6 +1,7 @@
 import { db } from "../../../config/database.js";
 import { machineTelemetry, iotGateways, notifications, assets } from "../../../db/schema/index.js";
-import { eq, desc, or } from "drizzle-orm";
+import { eq, desc, or, and } from "drizzle-orm";
+import { ForbiddenError } from "../../../shared/errors/AppError.js";
 import { TelemetryNormalizer, NormalizedMachineEvent } from "../normalizers/telemetryNormalizer.js";
 import { OpcUaAdapter } from "../adapters/opcua.adapter.js";
 import { MqttAdapter } from "../adapters/mqtt.adapter.js";
@@ -62,8 +63,23 @@ export class MachineDataService {
     this.latestTelemetryByAsset.set("FM-001", defaultFM001);
   }
 
-  async ingest(rawPayload: any): Promise<NormalizedMachineEvent> {
+  async ingest(rawPayload: any, tenantId?: string, plantId?: string | null): Promise<NormalizedMachineEvent> {
     const event = TelemetryNormalizer.normalize(rawPayload);
+    if (plantId && !rawPayload?.plantId) {
+      event.plantId = String(plantId);
+    }
+
+    if (tenantId) {
+      const [matchedAsset] = await db
+        .select({ tenantId: assets.tenantId })
+        .from(assets)
+        .where(or(eq(assets.assetCode, event.assetCode), eq(assets.assetId, event.assetCode)))
+        .limit(1);
+      if (matchedAsset?.tenantId && matchedAsset.tenantId !== tenantId) {
+        throw new ForbiddenError("Gateway key is not authorized to ingest telemetry for another organization's asset.");
+      }
+      (event as any).tenantId = tenantId;
+    }
 
     // 1. Threshold checks & automatic anomaly flagging
     if (event.vibration > 3.0) {
@@ -102,13 +118,15 @@ export class MachineDataService {
     }
 
     // 2. Cache latest event in-memory for zero-latency retrieval
-    this.latestTelemetryByAsset.set(event.assetCode, event);
+    const cacheKey = tenantId ? `${tenantId}:${event.assetCode}` : event.assetCode;
+    this.latestTelemetryByAsset.set(cacheKey, event);
 
     // 3. Persist into PostgreSQL machine_telemetry table only if enabled and disk space is available
     const shouldPersist = process.env.IOT_DB_INGEST_ENABLED !== "false" && !this.dbIngestPaused;
     if (shouldPersist) {
       db.insert(machineTelemetry)
         .values({
+          tenantId: tenantId || null,
           assetId: event.assetId,
           assetCode: event.assetCode,
           plantId: event.plantId,
@@ -152,20 +170,32 @@ export class MachineDataService {
     return event;
   }
 
-  getLatestTelemetry(assetCode?: string) {
-    if (assetCode && this.latestTelemetryByAsset.has(assetCode)) {
-      return this.latestTelemetryByAsset.get(assetCode);
+  getLatestTelemetry(assetCode?: string, tenantId?: string) {
+    if (assetCode) {
+      const key = tenantId ? `${tenantId}:${assetCode}` : assetCode;
+      if (this.latestTelemetryByAsset.has(key)) {
+        return this.latestTelemetryByAsset.get(key);
+      }
+      if (!tenantId && this.latestTelemetryByAsset.has(assetCode)) {
+        return this.latestTelemetryByAsset.get(assetCode);
+      }
     }
-    // Return all latest telemetry snapshots or default primary asset
-    return Array.from(this.latestTelemetryByAsset.values());
+    const all = Array.from(this.latestTelemetryByAsset.values());
+    if (tenantId) {
+      return all.filter((e: any) => e.tenantId === tenantId);
+    }
+    return all;
   }
 
-  async getHistory(assetCode: string, limit = 50) {
+  async getHistory(assetCode: string, limit = 50, tenantId?: string) {
     try {
+      const whereClause = tenantId
+        ? and(eq(machineTelemetry.assetCode, assetCode), eq(machineTelemetry.tenantId, tenantId))
+        : eq(machineTelemetry.assetCode, assetCode);
       const records = await db
         .select()
         .from(machineTelemetry)
-        .where(eq(machineTelemetry.assetCode, assetCode))
+        .where(whereClause)
         .orderBy(desc(machineTelemetry.timestamp))
         .limit(limit);
 
@@ -229,20 +259,10 @@ export class MachineDataService {
   }
 
   // --- Industrial Gateways & Edge Nodes Management ---
-  async listGateways() {
-    try {
-      const records = await db.select().from(iotGateways);
-      if (records.length > 0) return records;
-    } catch (err: any) {
-      console.warn("Could not load gateways from DB:", err.message);
-    }
-
-    // Default static fallback
-    return [
-      { id: "IOT-01", name: "Plant 1 OPC-UA Industrial Edge Server", protocol: "OPC-UA (TCP:4840)", connectedNodes: 142, telemetryRate: "100 Hz", status: "Connected" },
-      { id: "IOT-02", name: "Plant 1 MQTT Sensor Broker", protocol: "MQTT (TLS:8883)", connectedNodes: 86, telemetryRate: "10 Hz", status: "Connected" },
-      { id: "IOT-03", name: "Plant 2 Modbus-TCP Gateway", protocol: "Modbus TCP (Port 502)", connectedNodes: 64, telemetryRate: "1 Hz", status: "Connected" }
-    ];
+  async listGateways(tenantId?: string) {
+    if (!tenantId) return [];
+    const records = await db.select().from(iotGateways).where(eq(iotGateways.tenantId, tenantId));
+    return records;
   }
 
   // Expose underlying adapters for direct protocol triggers in tests

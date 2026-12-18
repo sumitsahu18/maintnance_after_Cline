@@ -12,6 +12,15 @@ import { CreateProductionOrderInput, UpdateProductionOrderInput, UpdateBatchStep
 import { NotFoundError, ValidationError, ConflictError, BadRequestError, InsufficientInventoryError, ForbiddenError, BusinessRuleError } from "../../shared/errors/AppError.js";
 import { normalizeUom } from "../../shared/utils/unitConverter.js";
 
+const ORDER_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
+  PLANNED: ["RELEASED", "CANCELLED"],
+  RELEASED: ["IN_PROGRESS", "CANCELLED"],
+  IN_PROGRESS: ["COMPLETED"],
+  COMPLETED: ["CLOSED"],
+  CLOSED: [],
+  CANCELLED: [],
+};
+
 export interface OrderWorkflowInfo {
   workflowType: "PROCESSING" | "PACKAGING";
   stage: string;
@@ -796,7 +805,9 @@ export class ProductionService {
     const client = await pool.connect();
     try {
       const existingRes = await client.query(
-        `SELECT id, tenant_id, planned_start, planned_end, order_number FROM public.production_orders WHERE (id::text = $1 OR order_number = $1) AND tenant_id = $2;`,
+        `SELECT id, tenant_id, company_id, plant_id, sku_id, order_type, status, planned_start, planned_end, order_number
+           FROM public.production_orders
+          WHERE (id::text = $1 OR order_number = $1) AND tenant_id = $2;`,
         [orderId, tenantId]
       );
       if (existingRes.rows.length === 0) {
@@ -809,8 +820,8 @@ export class ProductionService {
       let idx = 1;
 
       if (input.skuId) {
-        const skuCheck = await client.query(`SELECT id FROM public.skus WHERE id = $1;`, [input.skuId]);
-        if (skuCheck.rows.length === 0) throw new ValidationError("Selected SKU does not exist");
+        const skuCheck = await client.query(`SELECT id FROM public.skus WHERE id = $1 AND tenant_id = $2;`, [input.skuId, tenantId]);
+        if (skuCheck.rows.length === 0) throw new ValidationError("Selected SKU does not exist for this organization");
         updates.push(`sku_id = $${idx++}`);
         values.push(input.skuId);
       }
@@ -887,8 +898,21 @@ export class ProductionService {
       }
 
       if (input.status) {
+        const nextStatus = String(input.status).trim().toUpperCase().replace(/\s+/g, "_");
+        const currentStatus = String(existing.status || "PLANNED").trim().toUpperCase().replace(/\s+/g, "_");
+        if (!Object.prototype.hasOwnProperty.call(ORDER_STATUS_TRANSITIONS, nextStatus)) {
+          throw new ConflictError(`Invalid production order status "${input.status}".`);
+        }
+        if (nextStatus !== currentStatus) {
+          const allowedNext = ORDER_STATUS_TRANSITIONS[currentStatus] || [];
+          if (!allowedNext.includes(nextStatus)) {
+            throw new ConflictError(
+              `Invalid production order status transition from ${currentStatus} to ${nextStatus}. Allowed: [${allowedNext.join(", ") || "none"}].`
+            );
+          }
+        }
         updates.push(`status = $${idx++}`);
-        values.push(input.status);
+        values.push(nextStatus);
       }
 
       if (input.priority) {

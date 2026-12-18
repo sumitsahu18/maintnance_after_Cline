@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Package,
   Plus,
@@ -26,6 +26,16 @@ import { StatCard } from "../../../components/common/StatCard";
 import { useMasterData } from "../../../context/MasterDataContext";
 import { useApp } from "../../../context/AppContext";
 import masterDataService from "../../../services/masterDataService";
+import { QuickCreateButton } from "../../../components/common/QuickCreateButton";
+import { useRole } from "../../../context/RoleContext";
+import { isAdminRole } from "../../../utils/roleNormalizer";
+import {
+  startQuickCreate,
+  consumeQuickCreateResume,
+  getQuickCreateTargetContext,
+  completeQuickCreateAndReturn,
+  cancelQuickCreateAndReturn,
+} from "../../../utils/quickCreateNav";
 
 export function ItemMasterPage() {
   const {
@@ -33,22 +43,25 @@ export function ItemMasterPage() {
     setSkus,
     productFamilies = [],
     setProductFamilies,
+    uoms = [],
+    setUoms,
     addSKU,
     updateSKU,
     toggleSKUStatus,
     deleteSKU,
     plants = [],
-    uoms = [],
+    setPlants,
     boms = [],
     qualitySpecs = [],
     auditLogs = []
   } = useMasterData();
+  const { currentRole, role: authRole } = useRole() || {};
+  const roleIdToken = String(currentRole?.id || currentRole?.code || authRole || "").toLowerCase();
+  const canManageMasterData = isAdminRole(currentRole || authRole) || ["plant_manager"].includes(roleIdToken);
   const { addToast } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [quickCreateCtx, setQuickCreateCtx] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const tableRef = useRef(null);
   const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -60,12 +73,8 @@ export function ItemMasterPage() {
       if (Array.isArray(data) && typeof setSkus === "function") {
         setSkus(data);
       }
-      setLoadError("");
     } catch (err) {
       console.warn("Live SKU fetch:", err.message);
-      setLoadError("Live item master data could not be loaded. Showing available item records.");
-    } finally {
-      setLoading(false);
     }
   }, [setSkus]);
 
@@ -81,9 +90,58 @@ export function ItemMasterPage() {
     }
   }, [setProductFamilies]);
 
+  const [liveUoms, setLiveUoms] = useState([]);
+
+  const fetchUoms = React.useCallback(async () => {
+    try {
+      const res = await masterDataService.getUoms();
+      const data = res?.data !== undefined ? res.data : res;
+      if (Array.isArray(data)) {
+        const active = data.filter((u) => (u.status || "Active") === "Active");
+        setLiveUoms(active);
+        if (typeof setUoms === "function") setUoms(data);
+      }
+    } catch (err) {
+      console.warn("UOMs fetch in ItemMasterPage:", err.message);
+    }
+  }, [setUoms]);
+
   React.useEffect(() => {
     fetchSkus();
     fetchProductFamilies();
+    fetchUoms();
+    masterDataService.getPlants().then((res) => {
+      const data = res?.data !== undefined ? res.data : res;
+      if (Array.isArray(data) && typeof setPlants === "function") setPlants(data);
+    }).catch(() => {});
+
+    const resume = consumeQuickCreateResume(location.pathname);
+    if (resume) {
+      const restored = { ...(resume.draft || {}) };
+      if (resume.result) {
+        if (resume.targetField === "plantId" && resume.result.id) restored.plantId = resume.result.id;
+        if (resume.targetField === "familyId") {
+          restored.familyId = resume.result.id || "";
+          restored.family = resume.result.name || "";
+        }
+        if (resume.targetField === "uom") {
+          restored.uom = resume.result.code || resume.result.name || "";
+        }
+      }
+      if (resume.modalKey === "edit_item") {
+        setEditingSku(restored);
+      } else {
+        setNewSku((prev) => ({ ...prev, ...restored }));
+        setIsAddModalOpen(true);
+      }
+      return;
+    }
+
+    const qc = getQuickCreateTargetContext(location, ["/master-data/items"]);
+    if (qc) {
+      setQuickCreateCtx(qc);
+      setIsAddModalOpen(true);
+    }
   }, []); // Run on mount only
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -96,52 +154,45 @@ export function ItemMasterPage() {
   const [viewingSku, setViewingSku] = useState(null);
   const [deletingSku, setDeletingSku] = useState(null);
 
-  const dynamicCategories = useMemo(() => {
-    const set = new Set(["Finished Goods", "Raw Material", "Packaging", "Semi-Finished"]);
-    // 1. Gather all categories defined in Product Families
-    productFamilies.forEach((f) => {
-      if (f.category && typeof f.category === "string" && f.category.trim()) {
-        set.add(f.category.trim());
-      }
+  const unitOptions = useMemo(() => {
+    const list = liveUoms.length > 0 ? liveUoms : uoms.filter((u) => (u.status || "Active") === "Active");
+    const seen = new Set();
+    return list.filter((u) => {
+      const code = (u.code || u.uomCode || "").trim();
+      if (!code || seen.has(code.toLowerCase())) return false;
+      seen.add(code.toLowerCase());
+      return true;
     });
+  }, [liveUoms, uoms]);
 
-    // 2. Also check existing SKUs categories
-    skus.forEach((s) => {
-      if (s.category && typeof s.category === "string" && s.category.trim()) {
-        set.add(s.category.trim());
-      }
-    });
-
-    // 3. Fallback defaults if list is empty
-    if (set.size === 0) {
-      set.add("Finished Goods");
-      set.add("Raw Ingredients");
-      set.add("Packaging");
-    }
-
-    return Array.from(set);
-  }, [productFamilies, skus]);
+  const STANDARD_CATEGORIES = useMemo(
+    () => ["Finished Goods", "Raw Material", "Packaging", "Semi-Finished"],
+    []
+  );
 
   const [newSku, setNewSku] = useState({
     skuCode: "",
     name: "",
     category: "Finished Goods",
+    familyId: "",
     family: "",
-    uom: "lbs",
-    plantId: plants?.[0]?.id || "PLT-01",
+    uom: "",
+    plantId: plants?.[0]?.id || "",
     status: "Active",
     stdCost: "",
     description: ""
   });
 
   const handleOpenAddModal = () => {
+    const defaultUom = unitOptions[0]?.code || unitOptions[0]?.uomCode || "";
     setNewSku({
       skuCode: "",
       name: "",
-      category: dynamicCategories[0] || "Finished Goods",
+      category: STANDARD_CATEGORIES[0],
+      familyId: "",
       family: "",
-      uom: "lbs",
-      plantId: plants?.[0]?.id || "PLT-01",
+      uom: defaultUom,
+      plantId: plants?.[0]?.id || "",
       status: "Active",
       stdCost: "",
       description: ""
@@ -154,7 +205,7 @@ export function ItemMasterPage() {
       const matchesCategory =
         categoryFilter === "ALL" ||
         (categoryFilter === "MATERIALS"
-          ? !sku.category?.includes("Finished")
+          ? sku.category !== "Finished Goods"
           : sku.category === categoryFilter);
       const matchesStatus = statusFilter === "ALL" || sku.status === statusFilter;
       const matchesPlant = plantFilter === "ALL" || sku.plantId === plantFilter;
@@ -163,9 +214,7 @@ export function ItemMasterPage() {
         !q ||
         sku.name?.toLowerCase().includes(q) ||
         sku.skuCode?.toLowerCase().includes(q) ||
-        sku.skuId?.toLowerCase().includes(q) ||
-        sku.family?.toLowerCase().includes(q) ||
-        sku.createdBy?.toLowerCase().includes(q);
+        sku.family?.toLowerCase().includes(q);
 
       return matchesCategory && matchesStatus && matchesPlant && matchesSearch;
     });
@@ -174,65 +223,86 @@ export function ItemMasterPage() {
   const handleAddSubmit = async (e) => {
     e.preventDefault();
     if (!newSku.name.trim()) {
-      addToast("Please provide SKU Name.", "warning");
+      addToast("Item Name is required.", "warning");
+      return;
+    }
+    const chosenUom = newSku.uom || unitOptions[0]?.code || "";
+    if (!chosenUom) {
+      addToast("Unit is required.", "warning");
       return;
     }
 
-    // Check duplicate code
     if (newSku.skuCode && skus.some((s) => s.skuCode?.toLowerCase() === newSku.skuCode?.trim().toLowerCase())) {
-      addToast(`SKU Code "${newSku.skuCode}" already exists! Please use a unique identifier.`, "warning");
+      addToast(`Item Code "${newSku.skuCode}" already exists.`, "warning");
       return;
     }
 
-    // Ensure plantId is valid if plants are available
-    let validPlantId = newSku.plantId;
-    if ((!validPlantId || validPlantId === "PLT-01") && plants && plants.length > 0) {
-      validPlantId = plants[0].id || plants[0].plantId;
-    }
-
-    const skuToCreate = { ...newSku, plantId: validPlantId };
+    const validPlantId = plants.some((p) => p.id === newSku.plantId) ? newSku.plantId : (plants?.[0]?.id || "");
+    const skuToCreate = { ...newSku, uom: chosenUom, plantId: validPlantId };
     try {
-      await masterDataService.createSku(skuToCreate);
-      addToast(`Item ${skuToCreate.skuCode || skuToCreate.name} added successfully!`, "success");
+      const res = await masterDataService.createSku(skuToCreate);
+      const created = res?.data || res;
+      addToast(`Item "${created?.name || skuToCreate.name}" created successfully.`, "success");
       await fetchSkus();
       setIsAddModalOpen(false);
-      setNewSku({
-        skuCode: "",
-        name: "",
-        category: "Finished Goods",
-        family: "",
-        uom: "EA",
-        plantId: plants?.[0]?.id || "",
-        status: "Active",
-        stdCost: "",
-        description: ""
-      });
+      if (quickCreateCtx) {
+        completeQuickCreateAndReturn(navigate, {
+          id: created?.skuId || created?.id || created?.skuCode || skuToCreate.skuCode,
+          code: created?.skuCode || created?.code || skuToCreate.skuCode,
+          name: created?.name || skuToCreate.name,
+        });
+      }
     } catch (err) {
-      console.error("Add SKU error:", err);
-      addToast(`Failed to save item: ${err.message || "Unknown error"}`, "error");
+      console.error("Add item error:", err);
+      addToast(err.message || "Failed to save item.", "error");
     }
   };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     if (!editingSku.name.trim()) {
-      addToast("Please provide SKU Name.", "warning");
+      addToast("Item Name is required.", "warning");
       return;
     }
-    let validPlantId = editingSku.plantId;
-    if ((!validPlantId || validPlantId === "PLT-01") && plants && plants.length > 0) {
-      validPlantId = plants[0].id || plants[0].plantId;
+    if (!editingSku.uom) {
+      addToast("Unit is required.", "warning");
+      return;
     }
+    const targetId = editingSku.id || editingSku.skuId || editingSku.skuCode;
+    if (
+      editingSku.skuCode &&
+      skus.some(
+        (s) =>
+          (s.id || s.skuId) !== targetId &&
+          s.skuCode?.toLowerCase() === editingSku.skuCode?.trim().toLowerCase()
+      )
+    ) {
+      addToast(`Item Code "${editingSku.skuCode}" already exists.`, "warning");
+      return;
+    }
+
+    const validPlantId = plants.some((p) => p.id === editingSku.plantId) ? editingSku.plantId : "";
     const skuToUpdate = { ...editingSku, plantId: validPlantId };
-    const targetId = skuToUpdate.id || skuToUpdate.skuId || skuToUpdate.skuCode;
 
     try {
       await masterDataService.updateSku(targetId, skuToUpdate);
-      addToast(`Item ${skuToUpdate.skuCode || skuToUpdate.name} updated successfully!`, "success");
+      addToast(`Item "${skuToUpdate.name}" updated successfully.`, "success");
       await fetchSkus();
       setEditingSku(null);
     } catch (err) {
-      addToast(`Failed to update item: ${err.message}`, "error");
+      addToast(err.message || "Failed to update item.", "error");
+    }
+  };
+
+  const handleToggleItemStatus = async (sku) => {
+    const targetId = sku.id || sku.skuId;
+    const nextStatus = sku.status === "Active" ? "Inactive" : "Active";
+    try {
+      await masterDataService.updateSku(targetId, { status: nextStatus });
+      addToast(`Item "${sku.skuCode}" marked ${nextStatus}.`, "info");
+      await fetchSkus();
+    } catch (err) {
+      addToast(err.message || "Failed to update status.", "error");
     }
   };
 
@@ -242,18 +312,16 @@ export function ItemMasterPage() {
     try {
       await masterDataService.deleteSku(targetId);
       if (typeof deleteSKU === "function") deleteSKU(targetId);
-      addToast(`SKU "${deletingSku.skuCode || deletingSku.name}" deleted from database!`, "info");
+      addToast(`Item "${deletingSku.skuCode || deletingSku.name}" deleted.`, "info");
       await fetchSkus();
     } catch (err) {
-      console.warn("Delete SKU error:", err);
-      if (typeof deleteSKU === "function") deleteSKU(targetId);
-      addToast(`SKU "${deletingSku.skuCode || deletingSku.name}" deleted.`, "info");
+      addToast(err.message || "Failed to delete item.", "error");
     }
     setDeletingSku(null);
   };
 
-  const finishedGoodsCount = skus.filter((i) => i.category?.includes("Finished")).length;
-  const materialsCount = skus.filter((i) => !i.category?.includes("Finished")).length;
+  const finishedGoodsCount = skus.filter((i) => i.category === "Finished Goods").length;
+  const materialsCount = skus.filter((i) => i.category !== "Finished Goods").length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%", maxWidth: "1600px", margin: "0 auto", minWidth: 0 }}>
@@ -262,24 +330,20 @@ export function ItemMasterPage() {
         <div style={{ minWidth: "240px", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <h1 style={{ fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.3px", lineHeight: 1.2 }}>
-              Item Master
+              Products &amp; Materials
             </h1>
             <Badge variant="cyan">{skus.length} Total Items</Badge>
           </div>
-          <div style={{ marginTop: "7px", color: "var(--text-secondary)", fontSize: "12px" }}>Manage SKUs, product families, units and plant assignments without changing item relationships.</div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {loading && <Badge variant="cyan">LOADING</Badge>}
           <Button variant="primary" icon={Plus} onClick={handleOpenAddModal} style={{ fontSize: "12px", padding: "7px 12px" }}>
-            + Add New Item
+            + Add Item
           </Button>
         </div>
       </div>
 
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
-
-      {/* KPI Tickers - 4 Responsive Cards */}
+      {/* KPI Tickers */}
       <div
         className="kpi-grid-responsive grid-4"
         style={{
@@ -291,7 +355,7 @@ export function ItemMasterPage() {
         }}
       >
         <StatCard
-          title="Finished Products"
+          title="Finished Goods"
           value={finishedGoodsCount.toString()}
           unit=""
           icon={Package}
@@ -302,7 +366,7 @@ export function ItemMasterPage() {
           }}
         />
         <StatCard
-          title="Ingredients & Packaging"
+          title="Raw, Packaging & Semi-Finished"
           value={materialsCount.toString()}
           unit=""
           icon={Boxes}
@@ -320,7 +384,6 @@ export function ItemMasterPage() {
           colorVariant="amber"
           onClick={() => navigate("/organization/plants")}
         />
-
       </div>
 
       {/* Main Table Card */}
@@ -333,7 +396,7 @@ export function ItemMasterPage() {
               <Search size={15} color="var(--text-muted)" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)" }} />
               <input
                 type="text"
-                placeholder="Search item code, name, or family..."
+                placeholder="Search by Item Code, Item Name, or Product Group..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="form-input"
@@ -348,10 +411,10 @@ export function ItemMasterPage() {
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 className="form-input"
-                style={{ height: "36px", fontSize: "12px", width: "160px", backgroundColor: "#FFFFFF" }}
+                style={{ height: "36px", fontSize: "12px", width: "170px", backgroundColor: "#FFFFFF" }}
               >
                 <option value="ALL">All Categories</option>
-                {dynamicCategories.map((c) => (
+                {STANDARD_CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -362,7 +425,7 @@ export function ItemMasterPage() {
               value={plantFilter}
               onChange={(e) => setPlantFilter(e.target.value)}
               className="form-input"
-              style={{ height: "36px", fontSize: "12px", width: "140px", backgroundColor: "#FFFFFF" }}
+              style={{ height: "36px", fontSize: "12px", width: "160px", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Plants</option>
               {plants.map((p) => (
@@ -378,8 +441,8 @@ export function ItemMasterPage() {
               style={{ height: "36px", fontSize: "12px", width: "130px", backgroundColor: "#FFFFFF" }}
             >
               <option value="ALL">All Status</option>
-              <option value="Active">Active Only</option>
-              <option value="Inactive">Inactive Only</option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
             </select>
           </div>
 
@@ -390,7 +453,7 @@ export function ItemMasterPage() {
 
         {/* Structured Data Table */}
         <div className="data-table-container" style={{ overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: "10px" }}>
-          <table className="data-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: "980px" }}>
+          <table className="data-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: "960px" }}>
             <thead>
               <tr style={{ backgroundColor: "var(--bg-card-subtle)", borderBottom: "1.5px solid var(--border-subtle)" }}>
                 <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Item Code</th>
@@ -398,21 +461,20 @@ export function ItemMasterPage() {
                 <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Category</th>
                 <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Unit</th>
                 <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Plant</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Version</th>
+                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Product Group</th>
                 <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Status</th>
-                <th style={{ padding: "12px 14px", textAlign: "left", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Created By / Date</th>
                 <th style={{ padding: "12px 14px", textAlign: "right", fontSize: "11px", fontWeight: 800, color: "var(--text-secondary)", letterSpacing: "0.05em", textTransform: "uppercase" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr><td colSpan={8} style={{ padding: "32px", textAlign: "center", color: "var(--text-muted)", fontSize: "13px" }}>Loading item master...</td></tr>
-              ) : filteredSkus.length > 0 ? (
+              {filteredSkus.length > 0 ? (
                 filteredSkus.map((sku) => {
                   const plantObj = plants.find((p) => p.id === sku.plantId);
+                  const groupObj = productFamilies.find((f) => (f.id || f.familyId) === sku.familyId);
+                  const groupLabel = groupObj ? groupObj.name : (sku.family || "—");
                   return (
                     <tr
-                      key={sku.skuId}
+                      key={sku.id || sku.skuId}
                       style={{
                         borderBottom: "1px solid var(--border-subtle)",
                         transition: "background-color 0.12s ease"
@@ -430,9 +492,6 @@ export function ItemMasterPage() {
                         <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>
                           {sku.name}
                         </div>
-                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
-                          {sku.family}
-                        </div>
                       </td>
 
                       <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
@@ -449,13 +508,13 @@ export function ItemMasterPage() {
 
                       <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                         <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                          {plantObj ? plantObj.name.split(" - ")[0] : (sku.plantName || "—")}
+                          {plantObj ? plantObj.name.split(" - ")[0] : "—"}
                         </span>
                       </td>
 
                       <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                        <span style={{ fontSize: "11px", fontWeight: 800, fontFamily: "var(--font-mono)", padding: "2px 6px", backgroundColor: "var(--bg-card-subtle)", borderRadius: "4px" }}>
-                          {sku.revision || "R1"}
+                        <span style={{ fontSize: "12px", fontWeight: 600, color: groupLabel === "—" ? "var(--text-muted)" : "var(--text-primary)" }}>
+                          {groupLabel}
                         </span>
                       </td>
 
@@ -463,15 +522,6 @@ export function ItemMasterPage() {
                         <Badge variant={sku.status === "Active" ? "emerald" : "rose"}>
                           {sku.status}
                         </Badge>
-                      </td>
-
-                      <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                        <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-primary)" }}>
-                          {sku.createdBy || "System"}
-                        </div>
-                        <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                          {sku.createdDate || "—"}
-                        </div>
                       </td>
 
                       <td style={{ padding: "12px 14px", textAlign: "right", whiteSpace: "nowrap" }}>
@@ -488,15 +538,16 @@ export function ItemMasterPage() {
                             variant="secondary"
                             size="sm"
                             icon={Edit2}
-                            onClick={() => setEditingSku(sku)}
+                            onClick={() => setEditingSku({
+                              ...sku,
+                              familyId: sku.familyId || "",
+                              plantId: sku.plantId || ""
+                            })}
                             style={{ padding: "6px 8px" }}
                             title="Edit Item"
                           />
                           <button
-                            onClick={() => {
-                              toggleSKUStatus(sku.skuId);
-                              addToast(`Item ${sku.skuCode} status updated!`, "info");
-                            }}
+                            onClick={() => handleToggleItemStatus(sku)}
                             style={{
                               padding: "6px 8px",
                               borderRadius: "6px",
@@ -536,14 +587,14 @@ export function ItemMasterPage() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={9} style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)" }}>
+                  <td colSpan={8} style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)" }}>
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
                       <Package size={40} strokeWidth={1.5} color="var(--text-muted)" style={{ opacity: 0.5 }} />
                       <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)" }}>
-                        No SKU items registered yet
+                        No items registered yet
                       </div>
                       <div style={{ fontSize: "12px", color: "var(--text-muted)", maxWidth: "420px" }}>
-                        Click &quot;+ Create New SKU&quot; to register your company&#39;s first product or raw material.
+                        Click &quot;+ Add Item&quot; to register your first product or material.
                       </div>
                     </div>
                   </td>
@@ -588,7 +639,7 @@ export function ItemMasterPage() {
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Package size={18} color="#B27E33" />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
-                  Add New Item
+                  Add Item
                 </h3>
               </div>
               <button onClick={() => setIsAddModalOpen(false)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" }}>
@@ -602,7 +653,7 @@ export function ItemMasterPage() {
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Item Code (Optional)</label>
                   <input
                     type="text"
-                    placeholder="e.g. SKU-BAC-100"
+                    placeholder="Auto-generated if blank"
                     value={newSku.skuCode}
                     onChange={(e) => setNewSku({ ...newSku, skuCode: e.target.value })}
                     className="form-input"
@@ -618,7 +669,7 @@ export function ItemMasterPage() {
                     className="form-input"
                     style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
                   >
-                    {dynamicCategories.map((c) => (
+                    {STANDARD_CATEGORIES.map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
@@ -630,7 +681,7 @@ export function ItemMasterPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Hickory Smoked Bacon 500g"
+                  placeholder="e.g. Smoked Chicken Sausage 500g"
                   value={newSku.name}
                   onChange={(e) => setNewSku({ ...newSku, name: e.target.value })}
                   className="form-input"
@@ -640,28 +691,63 @@ export function ItemMasterPage() {
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
                 <div>
-                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Unit *</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Unit *</label>
+                    <QuickCreateButton
+                      label="+ Manage Units"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "add_item",
+                          targetField: "uom",
+                          draft: newSku,
+                          targetRoute: "/master-data/uom",
+                        })
+                      }
+                    />
+                  </div>
                   <select
+                    required
                     value={newSku.uom}
                     onChange={(e) => setNewSku({ ...newSku, uom: e.target.value })}
                     className="form-input"
-                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
                   >
-                    {(uoms.length > 0 ? uoms : [{ uomCode: "Kg", description: "Kilogram" }, { uomCode: "lbs", description: "Pounds" }, { uomCode: "Units", description: "Units" }, { uomCode: "Pcs", description: "Pieces" }]).map((u) => (
-                      <option key={u.id || u.uomCode} value={u.uomCode || u.code}>
-                        {u.uomCode || u.code}{u.description ? ` — ${u.description}` : ""}
-                      </option>
-                    ))}
+                    {unitOptions.length === 0 ? (
+                      <option value="">No units available</option>
+                    ) : (
+                      unitOptions.map((u) => (
+                        <option key={u.id || u.code} value={u.code}>
+                          {u.code} — {u.name}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
                 <div>
-                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Plant</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Plant</label>
+                    <QuickCreateButton
+                      label="+ Add Plant"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "add_item",
+                          targetField: "plantId",
+                          draft: newSku,
+                          targetRoute: "/organization/plants",
+                        })
+                      }
+                    />
+                  </div>
                   <select
-                    value={(!newSku.plantId || newSku.plantId === "PLT-01") && plants.length > 0 ? plants[0].id : newSku.plantId}
+                    value={newSku.plantId}
                     onChange={(e) => setNewSku({ ...newSku, plantId: e.target.value })}
                     className="form-input"
-                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
                   >
                     {plants.map((p) => (
                       <option key={p.id} value={p.id}>{p.name.split(" - ")[0]}</option>
@@ -673,7 +759,7 @@ export function ItemMasterPage() {
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Standard Cost</label>
                   <input
                     type="text"
-                    placeholder="$0.50"
+                    placeholder="0.00"
                     value={newSku.stdCost}
                     onChange={(e) => setNewSku({ ...newSku, stdCost: e.target.value })}
                     className="form-input"
@@ -682,35 +768,65 @@ export function ItemMasterPage() {
                 </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Product Group</label>
-                <select
-                  value={newSku.familyId || ""}
-                  onChange={(e) => {
-                    const selected = productFamilies.find((f) => String(f.id || f.familyId) === e.target.value);
-                    setNewSku({
-                      ...newSku,
-                      familyId: e.target.value,
-                      family: selected ? selected.name : ""
-                    });
-                  }}
-                  className="form-input"
-                  style={{ height: "36px", fontSize: "12px", marginTop: "4px", width: "100%" }}
-                >
-                  <option value="">-- Select Product Group (Optional) --</option>
-                  {productFamilies.map((f) => (
-                    <option key={f.id || f.familyId || f.code} value={f.id || f.familyId || ""}>
-                      {f.name} ({f.code})
-                    </option>
-                  ))}
-                </select>
+              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "12px" }}>
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Product Group</label>
+                    <QuickCreateButton
+                      label="+ Add Product Group"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "add_item",
+                          targetField: "familyId",
+                          draft: newSku,
+                          targetRoute: "/master-data/product-families",
+                        })
+                      }
+                    />
+                  </div>
+                  <select
+                    value={newSku.familyId || ""}
+                    onChange={(e) => {
+                      const selected = productFamilies.find((f) => String(f.id || f.familyId) === e.target.value);
+                      setNewSku({
+                        ...newSku,
+                        familyId: e.target.value,
+                        family: selected ? selected.name : ""
+                      });
+                    }}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", width: "100%", backgroundColor: "#FFFFFF" }}
+                  >
+                    <option value="">-- Optional (None) --</option>
+                    {productFamilies.map((f) => (
+                      <option key={f.id || f.familyId || f.code} value={f.id || f.familyId || ""}>
+                        {f.name} ({f.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Status</label>
+                  <select
+                    value={newSku.status}
+                    onChange={(e) => setNewSku({ ...newSku, status: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Description & Quality Notes</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Description</label>
                 <textarea
                   rows={2}
-                  placeholder="Provide formula description, allergen flags, or packaging specs..."
+                  placeholder="Optional item description..."
                   value={newSku.description}
                   onChange={(e) => setNewSku({ ...newSku, description: e.target.value })}
                   className="form-input"
@@ -719,11 +835,19 @@ export function ItemMasterPage() {
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "12px" }}>
-                <Button variant="secondary" type="button" onClick={() => setIsAddModalOpen(false)} style={{ fontSize: "12px" }}>
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => {
+                    setIsAddModalOpen(false);
+                    if (quickCreateCtx) cancelQuickCreateAndReturn(navigate);
+                  }}
+                  style={{ fontSize: "12px" }}
+                >
                   Cancel
                 </Button>
                 <Button variant="primary" type="submit" style={{ fontSize: "12px" }}>
-                  Save & Register SKU
+                  Save Item
                 </Button>
               </div>
             </form>
@@ -773,6 +897,33 @@ export function ItemMasterPage() {
             </div>
 
             <form onSubmit={handleEditSubmit} style={{ padding: "22px", display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Item Code *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingSku.skuCode || ""}
+                    onChange={(e) => setEditingSku({ ...editingSku, skuCode: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Category *</label>
+                  <select
+                    value={editingSku.category}
+                    onChange={(e) => setEditingSku({ ...editingSku, category: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
+                  >
+                    {STANDARD_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Item Name *</label>
                 <input
@@ -785,61 +936,68 @@ export function ItemMasterPage() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div>
-                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Category</label>
-                  <select
-                    value={editingSku.category}
-                    onChange={(e) => setEditingSku({ ...editingSku, category: e.target.value })}
-                    className="form-input"
-                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
-                  >
-                    {dynamicCategories.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Status</label>
-                  <select
-                    value={editingSku.status}
-                    onChange={(e) => setEditingSku({ ...editingSku, status: e.target.value })}
-                    className="form-input"
-                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
-                </div>
-              </div>
-
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
                 <div>
-                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Unit</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Unit *</label>
+                    <QuickCreateButton
+                      label="+ Manage Units"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "edit_item",
+                          editingId: editingSku.id || editingSku.skuId,
+                          targetField: "uom",
+                          draft: editingSku,
+                          targetRoute: "/master-data/uom",
+                        })
+                      }
+                    />
+                  </div>
                   <select
+                    required
                     value={editingSku.uom}
                     onChange={(e) => setEditingSku({ ...editingSku, uom: e.target.value })}
                     className="form-input"
-                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
                   >
-                    {(uoms.length > 0 ? uoms : [{ uomCode: editingSku.uom || "Kg" }]).map((u) => (
-                      <option key={u.id || u.uomCode} value={u.uomCode || u.code}>
-                        {u.uomCode || u.code}
+                    {editingSku.uom && !unitOptions.some((u) => u.code.toLowerCase() === String(editingSku.uom).toLowerCase()) && (
+                      <option value={editingSku.uom}>{editingSku.uom}</option>
+                    )}
+                    {unitOptions.map((u) => (
+                      <option key={u.id || u.code} value={u.code}>
+                        {u.code} — {u.name}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Plant</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Plant</label>
+                    <QuickCreateButton
+                      label="+ Add Plant"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "edit_item",
+                          editingId: editingSku.id || editingSku.skuId,
+                          targetField: "plantId",
+                          draft: editingSku,
+                          targetRoute: "/organization/plants",
+                        })
+                      }
+                    />
+                  </div>
                   <select
-                    value={(!editingSku.plantId || editingSku.plantId === "PLT-01") && plants.length > 0 ? plants[0].id : editingSku.plantId || ""}
+                    value={editingSku.plantId || ""}
                     onChange={(e) => setEditingSku({ ...editingSku, plantId: e.target.value })}
                     className="form-input"
-                    style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
                   >
-                    <option value="">Select Plant</option>
+                    <option value="">-- Optional (None) --</option>
                     {plants.map((p) => (
                       <option key={p.id} value={p.id}>{p.name.split(" - ")[0]}</option>
                     ))}
@@ -850,11 +1008,66 @@ export function ItemMasterPage() {
                   <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Standard Cost</label>
                   <input
                     type="text"
-                    value={editingSku.stdCost}
+                    value={editingSku.stdCost ?? ""}
                     onChange={(e) => setEditingSku({ ...editingSku, stdCost: e.target.value })}
                     className="form-input"
                     style={{ height: "36px", fontSize: "12px", marginTop: "4px" }}
                   />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "12px" }}>
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Product Group</label>
+                    <QuickCreateButton
+                      label="+ Add Product Group"
+                      allowed={canManageMasterData}
+                      onClick={() =>
+                        startQuickCreate(navigate, {
+                          returnTo: location.pathname,
+                          modalKey: "edit_item",
+                          editingId: editingSku.id || editingSku.skuId,
+                          targetField: "familyId",
+                          draft: editingSku,
+                          targetRoute: "/master-data/product-families",
+                        })
+                      }
+                    />
+                  </div>
+                  <select
+                    value={editingSku.familyId || ""}
+                    onChange={(e) => {
+                      const selected = productFamilies.find((f) => String(f.id || f.familyId) === e.target.value);
+                      setEditingSku({
+                        ...editingSku,
+                        familyId: e.target.value,
+                        family: selected ? selected.name : ""
+                      });
+                    }}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", width: "100%", backgroundColor: "#FFFFFF" }}
+                  >
+                    <option value="">-- Optional (None) --</option>
+                    {productFamilies.map((f) => (
+                      <option key={f.id || f.familyId || f.code} value={f.id || f.familyId || ""}>
+                        {f.name} ({f.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>Status</label>
+                  <select
+                    value={editingSku.status}
+                    onChange={(e) => setEditingSku({ ...editingSku, status: e.target.value })}
+                    className="form-input"
+                    style={{ height: "36px", fontSize: "12px", marginTop: "4px", backgroundColor: "#FFFFFF" }}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
                 </div>
               </div>
 
@@ -874,7 +1087,7 @@ export function ItemMasterPage() {
                   Cancel
                 </Button>
                 <Button variant="primary" type="submit" style={{ fontSize: "12px" }}>
-                  Update SKU
+                  Update Item
                 </Button>
               </div>
             </form>
@@ -938,6 +1151,10 @@ export function ItemMasterPage() {
               {/* Core Metadata */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px", backgroundColor: "var(--bg-card-subtle)", padding: "14px", borderRadius: "10px" }}>
                 <div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Item Code</div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0284C7", marginTop: "2px", fontFamily: "var(--font-mono)" }}>{viewingSku.skuCode}</div>
+                </div>
+                <div>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Category</div>
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>{viewingSku.category}</div>
                 </div>
@@ -946,12 +1163,26 @@ export function ItemMasterPage() {
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>{viewingSku.uom}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Std Cost</div>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#8C5B23", marginTop: "2px" }}>{viewingSku.stdCost}</div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Plant</div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>
+                    {plants.find((p) => p.id === viewingSku.plantId)?.name?.split(" - ")[0] || "—"}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Product Group</div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)", marginTop: "2px" }}>
+                    {productFamilies.find((f) => (f.id || f.familyId) === viewingSku.familyId)?.name || viewingSku.family || "—"}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Standard Cost</div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#8C5B23", marginTop: "2px" }}>{viewingSku.stdCost ?? "0"}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Status</div>
-                  <Badge variant={viewingSku.status === "Active" ? "emerald" : "rose"}>{viewingSku.status}</Badge>
+                  <div style={{ marginTop: "2px" }}>
+                    <Badge variant={viewingSku.status === "Active" ? "emerald" : "rose"}>{viewingSku.status}</Badge>
+                  </div>
                 </div>
               </div>
 
@@ -959,7 +1190,7 @@ export function ItemMasterPage() {
               <div>
                 <div style={{ fontSize: "12px", fontWeight: 800, color: "var(--text-primary)", marginBottom: "4px" }}>Description</div>
                 <div style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                  {viewingSku.description || "Standard master catalog specification."}
+                  {viewingSku.description || "—"}
                 </div>
               </div>
 

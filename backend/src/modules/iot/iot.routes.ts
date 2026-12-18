@@ -1,12 +1,21 @@
 import { FastifyInstance } from "fastify";
 import { iotController } from "./iot.controller.js";
 import { authenticate } from "../../middleware/authenticate.js";
+import { authenticateGateway } from "../../middleware/authenticateGateway.js";
+import { isOriginAllowed } from "../../plugins/cors.js";
 
 export async function iotRoutes(fastify: FastifyInstance) {
-  // 1. High-frequency Edge Telemetry Ingestion (Edge Gateways push data here)
+  // 1. High-frequency Edge Telemetry Ingestion (Per-Gateway API Key required)
   fastify.post(
     "/telemetry/ingest",
     {
+      preHandler: [authenticateGateway],
+      config: {
+        rateLimit: {
+          max: 300,
+          timeWindow: "1 minute",
+        },
+      },
       schema: {
         tags: ["Industrial IoT & Telemetry"],
         summary: "Ingest & Normalize Machine Telemetry (OPC-UA, MQTT, Modbus, Edge Gateways)",
@@ -15,7 +24,19 @@ export async function iotRoutes(fastify: FastifyInstance) {
     iotController.ingest.bind(iotController)
   );
 
-  // 2. Real-time Live SSE Telemetry Stream
+  // 2. Short-lived SSE stream token & Real-time Live SSE Telemetry Stream
+  fastify.get(
+    "/telemetry/stream-token",
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ["Industrial IoT & Telemetry"],
+        summary: "Issue short-lived 60s token for SSE telemetry stream",
+      },
+    },
+    iotController.issueStreamToken.bind(iotController)
+  );
+
   fastify.get(
     "/telemetry/stream",
     {
@@ -30,11 +51,16 @@ export async function iotRoutes(fastify: FastifyInstance) {
   fastify.options(
     "/telemetry/stream",
     async (request, reply) => {
-      const origin = (request.headers.origin as string) || "*";
-      reply.header("Access-Control-Allow-Origin", origin);
-      reply.header("Access-Control-Allow-Credentials", "true");
-      reply.header("Access-Control-Allow-Methods", "GET, OPTIONS");
-      reply.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept");
+      const origin = request.headers.origin as string | undefined;
+      if (origin && !isOriginAllowed(origin)) {
+        return reply.status(403).send({ success: false, message: "Origin not allowed by CORS policy" });
+      }
+      if (origin) {
+        reply.header("Access-Control-Allow-Origin", origin);
+        reply.header("Access-Control-Allow-Credentials", "true");
+        reply.header("Access-Control-Allow-Methods", "GET, OPTIONS");
+        reply.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept");
+      }
       return reply.status(204).send();
     }
   );

@@ -128,14 +128,25 @@ export class WarehouseService {
     const [lot] = await db
       .select()
       .from(inventoryLots)
-      .where(or(isValidUuid(idOrLotNumber) ? eq(inventoryLots.id, idOrLotNumber) : sql`1=0`, eq(inventoryLots.lotNumber, idOrLotNumber)))
+      .where(
+        and(
+          eq(inventoryLots.tenantId, tenantId),
+          or(isValidUuid(idOrLotNumber) ? eq(inventoryLots.id, idOrLotNumber) : sql`1=0`, eq(inventoryLots.lotNumber, idOrLotNumber))
+        )
+      )
       .limit(1);
 
     if (!lot) {
       throw new NotFoundError(`Inventory Lot ${idOrLotNumber}`);
     }
 
-    await db.delete(inventoryLots).where(eq(inventoryLots.id, lot.id));
+    const deleted = await db
+      .delete(inventoryLots)
+      .where(and(eq(inventoryLots.tenantId, tenantId), eq(inventoryLots.id, lot.id)))
+      .returning();
+    if (deleted.length === 0) {
+      throw new NotFoundError(`Inventory Lot ${idOrLotNumber}`);
+    }
     return { success: true, message: `Inventory Lot ${lot.lotNumber} deleted successfully` };
   }
 
@@ -232,7 +243,7 @@ export class WarehouseService {
               status: (currentQty + balanceDelta === 0) ? "DEPLETED" : lot.status,
               updatedAt: new Date(),
             })
-            .where(eq(inventoryLots.id, finalLotId));
+            .where(and(eq(inventoryLots.tenantId, tenantId), eq(inventoryLots.id, finalLotId)));
         }
 
         // Audit Log
@@ -438,8 +449,8 @@ export class WarehouseService {
               SET issued_quantity = COALESCE(issued_quantity, 0) + $1::numeric,
                   status = CASE WHEN COALESCE(issued_quantity, 0) + $1::numeric >= reserved_quantity THEN 'ISSUED' ELSE 'PARTIALLY_ISSUED' END,
                   updated_at = NOW()
-            WHERE id = $2`,
-          [releaseReserved, ownReservation.id]
+            WHERE id = $2 AND tenant_id = $3`,
+          [releaseReserved, ownReservation.id, tenantId]
         );
       }
 
@@ -743,7 +754,7 @@ export class WarehouseService {
         status: newQty === 0 ? "DEPLETED" : lot.status,
         updatedAt: new Date(),
       })
-      .where(eq(inventoryLots.id, lot.id));
+      .where(and(eq(inventoryLots.tenantId, effectiveTenantId), eq(inventoryLots.id, lot.id)));
 
     // Record transaction
     const [tx] = await db
@@ -1569,8 +1580,8 @@ export class WarehouseService {
     });
 
     await pool.query(
-      `UPDATE public.purchase_orders SET lines = $1::jsonb, status = $2, receiving_status = $3, updated_at = NOW() WHERE id = $4`,
-      [JSON.stringify(updatedPoLines), nextPoStatus, nextReceivingStatus, poRow.id]
+      `UPDATE public.purchase_orders SET lines = $1::jsonb, status = $2, receiving_status = $3, updated_at = NOW() WHERE id = $4 AND tenant_id = $5::uuid`,
+      [JSON.stringify(updatedPoLines), nextPoStatus, nextReceivingStatus, poRow.id, tenantId]
     );
 
     return {
@@ -2075,7 +2086,7 @@ export class WarehouseService {
         priority = $6,
         lines = $7::jsonb,
         updated_at = now()
-      WHERE id = $8
+      WHERE id = $8 AND tenant_id = $9::uuid
       RETURNING *`,
       [
         input.supplierName ?? cur.supplier_name,
@@ -2085,7 +2096,8 @@ export class WarehouseService {
         input.receivingStatus ?? cur.receiving_status,
         input.priority ?? cur.priority,
         JSON.stringify(input.lines ?? cur.lines ?? []),
-        cur.id
+        cur.id,
+        tId
       ]
     );
     return this.mapPoRow(rows[0]);
@@ -2781,9 +2793,12 @@ export class WarehouseService {
       await tx
         .update(inventoryLots)
         .set({ locationBinId: targetBin.id, updatedAt: new Date() })
-        .where(eq(inventoryLots.id, lot.id));
+        .where(and(eq(inventoryLots.tenantId, lot.tenantId), eq(inventoryLots.id, lot.id)));
 
-      await tx.update(locationBins).set({ isOccupied: true }).where(eq(locationBins.id, targetBin.id));
+      await tx
+        .update(locationBins)
+        .set({ isOccupied: true })
+        .where(and(eq(locationBins.id, targetBin.id), sql`${locationBins.warehouseId} IN (SELECT id FROM warehouses WHERE tenant_id = ${lot.tenantId})`));
 
       await tx.insert(inventoryTransactions).values({
         tenantId: lot.tenantId,
@@ -3425,7 +3440,10 @@ export class WarehouseService {
     if (input.isOccupied !== undefined) updates.isOccupied = Boolean(input.isOccupied);
 
     if (Object.keys(updates).length > 0) {
-      await db.update(locationBins).set(updates).where(eq(locationBins.id, id));
+      await db
+        .update(locationBins)
+        .set(updates)
+        .where(and(eq(locationBins.id, id), sql`${locationBins.warehouseId} IN (SELECT id FROM warehouses WHERE tenant_id = ${tenantId})`));
     }
 
     const [updated] = await db
@@ -3496,7 +3514,9 @@ export class WarehouseService {
     }
 
     // 3. Delete from locationBins
-    await db.delete(locationBins).where(eq(locationBins.id, id));
+    await db
+      .delete(locationBins)
+      .where(and(eq(locationBins.id, id), sql`${locationBins.warehouseId} IN (SELECT id FROM warehouses WHERE tenant_id = ${tenantId})`));
 
     return {
       success: true,
@@ -3818,7 +3838,7 @@ export class WarehouseService {
             currentQuantity: remainingSourceQty.toString(),
             updatedAt: new Date(),
           })
-          .where(eq(inventoryLots.id, lockedLot.id));
+          .where(and(eq(inventoryLots.tenantId, lockedLot.tenantId), eq(inventoryLots.id, lockedLot.id)));
 
         const splitLotNumber = `${lockedLot.lotNumber}-T${Date.now().toString().slice(-4)}-${randomUUID().slice(0, 8).toUpperCase()}`;
         const [splitLot] = await tx
@@ -3852,14 +3872,14 @@ export class WarehouseService {
             locationBinId: destinationBin.id,
             updatedAt: new Date(),
           })
-          .where(eq(inventoryLots.id, lockedLot.id));
+          .where(and(eq(inventoryLots.tenantId, lockedLot.tenantId), eq(inventoryLots.id, lockedLot.id)));
       }
 
       // Mark destination bin occupied
       await tx
         .update(locationBins)
         .set({ isOccupied: true })
-        .where(eq(locationBins.id, destinationBin.id));
+        .where(and(eq(locationBins.id, destinationBin.id), sql`${locationBins.warehouseId} IN (SELECT id FROM warehouses WHERE tenant_id = ${lockedLot.tenantId})`));
 
       // Check if source bin has remaining lots
       const [remainingInSource] = await tx
@@ -3877,7 +3897,7 @@ export class WarehouseService {
         await tx
           .update(locationBins)
           .set({ isOccupied: false })
-          .where(eq(locationBins.id, sourceBin.id));
+          .where(and(eq(locationBins.id, sourceBin.id), sql`${locationBins.warehouseId} IN (SELECT id FROM warehouses WHERE tenant_id = ${lockedLot.tenantId})`));
       }
 
       // Insert transaction ledger record
@@ -4334,7 +4354,7 @@ export class WarehouseService {
             status: actCount <= 0 ? "DEPLETED" : lot.status,
             updatedAt: new Date(),
           })
-          .where(eq(inventoryLots.id, lot.id));
+          .where(and(eq(inventoryLots.tenantId, lot.tenantId), eq(inventoryLots.id, lot.id)));
       }
     });
 
@@ -4452,7 +4472,7 @@ export class WarehouseService {
         currentQuantity: String(nextQty),
         status: nextQty <= 0 ? "DEPLETED" : (lot.status === "DEPLETED" ? "RELEASED" : lot.status),
         updatedAt: new Date()
-      }).where(eq(inventoryLots.id, lot.id));
+      }).where(and(eq(inventoryLots.tenantId, lot.tenantId), eq(inventoryLots.id, lot.id)));
 
       await tx.insert(inventoryTransactions).values({
         tenantId: lot.tenantId,
@@ -5892,7 +5912,7 @@ export class WarehouseService {
       const [updated] = await tx
         .update(shipmentOrders)
         .set(updateData)
-        .where(eq(shipmentOrders.id, shipment.id))
+        .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, shipment.id)))
         .returning();
 
       // Return enriched shipment
@@ -6192,7 +6212,7 @@ export class WarehouseService {
       const [updated] = await tx
         .update(shipmentOrders)
         .set(updateData)
-        .where(eq(shipmentOrders.id, currentShipment.id))
+        .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, currentShipment.id)))
         .returning();
 
       return updated;
@@ -6600,7 +6620,7 @@ export class WarehouseService {
           trackingMilestones: updatedMilestones,
           updatedAt: new Date(),
         })
-        .where(eq(shipmentOrders.id, shipment.id))
+        .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, shipment.id)))
         .returning();
 
       return {
@@ -6743,7 +6763,7 @@ export class WarehouseService {
           trackingMilestones: updatedMilestones,
           updatedAt: new Date(),
         })
-        .where(eq(shipmentOrders.id, shipment.id))
+        .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, shipment.id)))
         .returning();
 
       return {
@@ -6815,7 +6835,7 @@ export class WarehouseService {
       const [updated] = await tx
         .update(shipmentOrders)
         .set(updateData)
-        .where(eq(shipmentOrders.id, shipment.id))
+        .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, shipment.id)))
         .returning();
 
       return {
@@ -6987,7 +7007,7 @@ export class WarehouseService {
             status: newStatus,
             updatedAt: new Date(),
           })
-          .where(eq(inventoryLots.id, targetLot.id));
+          .where(and(eq(inventoryLots.tenantId, targetLot.tenantId || tenantId), eq(inventoryLots.id, targetLot.id)));
 
         // Create traceable ledger record in inventory_transactions
         await tx.insert(inventoryTransactions).values({
@@ -7056,7 +7076,7 @@ export class WarehouseService {
       const [updatedShipment] = await tx
         .update(shipmentOrders)
         .set(shipmentUpdateData)
-        .where(eq(shipmentOrders.id, shipment.id))
+        .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, shipment.id)))
         .returning();
 
       await notifyHandoff({
@@ -7135,7 +7155,7 @@ export class WarehouseService {
                   status: targetStatus,
                   updatedAt: new Date(),
                 })
-                .where(eq(customerOrders.id, linkedOrder.id));
+                .where(and(eq(customerOrders.tenantId, linkedOrder.tenantId || tenantId), eq(customerOrders.id, linkedOrder.id)));
             }
           }
         }
@@ -7746,7 +7766,7 @@ export class WarehouseService {
             reservedQuantity: newReservedQty,
             updatedAt: new Date(),
           })
-          .where(eq(inventoryLots.id, lot.lotId));
+          .where(and(eq(inventoryLots.tenantId, tenantId), eq(inventoryLots.id, lot.lotId)));
 
         // 2. Insert audit reservation transaction into inventory_transactions
         const [txRecord] = await tx
@@ -8229,7 +8249,7 @@ export class WarehouseService {
         await db
           .update(shipmentOrders)
           .set({ status: "Picked", shippedLots: currentShippedLots, updatedAt: new Date() })
-          .where(eq(shipmentOrders.id, shp.id));
+          .where(and(eq(shipmentOrders.tenantId, tenantId), eq(shipmentOrders.id, shp.id)));
       }
     }
 
@@ -8829,7 +8849,14 @@ export class WarehouseService {
   async markWarehouseNotificationRead(tenantId: string, id: string | number) {
     const idStr = String(id);
     if (isValidUuid(idStr)) {
-      await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, idStr)).catch(() => null);
+      const updated = await db
+        .update(notifications)
+        .set({ isRead: true })
+        .where(and(eq(notifications.tenantId, tenantId), eq(notifications.id, idStr)))
+        .returning();
+      if (updated.length === 0) {
+        throw new NotFoundError(`Notification ${idStr} not found.`);
+      }
     }
     const list = await this.getWarehouseNotifications(tenantId);
     return {
@@ -8863,7 +8890,13 @@ export class WarehouseService {
   async deleteWarehouseNotification(tenantId: string, id: string | number) {
     const idStr = String(id);
     if (isValidUuid(idStr)) {
-      await db.delete(notifications).where(eq(notifications.id, idStr)).catch(() => null);
+      const deleted = await db
+        .delete(notifications)
+        .where(and(eq(notifications.tenantId, tenantId), eq(notifications.id, idStr)))
+        .returning();
+      if (deleted.length === 0) {
+        throw new NotFoundError(`Notification ${idStr} not found.`);
+      }
     }
     const list = await this.getWarehouseNotifications(tenantId);
     return {

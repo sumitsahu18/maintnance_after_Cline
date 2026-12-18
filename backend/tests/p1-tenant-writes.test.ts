@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { db } from "../src/config/database.js";
 import { qualityService } from "../src/modules/quality/quality.service.js";
+import { warehouseService } from "../src/modules/warehouse/warehouse.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -26,6 +27,20 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       qualityService.updateDeviationStatus(TENANT_A, "DEV-TENANT-B", "Closed")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("warehouse: Tenant A cannot delete Tenant B's lot or mark/delete Tenant B's notification (404)", async () => {
+    const selectWhere = () => ({ limit: async () => [] });
+    vi.spyOn(db, "select").mockReturnValue({ from: () => ({ where: selectWhere }) } as any);
+    mockEmptyMutation();
+
+    await expect(
+      warehouseService.deleteLot(TENANT_A, "LOT-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      warehouseService.markWarehouseNotificationRead(TENANT_A, "00000000-0000-4000-8000-000000009999")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

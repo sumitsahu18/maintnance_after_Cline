@@ -1075,16 +1075,18 @@ export class DashboardsService {
   }
 
   async deleteHbRecord(tenantId: string, id: string) {
-    try {
-      await db.delete(pmHbLogs).where(eq(pmHbLogs.id, id));
-      return {
-        id,
-        message: `Hour log ${id} deleted from PostgreSQL database (pm_hb_logs).`,
-      };
-    } catch (err: any) {
-      console.error("[DashboardsService] Error in deleteHbRecord:", err);
-      throw err;
+    const validTenant = requireTenantId(tenantId);
+    const deleted = await db
+      .delete(pmHbLogs)
+      .where(and(eq(pmHbLogs.tenantId, validTenant), eq(pmHbLogs.id, id)))
+      .returning();
+    if (deleted.length === 0) {
+      throw new NotFoundError(`Hour log ${id} not found.`);
     }
+    return {
+      id,
+      message: `Hour log ${id} deleted from PostgreSQL database (pm_hb_logs).`,
+    };
   }
 
   async recalculateCatchUp(tenantId: string, payload: { lineId?: string }) {
@@ -1509,7 +1511,7 @@ export class DashboardsService {
         const cleanId = id.replace('BD-', '').toLowerCase();
         await db.execute(sql`
           DELETE FROM public.downtime_logs
-          WHERE id::text ILIKE ${'%' + cleanId + '%'}
+          WHERE id::text ILIKE ${'%' + cleanId + '%'} AND tenant_id = ${validTenant}::uuid
         `);
       }
       return {
@@ -3059,10 +3061,13 @@ export class DashboardsService {
   }
 
   async deleteEscalation(tenantId: string, id: string) {
-    try {
-      await db.delete(pmExceptions).where(eq(pmExceptions.id, id));
-    } catch (e: any) {
-      console.warn("deleteEscalation pmExceptions error:", e.message);
+    const validTenant = requireTenantId(tenantId);
+    const deleted = await db
+      .delete(pmExceptions)
+      .where(and(eq(pmExceptions.tenantId, validTenant), eq(pmExceptions.id, id)))
+      .returning();
+    if (deleted.length === 0) {
+      throw new NotFoundError(`Escalation #${id} not found.`);
     }
     return {
       id,
@@ -5262,38 +5267,38 @@ export class DashboardsService {
   }
 
   async markOperatorNotificationRead(tenantId: string, id: string | number) {
-    try {
-      await db.execute(sql`
-        UPDATE public.notifications
-        SET is_read = true
-        WHERE id::text = ${String(id)}
-      `);
-    } catch (e: any) {
-      console.warn("markOperatorNotificationRead DB error:", e.message);
+    const validTenant = requireTenantId(tenantId);
+    const res = await db.execute(sql`
+      UPDATE public.notifications
+      SET is_read = true
+      WHERE id::text = ${String(id)} AND tenant_id = ${validTenant}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) {
+      throw new NotFoundError(`Notification ${id} not found.`);
     }
     return { id, read: true, message: "Notification marked as read." };
   }
 
   async markAllOperatorNotificationsRead(tenantId: string) {
-    try {
-      await db.execute(sql`
-        UPDATE public.notifications
-        SET is_read = true
-      `);
-    } catch (e: any) {
-      console.warn("markAllOperatorNotificationsRead DB error:", e.message);
-    }
+    const validTenant = requireTenantId(tenantId);
+    await db.execute(sql`
+      UPDATE public.notifications
+      SET is_read = true
+      WHERE tenant_id = ${validTenant}::uuid
+    `);
     return { message: "All notifications marked as read." };
   }
 
   async deleteOperatorNotification(tenantId: string, id: string | number) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.notifications
-        WHERE id::text = ${String(id)}
-      `);
-    } catch (e: any) {
-      console.warn("deleteOperatorNotification DB error:", e.message);
+    const validTenant = requireTenantId(tenantId);
+    const res = await db.execute(sql`
+      DELETE FROM public.notifications
+      WHERE id::text = ${String(id)} AND tenant_id = ${validTenant}::uuid
+      RETURNING id
+    `);
+    if (!res?.rows?.length) {
+      throw new NotFoundError(`Notification ${id} not found.`);
     }
     return { id, message: "Notification deleted." };
   }
@@ -5813,9 +5818,9 @@ export class DashboardsService {
 
     // 3. Update line status
     if (status === "RUNNING") {
-      await db.update(productionLines).set({ status: "RUNNING" }).where(eq(productionLines.id, targetLine.id));
+      await db.update(productionLines).set({ status: "RUNNING" }).where(and(eq(productionLines.id, targetLine.id), eq(productionLines.tenantId, validTenant)));
     } else if (status === "PAUSED") {
-      await db.update(productionLines).set({ status: "DOWNTIME" }).where(eq(productionLines.id, targetLine.id));
+      await db.update(productionLines).set({ status: "DOWNTIME" }).where(and(eq(productionLines.id, targetLine.id), eq(productionLines.tenantId, validTenant)));
     }
 
     return {
@@ -5868,13 +5873,13 @@ export class DashboardsService {
             notes: `${ord.notes ? ord.notes.split("• [APS Seq")[0].trim() : "APS Scheduled"} • [APS Seq #${seqNum}]`,
             updatedAt: new Date(),
           })
-          .where(eq(productionOrders.id, ord.id));
+          .where(and(eq(productionOrders.id, ord.id), eq(productionOrders.tenantId, validTenant)));
 
         if (ord.apsScheduleId) {
           await db
             .update(apsSchedules)
             .set({ sequenceNumber: seqNum, updatedAt: new Date() })
-            .where(eq(apsSchedules.id, ord.apsScheduleId))
+            .where(and(eq(apsSchedules.id, ord.apsScheduleId), eq(apsSchedules.tenantId, validTenant)))
             .catch(() => null);
         }
         resequencedCount++;
@@ -5903,15 +5908,16 @@ export class DashboardsService {
   }
 
   async authorizeSupervisorDeptSchedule(tenantId: string, id: string) {
+    const validTenant = requireTenantId(tenantId);
     if (isValidUuid(id)) {
-      const [order] = await db.select().from(productionOrders).where(eq(productionOrders.id, id));
+      const [order] = await db.select().from(productionOrders).where(and(eq(productionOrders.tenantId, validTenant), eq(productionOrders.id, id)));
       if (order) {
-        await db.update(productionOrders).set({ status: "RUNNING" }).where(eq(productionOrders.id, id));
+        await db.update(productionOrders).set({ status: "RUNNING" }).where(and(eq(productionOrders.tenantId, validTenant), eq(productionOrders.id, id)));
         if (order.lineId) {
-          await db.update(productionLines).set({ status: "RUNNING" }).where(eq(productionLines.id, order.lineId));
+          await db.update(productionLines).set({ status: "RUNNING" }).where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, order.lineId)));
         }
       } else {
-        await db.update(productionLines).set({ status: "RUNNING" }).where(eq(productionLines.id, id));
+        await db.update(productionLines).set({ status: "RUNNING" }).where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, id)));
       }
     }
     return {
@@ -5922,15 +5928,16 @@ export class DashboardsService {
   }
 
   async pauseSupervisorDeptSchedule(tenantId: string, id: string) {
+    const validTenant = requireTenantId(tenantId);
     if (isValidUuid(id)) {
-      const [order] = await db.select().from(productionOrders).where(eq(productionOrders.id, id));
+      const [order] = await db.select().from(productionOrders).where(and(eq(productionOrders.tenantId, validTenant), eq(productionOrders.id, id)));
       if (order) {
-        await db.update(productionOrders).set({ status: "PAUSED" }).where(eq(productionOrders.id, id));
+        await db.update(productionOrders).set({ status: "PAUSED" }).where(and(eq(productionOrders.tenantId, validTenant), eq(productionOrders.id, id)));
         if (order.lineId) {
-          await db.update(productionLines).set({ status: "DOWNTIME" }).where(eq(productionLines.id, order.lineId));
+          await db.update(productionLines).set({ status: "DOWNTIME" }).where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, order.lineId)));
         }
       } else {
-        await db.update(productionLines).set({ status: "DOWNTIME" }).where(eq(productionLines.id, id));
+        await db.update(productionLines).set({ status: "DOWNTIME" }).where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, id)));
       }
     }
     return {
@@ -5941,15 +5948,16 @@ export class DashboardsService {
   }
 
   async resumeSupervisorDeptSchedule(tenantId: string, id: string) {
+    const validTenant = requireTenantId(tenantId);
     if (isValidUuid(id)) {
-      const [order] = await db.select().from(productionOrders).where(eq(productionOrders.id, id));
+      const [order] = await db.select().from(productionOrders).where(and(eq(productionOrders.tenantId, validTenant), eq(productionOrders.id, id)));
       if (order) {
-        await db.update(productionOrders).set({ status: "RUNNING" }).where(eq(productionOrders.id, id));
+        await db.update(productionOrders).set({ status: "RUNNING" }).where(and(eq(productionOrders.tenantId, validTenant), eq(productionOrders.id, id)));
         if (order.lineId) {
-          await db.update(productionLines).set({ status: "RUNNING" }).where(eq(productionLines.id, order.lineId));
+          await db.update(productionLines).set({ status: "RUNNING" }).where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, order.lineId)));
         }
       } else {
-        await db.update(productionLines).set({ status: "RUNNING" }).where(eq(productionLines.id, id));
+        await db.update(productionLines).set({ status: "RUNNING" }).where(and(eq(productionLines.tenantId, validTenant), eq(productionLines.id, id)));
       }
     }
     return {
@@ -6100,7 +6108,7 @@ export class DashboardsService {
           isAvailable,
           certifications: updatedCerts
         })
-        .where(eq(staff.id, target.id));
+        .where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
     }
 
     return {
@@ -6128,7 +6136,7 @@ export class DashboardsService {
         skills: updatedSkills,
         skillLevel: payload.skillLevel || existingCerts.skillLevel
       };
-      await db.update(staff).set({ certifications: updatedCerts }).where(eq(staff.id, target.id));
+      await db.update(staff).set({ certifications: updatedCerts }).where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
     }
 
     return {
@@ -6155,7 +6163,7 @@ export class DashboardsService {
         lastTrainingProgram: payload.trainingProgram,
         trainingTargetDate: payload.targetDate
       };
-      await db.update(staff).set({ certifications: updatedCerts }).where(eq(staff.id, target.id));
+      await db.update(staff).set({ certifications: updatedCerts }).where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
     }
 
     return {
@@ -6408,7 +6416,7 @@ export class DashboardsService {
         await db
           .update(staff)
           .set({ certifications: { ...certs, hoursWorkedMonth: prevHrs + hours, overtimeApproved: true } })
-          .where(eq(staff.id, emp.id));
+          .where(and(eq(staff.id, emp.id), eq(staff.tenantId, validTenant)));
       }
 
       await notifyHandoff({
@@ -6468,7 +6476,7 @@ export class DashboardsService {
         await db
           .update(staff)
           .set({ certifications: updatedCerts, isAvailable: true })
-          .where(eq(staff.id, emp.id));
+          .where(and(eq(staff.id, emp.id), eq(staff.tenantId, validTenant)));
         movedCount++;
       }
 
@@ -6617,7 +6625,7 @@ export class DashboardsService {
               correctiveAction: `Backup dispatched from ${payload.pool || "Float Pool"} (+${assignedCount})`,
               updatedAt: new Date(),
             })
-            .where(eq(pmHbLogs.id, existingLog.id));
+            .where(and(eq(pmHbLogs.id, existingLog.id), eq(pmHbLogs.tenantId, validTenant)));
         }
       }
 
@@ -6639,7 +6647,7 @@ export class DashboardsService {
               currentStatus: "On Shift"
             }
           })
-          .where(eq(staff.id, emp.id));
+          .where(and(eq(staff.id, emp.id), eq(staff.tenantId, validTenant)));
       }
 
       await notifyHandoff({
@@ -6774,7 +6782,7 @@ export class DashboardsService {
           skillLevel: payload.skillLevel || existingCerts.skillLevel,
           skillDetails: updatedDetails
         };
-        await db.update(staff).set({ certifications: updatedCerts }).where(eq(staff.id, target.id));
+        await db.update(staff).set({ certifications: updatedCerts }).where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
       }
     } catch (e: any) {
       console.warn("Could not update skill level in staff table:", e.message);
@@ -6906,7 +6914,7 @@ export class DashboardsService {
           certificateNumber: certNo,
           trainings: updatedTrainings
         };
-        await db.update(staff).set({ certifications: updatedCerts }).where(eq(staff.id, target.id));
+        await db.update(staff).set({ certifications: updatedCerts }).where(and(eq(staff.id, target.id), eq(staff.tenantId, validTenant)));
       }
     } catch (e: any) {
       console.warn("Could not complete training in staff table:", e.message);
@@ -7221,7 +7229,7 @@ export class DashboardsService {
       if (targetEmp) {
         await db.update(staff).set({
           isAvailable: true,
-        }).where(eq(staff.id, targetEmp.id));
+        }).where(and(eq(staff.id, targetEmp.id), eq(staff.tenantId, validTenant)));
       }
     } catch (e: any) {
       console.warn("Could not assign personnel in staff table:", e.message);
@@ -7253,7 +7261,7 @@ export class DashboardsService {
         };
         await db.update(staff).set({
           certifications: updatedCerts
-        }).where(eq(staff.id, targetEmp.id));
+        }).where(and(eq(staff.id, targetEmp.id), eq(staff.tenantId, validTenant)));
       }
     } catch (e: any) {
       console.warn("Could not assign station in staff table:", e.message);
@@ -7379,7 +7387,7 @@ export class DashboardsService {
           if (opts.holdStatus === "SCRAP") {
             lotUpdate.currentQuantity = "0.0000";
           }
-          await db.update(inventoryLots).set(lotUpdate).where(eq(inventoryLots.id, lot.id));
+          await db.update(inventoryLots).set(lotUpdate).where(and(eq(inventoryLots.id, lot.id), eq(inventoryLots.tenantId, tenantId)));
 
           if (opts.holdStatus === "SCRAP" && Number(lot.currentQuantity || 0) > 0) {
             await db.insert(inventoryTransactions).values({
@@ -7751,7 +7759,7 @@ export class DashboardsService {
             reason: updatedReason,
             notes: updatedNotes,
             updatedAt: new Date()
-          }).where(eq(qualityHolds.id, id));
+          }).where(and(eq(qualityHolds.id, id), eq(qualityHolds.tenantId, validTenant)));
 
           await this.syncSupervisorHoldToWarehouseAndQa(validTenant, validPlant, {
             holdCode: hold.holdId || id,
@@ -8124,18 +8132,18 @@ export class DashboardsService {
           await db
             .update(productionOrders)
             .set({ notes: `Live Running Speed: ${appliedSpeed} BPM (Approved ${id})`, updatedAt: new Date() })
-            .where(eq(productionOrders.id, ord.id));
+            .where(and(eq(productionOrders.id, ord.id), eq(productionOrders.tenantId, validTenant)));
 
           if (ord.lineId) {
             await db
               .update(productionLines)
               .set({ nominalSpeedBpm: appliedSpeed })
-              .where(eq(productionLines.id, ord.lineId));
+              .where(and(eq(productionLines.id, ord.lineId), eq(productionLines.tenantId, validTenant)));
           }
         } else {
           const [firstLine] = await db.select().from(productionLines).where(eq(productionLines.tenantId, validTenant)).limit(1);
           if (firstLine) {
-            await db.update(productionLines).set({ nominalSpeedBpm: appliedSpeed }).where(eq(productionLines.id, firstLine.id));
+            await db.update(productionLines).set({ nominalSpeedBpm: appliedSpeed }).where(and(eq(productionLines.id, firstLine.id), eq(productionLines.tenantId, validTenant)));
           }
         }
       }
@@ -8224,7 +8232,7 @@ export class DashboardsService {
         if (app.proposedSpeed && Number(app.proposedSpeed) > 0) {
           const [firstLine] = await db.select().from(productionLines).where(eq(productionLines.tenantId, validTenant)).limit(1);
           if (firstLine) {
-            await db.update(productionLines).set({ nominalSpeedBpm: Number(app.proposedSpeed) }).where(eq(productionLines.id, firstLine.id));
+            await db.update(productionLines).set({ nominalSpeedBpm: Number(app.proposedSpeed) }).where(and(eq(productionLines.id, firstLine.id), eq(productionLines.tenantId, validTenant)));
           }
         }
       }

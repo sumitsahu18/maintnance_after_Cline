@@ -4,6 +4,7 @@ import { qualityService } from "../src/modules/quality/quality.service.js";
 import { warehouseService } from "../src/modules/warehouse/warehouse.service.js";
 import { adminService } from "../src/modules/admin/admin.service.js";
 import { maintenanceService } from "../src/modules/maintenance/maintenance.service.js";
+import { dashboardsService } from "../src/modules/dashboards/dashboards.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -67,6 +68,18 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       maintenanceService.deleteFailureCode(TENANT_A, "FC-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("dashboards: Tenant A cannot delete Tenant B's HB record or escalation (404)", async () => {
+    mockEmptyMutation();
+
+    await expect(
+      dashboardsService.deleteHbRecord(TENANT_A, "00000000-0000-4000-8000-000000009999")
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      dashboardsService.deleteEscalation(TENANT_A, "00000000-0000-4000-8000-000000009999")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

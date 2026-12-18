@@ -386,9 +386,9 @@ export function WarehouseDashboard() {
           </h1>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
             <span>{selectedPlant?.name || "Selected plant"}</span>
-            <span style={{ color: "var(--text-muted)" }}>â€¢</span>
+            <span style={{ color: "var(--text-muted)" }}>•</span>
             <span>Active stage: {stats.activeStage}</span>
-            <span style={{ color: "var(--text-muted)" }}>â€¢</span>
+            <span style={{ color: "var(--text-muted)" }}>•</span>
             <span>{stats.freightStatus}</span>
           </div>
         </div>
@@ -400,9 +400,14 @@ export function WarehouseDashboard() {
         </div>
       </div>
 
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
+      {loadError && (
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>
+          <Button variant="secondary" size="sm" onClick={() => loadStats(false)}>Retry</Button>
+        </div>
+      )}
 
-      {/* 2. KPI Stats (PRESERVED) */}
+      {/* 2. KPI Stats (max 6, clickable) */}
       <div
         style={{
           display: "grid",
@@ -412,49 +417,93 @@ export function WarehouseDashboard() {
           minWidth: 0
         }}
       >
-        <StatCard
-          title="Incoming Deliveries"
-          value={stats.incomingDeliveries}
-          description="Due today"
-          icon={Truck}
-          color="#38BDF8"
-        />
-        <StatCard
-          title="Pending Pick Lists"
-          value={stats.activePickLists}
-          description="Needed for Production"
-          icon={Clipboard}
-          color="#A855F7"
-        />
-        <StatCard
-          title="Ready Pallets"
-          value={stats.finishedGoodsPallets}
-          description="Ready to Ship"
-          icon={Boxes}
-          color="#10B981"
-        />
-        <StatCard
-          title="Material for production"
-          value={`${activeProductionOrders.length} Orders`}
-          description="Active planner work orders"
-          icon={Package}
-          color="#8B5CF6"
-        />
-        <StatCard
-          title="Quality holds / shortages"
-          value={stats.activeLotHolds}
-          description="Lots requiring attention"
-          icon={AlertTriangle}
-          color="#F59E0B"
-        />
-        <StatCard
-          title="Pending dispatches"
-          value={stats.shipmentOrdersCount}
-          description={stats.freightStatus}
-          icon={Send}
-          color="#0EA5E9"
-        />
+        <div onClick={() => navigate("/warehouse/receiving/incoming")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Incoming Deliveries"
+            value={stats.incomingDeliveries}
+            description="Due today"
+            icon={Truck}
+            color="#38BDF8"
+          />
+        </div>
+        <div onClick={() => navigate("/warehouse/picking/lists")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Pending Pick Lists"
+            value={stats.activePickLists}
+            description="Needed for Production"
+            icon={Clipboard}
+            color="#A855F7"
+          />
+        </div>
+        <div onClick={() => navigate("/warehouse/pallets-containers")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Ready Pallets"
+            value={stats.finishedGoodsPallets}
+            description="Ready to Ship"
+            icon={Boxes}
+            color="#10B981"
+          />
+        </div>
+        <div onClick={() => navigate("/warehouse/inventory/raw")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Material for production"
+            value={`${activeProductionOrders.length} Orders`}
+            description="Active planner work orders"
+            icon={Package}
+            color="#8B5CF6"
+          />
+        </div>
+        <div onClick={() => navigate("/warehouse/inventory/status")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Quality holds / shortages"
+            value={stats.activeLotHolds}
+            description="Lots requiring attention"
+            icon={AlertTriangle}
+            color="#F59E0B"
+          />
+        </div>
+        <div onClick={() => navigate("/warehouse/shipping/dispatch")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Pending dispatches"
+            value={stats.shipmentOrdersCount}
+            description={stats.freightStatus}
+            icon={Send}
+            color="#0EA5E9"
+          />
+        </div>
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          const num = (v) => parseInt(String(v || "0"), 10) || 0;
+          if (num(stats.incomingDeliveries) > 0) actions.push({ label: `${stats.incomingDeliveries} expected at receiving dock`, path: "/warehouse/receiving/incoming" });
+          if (num(stats.activePickLists) > 0) actions.push({ label: `${stats.activePickLists} waiting to be picked`, path: "/warehouse/picking/lists" });
+          if (num(stats.activeLotHolds) > 0) actions.push({ label: `${stats.activeLotHolds} on hold or below safety stock`, path: "/warehouse/inventory/status" });
+          if (num(stats.shipmentOrdersCount) > 0) actions.push({ label: `${stats.shipmentOrdersCount} pending outbound dispatch`, path: "/warehouse/shipping/dispatch" });
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No warehouse actions pending right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       <SectionHeading eyebrow="Production requirements" title="Material required for production" description="Active planner work orders linked to warehouse execution." />
       {/* Active Production Orders from Plant Planner Highlight Banner */}

@@ -334,9 +334,12 @@ export function CommandCenter() {
       </div>
 
       {loadError && (
-        <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
-          <AlertTriangle size={15} />
-          <span>{loadError}</span>
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <AlertTriangle size={15} />
+            <span>{loadError}</span>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>Retry</Button>
         </div>
       )}
 
@@ -359,6 +362,42 @@ export function CommandCenter() {
           <StatCard title="Inventory lots" value={pillarsData.materialStockHealth.value} unit={pillarsData.materialStockHealth.unit} trend={{ value: pillarsData.materialStockHealth.trend, isPositive: true, text: "" }} icon={Package} colorVariant="blue" onClick={() => navigate("/inventory")} />
         </div>
       </section>
+
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          if (Number(hbTransactions?.total?.netVariance || 0) < 0) {
+            actions.push({ label: `Hourly Output behind target (${Number(hbTransactions.total.netVariance).toLocaleString()} units)`, path: "/performance/hb-management" });
+          }
+          if (pillarsData?.qualityYield?.status === "warning") {
+            actions.push({ label: "Quality pass rate requires review", path: "/quality/events/holds" });
+          }
+          if (totalPlantLossUSD > 0) {
+            actions.push({ label: `Active production losses ($${Number(totalPlantLossUSD).toLocaleString()})`, path: "/ci/loss/production" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No plant-level escalations right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* Active Logged Losses Alert Banner */}
       {totalPlantLossUSD > 0 && (

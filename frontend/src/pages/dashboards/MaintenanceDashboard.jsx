@@ -159,7 +159,12 @@ export function MaintenanceDashboard() {
         </div>
       </div>
 
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
+      {loadError && (
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>
+          <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      )}
 
       {/* STREAMLINED ESSENTIAL KPI GRID - 2 on mobile, 4 on desktop */}
       <SectionHeading eyebrow="Decision view" title="Maintenance summary" description="Prioritize breakdowns, open work, preventive maintenance and machine availability." />
@@ -232,17 +237,46 @@ export function MaintenanceDashboard() {
           colorVariant={pmOverdueCount > 0 ? "amber" : "emerald"}
           onClick={() => navigate("/maintenance/pm-schedules")}
         />
-
-        {/* Breakdown Loss */}
-        <StatCard
-          title="Breakdown Loss"
-          value={`$${totalDowntimeLostCost.toLocaleString()}`}
-          unit="Loss"
-          icon={DollarSign}
-          colorVariant="rose"
-          onClick={() => navigate("/maintenance/breakdowns")}
-        />
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          activeBDs.slice(0, 2).forEach((b) => {
+            actions.push({ label: `Breakdown: ${b.assetName || b.assetId || b.id} — ${b.symptom || b.title || "Open"}`, path: b.id ? `/maintenance/breakdowns/${b.id}` : "/maintenance/breakdowns" });
+          });
+          criticalWOs.slice(0, 2).forEach((w) => {
+            actions.push({ label: `P1 Work Order: ${w.title || w.woNumber || w.id}`, path: w.id ? `/maintenance/work-orders/${w.id}` : "/maintenance/work-orders" });
+          });
+          if (pmOverdueCount > 0) {
+            actions.push({ label: `${pmOverdueCount} overdue preventive maintenance schedule(s)`, path: "/maintenance/pm-schedules" });
+          }
+          if (lowStockParts.length > 0) {
+            actions.push({ label: `${lowStockParts.length} spare part(s) below minimum stock`, path: "/maintenance/spare-parts" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No overdue maintenance or open breakdowns right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       <SectionHeading eyebrow="Critical breakdowns" title="Immediate attention" description="Open failures and high-priority work requiring maintenance response." />
       {activeBDs.length > 0 && (

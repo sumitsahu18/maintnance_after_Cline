@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { db } from "../../config/database.js";
 import { lotGenealogies, recallEvents } from "../../db/schema/traceability.js";
 import { inventoryLots } from "../../db/schema/warehouse.js";
@@ -18,7 +19,7 @@ export class TraceabilityService {
   }
 
   async runRecallSimulation(tenantId: string, plantId: string, lotNumber: string, reason: string, userId: string) {
-    const recallCode = `REC-2026-${Math.floor(100 + Math.random() * 900)}`;
+    const recallCode = `REC-${new Date().getFullYear()}-${randomUUID().slice(0, 6).toUpperCase()}`;
 
     const impactSummary = {
       affectedRawLot: lotNumber,

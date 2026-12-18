@@ -4089,8 +4089,8 @@ export class QualityService {
         message: "Pre-Op startup progress saved to database."
       };
     } catch (err) {
-      console.warn("DB savePreOpProgress error:", err);
-      return { success: true, message: "Pre-Op startup progress saved." };
+      console.error("DB savePreOpProgress error:", err);
+      throw err;
     }
   }
 
@@ -4362,8 +4362,8 @@ export class QualityService {
         message: "Sanitation CIP progress saved to database."
       };
     } catch (err: any) {
-      console.warn("DB saveSanitationProgress error:", err.message);
-      return { success: true, message: "Sanitation CIP progress saved." };
+      console.error("DB saveSanitationProgress error:", err.message);
+      throw err;
     }
   }
 

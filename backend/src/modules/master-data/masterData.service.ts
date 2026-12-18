@@ -510,8 +510,8 @@ export class MasterDataService {
         };
       }
     } catch (err: any) {
-      console.warn("DB updateCompany error:", err.message);
-      return { id, ...input };
+      console.error("DB updateCompany error:", err.message);
+      throw err;
     }
   }
 
@@ -523,8 +523,8 @@ export class MasterDataService {
       `);
       return { id, message: "Company removed successfully" };
     } catch (err: any) {
-      console.warn("DB deleteCompany error:", err.message);
-      return { id, message: "Company removed" };
+      console.error("DB deleteCompany error:", err.message);
+      throw err;
     }
   }
 
@@ -1282,8 +1282,8 @@ export class MasterDataService {
       `);
       return { id, ...input };
     } catch (err: any) {
-      console.warn("DB updateWorkCenter error:", err.message);
-      return { id, ...input };
+      console.error("DB updateWorkCenter error:", err.message);
+      throw err;
     }
   }
 
@@ -1295,8 +1295,8 @@ export class MasterDataService {
       `);
       return { id, message: "Work Center deleted successfully" };
     } catch (err: any) {
-      console.warn("DB deleteWorkCenter error:", err.message);
-      return { id, message: "Work Center deleted" };
+      console.error("DB deleteWorkCenter error:", err.message);
+      throw err;
     }
   }
 
@@ -3567,7 +3567,7 @@ export class MasterDataService {
     const status = input.status || (approvalStatus === "Approved" ? "Active" : "Draft");
     const isDefault = approvalStatus === "Approved";
     const effectiveDate = input.effectiveDate ? new Date(input.effectiveDate) : new Date();
-    const createdBy = input.createdBy || "Sarah Jenkins";
+    const createdBy = input.createdBy || null;
 
     const [inserted] = await db.insert(boms).values({
       tenantId: resolvedTenantId,
@@ -4342,8 +4342,8 @@ export class MasterDataService {
       `);
       return { id, ...input };
     } catch (err: any) {
-      console.warn("DB updateStaff error:", err.message);
-      return { id, ...input };
+      console.error("DB updateStaff error:", err.message);
+      throw err;
     }
   }
 
@@ -4354,8 +4354,8 @@ export class MasterDataService {
       await db.execute(sql`DELETE FROM public.staff WHERE (${condition}) AND tenant_id = ${requireTenantId(tenantId)}::uuid`);
       return { id, message: "Staff member deleted" };
     } catch (err: any) {
-      console.warn("DB deleteStaff error:", err.message);
-      return { id, message: "Staff member deleted" };
+      console.error("DB deleteStaff error:", err.message);
+      throw err;
     }
   }
 
@@ -4454,8 +4454,8 @@ export class MasterDataService {
       `);
       return { id, ...input };
     } catch (err: any) {
-      console.warn("DB updateQualitySpec error:", err.message);
-      return { id, ...input };
+      console.error("DB updateQualitySpec error:", err.message);
+      throw err;
     }
   }
 
@@ -4467,8 +4467,8 @@ export class MasterDataService {
       `);
       return { id, message: "Quality specification deleted" };
     } catch (err: any) {
-      console.warn("DB deleteQualitySpec error:", err.message);
-      return { id, message: "Quality specification deleted" };
+      console.error("DB deleteQualitySpec error:", err.message);
+      throw err;
     }
   }
 
@@ -4587,8 +4587,8 @@ export class MasterDataService {
       `);
       return { id, ...input };
     } catch (err: any) {
-      console.warn("DB updateLabourStandard error:", err.message);
-      return { id, ...input };
+      console.error("DB updateLabourStandard error:", err.message);
+      throw err;
     }
   }
 
@@ -4601,8 +4601,8 @@ export class MasterDataService {
       `);
       return { id, message: "Labour standard deleted" };
     } catch (err: any) {
-      console.warn("DB deleteLabourStandard error:", err.message);
-      return { id, message: "Labour standard deleted" };
+      console.error("DB deleteLabourStandard error:", err.message);
+      throw err;
     }
   }
 

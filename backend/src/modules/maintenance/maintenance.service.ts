@@ -978,7 +978,7 @@ export class MaintenanceService {
   }
 
   async saveTroubleshootingSolution(tenantId: string, input: any) {
-    const solId = input.id || `SOL-2026-${Math.floor(100 + Math.random() * 900)}`;
+    const solId = input.id || `SOL-${new Date().getFullYear()}-${randomUUID().slice(0, 6).toUpperCase()}`;
     const assetId = input.assetId || (Array.isArray(input.applicableMachines) && input.applicableMachines[0]) || "FM-001";
     const symptom = input.problemSymptom || input.symptom || "Industrial Machine Anomaly";
     const rootCause = input.rootCause || input.selectedCause || "Defect Identified & Repaired";
@@ -1308,7 +1308,7 @@ export class MaintenanceService {
       const freq = s.frequency ? s.frequency.charAt(0).toUpperCase() + s.frequency.slice(1).toLowerCase() : "Weekly";
       const dueStr = s.nextDueDate ? new Date(s.nextDueDate).toISOString().substring(0, 10) : new Date().toISOString().substring(0, 10);
       const lastCompStr = s.lastPerformedDate ? new Date(s.lastPerformedDate).toISOString().substring(0, 10) : "-";
-      const assignedTo = (s.checklistTemplate as any)?.assignedTo || "Marcus Vance (Maintenance Lead)";
+      const assignedTo = (s.checklistTemplate as any)?.assignedTo || null;
 
       return {
         id: s.scheduleCode || s.id,
@@ -1372,7 +1372,7 @@ export class MaintenanceService {
       resolvedPlantId = await resolvePlantId(requireTenantId(tenantId));
     }
 
-    const scheduleCode = `PM-SCH-${Math.floor(100 + Math.random() * 900)}`;
+    const scheduleCode = `PM-SCH-${randomUUID().slice(0, 6).toUpperCase()}`;
     const freqMap: Record<string, number> = { Daily: 1, Weekly: 7, "Bi-Weekly": 14, Monthly: 30, Quarterly: 90, Annual: 365 };
     const intervalDays = freqMap[input.frequency || "Weekly"] ?? 7;
     const nextDueDate = input.dueDate ? new Date(input.dueDate) : new Date(Date.now() + intervalDays * 86400000);
@@ -1391,7 +1391,7 @@ export class MaintenanceService {
         nextDueDate,
         status: statusValue,
         checklistTemplate: {
-          assignedTo: input.assignedTo || "Marcus Vance (Maintenance Lead)",
+          assignedTo: input.assignedTo || null,
           templateId: input.templateId || "CHK-001",
           priority: input.priority || "P2 - High",
           estimatedMinutes: 45,
@@ -1415,8 +1415,8 @@ export class MaintenanceService {
       dueNext: `${dueStr} 08:00`,
       lastCompleted: "-",
       status: schedule.status,
-      assignedTo: input.assignedTo || "Marcus Vance (Maintenance Lead)",
-      assignedTechnician: input.assignedTo || "Marcus Vance (Maintenance Lead)",
+      assignedTo: input.assignedTo || null,
+      assignedTechnician: input.assignedTo || null,
       templateId: input.templateId || "CHK-001",
       priority: input.priority || "P2 - High",
       isActive: true,
@@ -1475,7 +1475,7 @@ export class MaintenanceService {
       dueDate: dueStr,
       dueNext: `${dueStr} 08:00`,
       status: updated.status,
-      assignedTo: input.assignedTo || (updated.checklistTemplate as any)?.assignedTo || "Marcus Vance",
+      assignedTo: input.assignedTo || (updated.checklistTemplate as any)?.assignedTo || null,
       isActive: updated.isActive,
     };
   }
@@ -1546,7 +1546,7 @@ export class MaintenanceService {
       const updatedTemplate = {
         templateId: input.templateId || (existingSchedule.checklistTemplate as any)?.templateId || "CHK-001",
         templateName: input.templateName || (existingSchedule.checklistTemplate as any)?.templateName || existingSchedule.title,
-        technician: input.technician || (existingSchedule.checklistTemplate as any)?.assignedTo || "Marcus Vance",
+        technician: input.technician || (existingSchedule.checklistTemplate as any)?.assignedTo || null,
         technicianNotes: input.technicianNotes || "",
         status: executionStatus,
         executedAt: new Date().toISOString(),
@@ -1583,7 +1583,7 @@ export class MaintenanceService {
       const firstFail = failedItems[0];
       const failLabel = firstFail?.label || "PM Inspection Failure";
       const failDetail = firstFail ? `Observed: ${firstFail.actualValue ?? "FAIL"} ${firstFail.unit || ""}. Safety Spec: ${firstFail.limitText || firstFail.limit || "< Tolerable Spec"}.` : "Inspection parameter non-conformance detected.";
-      const woNum = `WO-CORR-${Math.floor(100 + Math.random() * 900)}`;
+      const woNum = `WO-CORR-${randomUUID().slice(0, 6).toUpperCase()}`;
 
       const [wo] = await db
         .insert(workOrders)
@@ -2083,7 +2083,7 @@ export class MaintenanceService {
       plantId: pId as any,
       assetId: aId as any,
       instrumentName: input.name || input.instrumentName || "Precision Instrument",
-      certificateNumber: input.certificate || input.certificateNumber || `CERT-${Math.floor(10000 + Math.random() * 90000)}`,
+      certificateNumber: input.certificate || input.certificateNumber || `CERT-${randomUUID().slice(0, 6).toUpperCase()}`,
       calibrationDate: input.lastCalibration ? new Date(input.lastCalibration) : new Date(),
       nextDueDate: input.nextDueDate ? new Date(input.nextDueDate) : new Date(Date.now() + 90 * 86400000),
       status: input.status || "VALID"
@@ -2413,7 +2413,7 @@ export class MaintenanceService {
       ? `${Math.round((completedPms / pmList.length) * 100)}%`
       : "100%";
 
-    const fullName = targetUser ? `${targetUser.firstName} ${targetUser.lastName}`.trim() : "Marcus Vance";
+    const fullName = targetUser ? `${targetUser.firstName} ${targetUser.lastName}`.trim() : null;
     const initials = targetUser
       ? `${targetUser.firstName?.[0] || 'D'}${targetUser.lastName?.[0] || 'M'}`.toUpperCase()
       : "DM";
@@ -3227,7 +3227,7 @@ export class MaintenanceService {
         .limit(1);
       const nextNum = latest?.reportCode?.startsWith("RPT-")
         ? parseInt(latest.reportCode.replace("RPT-", ""), 10) + 1
-        : Math.floor(100 + Math.random() * 900);
+        : 0;
       reportCode = `RPT-${String(nextNum).padStart(3, "0")}`;
     }
 

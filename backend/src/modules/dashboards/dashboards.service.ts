@@ -1394,13 +1394,8 @@ export class DashboardsService {
         message: `Downtime event ${id} acknowledged and marked in PostgreSQL database.`,
       };
     } catch (err: any) {
-      console.warn("[acknowledgeDowntime] Notice:", err.message);
-      return {
-        id,
-        status: "Acknowledged",
-        acknowledgedAt: new Date().toISOString(),
-        message: `Downtime event acknowledged.`,
-      };
+      console.error("[acknowledgeDowntime] Error:", err.message);
+      throw err;
     }
   }
 
@@ -7054,7 +7049,7 @@ export class DashboardsService {
     } catch (e: any) {
       return {
         overallUnitsPerHour: 0,
-        targetUnitsPerHour: 145,
+        targetUnitsPerHour: 0,
         averageProductivity: "0%",
         labourUtilization: "0%",
         hoursWorkedMTD: 0,
@@ -7319,11 +7314,8 @@ export class DashboardsService {
         message: "Shift deleted from PostgreSQL database successfully."
       };
     } catch (e: any) {
-      console.warn("Could not delete shift from public.shifts:", e.message);
-      return {
-        id,
-        message: `Could not delete shift: ${e.message}`
-      };
+      console.error("Could not delete shift from public.shifts:", e.message);
+      throw e;
     }
   }
 
@@ -7776,7 +7768,8 @@ export class DashboardsService {
         message: `QA Investigation remark attached to Hold #${id} in PostgreSQL.`
       };
     } catch (e: any) {
-      return { id, message: `QA Investigation remark attached.` };
+      console.error("addSupervisorHoldNote error:", e.message);
+      throw e;
     }
   }
 
@@ -7887,8 +7880,8 @@ export class DashboardsService {
         message: `Hold #${id} marked as SCRAPPED (DESTROYED) and inventory synced in PostgreSQL.`
       };
     } catch (e: any) {
-      console.warn("Could not scrap hold:", e.message);
-      return { id, message: `Hold #${id} scrap recorded.` };
+      console.error("Could not scrap hold:", e.message);
+      throw e;
     }
   }
 
@@ -8170,8 +8163,8 @@ export class DashboardsService {
           : `Approval Request ${id} has been Authorized in PostgreSQL.`
       };
     } catch (e: any) {
-      console.warn("Could not approve shift approval:", e.message);
-      return { id, status: "APPROVED", message: `Approval Request ${id} Authorized.` };
+      console.error("Could not approve shift approval:", e.message);
+      throw e;
     }
   }
 
@@ -8192,7 +8185,8 @@ export class DashboardsService {
         message: `Approval Request ${id} has been Rejected in PostgreSQL.`
       };
     } catch (e: any) {
-      return { id, status: "REJECTED", message: `Approval Request ${id} has been Rejected.` };
+      console.error("rejectSupervisorApproval error:", e.message);
+      throw e;
     }
   }
 
@@ -8212,7 +8206,8 @@ export class DashboardsService {
         message: `Request ${id} returned to Line Lead for technical clarification in PostgreSQL.`
       };
     } catch (e: any) {
-      return { id, status: "CLARIFICATION", message: `Request ${id} returned for clarification.` };
+      console.error("clarifySupervisorApproval error:", e.message);
+      throw e;
     }
   }
 
@@ -8256,7 +8251,8 @@ export class DashboardsService {
         message: `${updated.length} pending shift approval request(s) bulk-authorized in PostgreSQL.`
       };
     } catch (e: any) {
-      return { success: true, message: "All pending shift approval requests bulk-authorized." };
+      console.error("bulkApproveSupervisorApprovals error:", e.message);
+      throw e;
     }
   }
 
@@ -8272,7 +8268,8 @@ export class DashboardsService {
         message: `Approval Request ${id} deleted from PostgreSQL.`
       };
     } catch (e: any) {
-      return { success: true, message: `Approval Request ${id} deleted.` };
+      console.error("deleteSupervisorApproval error:", e.message);
+      throw e;
     }
   }
 
@@ -8400,11 +8397,8 @@ export class DashboardsService {
         message: `Report ${doc?.docCode || id} printed and audit-logged in PostgreSQL.`
       };
     } catch (e: any) {
-      return {
-        id,
-        printedAt,
-        message: `Report ${id} queued for print / PDF generation.`
-      };
+      console.error("printSupervisorReport error:", e.message);
+      throw e;
     }
   }
 
@@ -8579,7 +8573,7 @@ export class DashboardsService {
       };
     } catch (err) {
       console.error("[DashboardsService] Error marking notification read:", err);
-      return { id, read: true, message: "Notification marked as read." };
+      throw err;
     }
   }
 
@@ -8597,7 +8591,7 @@ export class DashboardsService {
       };
     } catch (err) {
       console.error("[DashboardsService] Error deleting notification:", err);
-      return { id, message: "Notification deleted." };
+      throw err;
     }
   }
 
@@ -8633,7 +8627,7 @@ export class DashboardsService {
       };
     } catch (err) {
       console.error("[DashboardsService] Error marking all notifications read:", err);
-      return { success: true, message: "All notifications marked as read." };
+      throw err;
     }
   }
 
@@ -8668,7 +8662,7 @@ export class DashboardsService {
       };
     } catch (err) {
       console.error("[DashboardsService] Error clearing all notifications:", err);
-      return { success: true, message: "All notifications cleared." };
+      throw err;
     }
   }
 

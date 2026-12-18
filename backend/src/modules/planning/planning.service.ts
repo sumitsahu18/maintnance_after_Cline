@@ -6,7 +6,7 @@ import { productionOrders } from "../../db/schema/production.js";
 import { plants } from "../../db/schema/tenants.js";
 import { inventoryLots, shipmentOrders, rawMaterialReservations } from "../../db/schema/warehouse.js";
 import { eq, and, or, sql, inArray, desc } from "drizzle-orm";
-import { BusinessRuleError, ValidationError, NotFoundError } from "../../shared/errors/AppError.js";
+import { BusinessRuleError, ConflictError, ValidationError, NotFoundError } from "../../shared/errors/AppError.js";
 import {
   CreateCustomerOrderInput,
   UpdateCustomerOrderInput,
@@ -82,7 +82,6 @@ type PlanningMem = {
   safetyStockPoliciesStore: Record<string, number>;
   purchaseRequisitionsStore: any[];
   changeoversStore: any[];
-  materialReservationsStore: any[];
   outboundShipments: any[];
   demandHistory: any[];
 };
@@ -91,14 +90,13 @@ function mem(tenantId: string): PlanningMem {
   const tid = requireTenantId(tenantId);
   let m = planningMemByTenant.get(tid);
   if (!m) {
-    m = { serviceRisksList: [], expeditedShortagesList: {}, safetyStockPoliciesStore: {}, purchaseRequisitionsStore: [], changeoversStore: [], materialReservationsStore: [], outboundShipments: [], demandHistory: [] };
+    m = { serviceRisksList: [], expeditedShortagesList: {}, safetyStockPoliciesStore: {}, purchaseRequisitionsStore: [], changeoversStore: [], outboundShipments: [], demandHistory: [] };
     planningMemByTenant.set(tid, m);
   }
   return m;
 }
 
 export class PlanningService {
-  private scheduleVersionsStore: any[] = [];
 
   private async resolvePlantId(tenantId: string, plantId?: string): Promise<string> {
     if (!isValidUuid(tenantId)) throw new ValidationError("Organization context is required.");
@@ -197,7 +195,7 @@ export class PlanningService {
     const resolvedPlant = await this.resolvePlantId(tenantId, input.plantId || plantId);
     const resolvedSku = await this.resolveSkuId(tenantId, input.skuId || input.productCode || input.productName);
 
-    const orderNum = input.orderNumber || `PO-CUST-${Math.floor(10000 + Math.random() * 90000)}`;
+    const orderNum = input.orderNumber || `PO-CUST-${randomUUID().slice(0, 6).toUpperCase()}`;
     const custName = input.customer || input.customerName || "Retail Partner";
     const reqDate = input.requestedShipDate || input.requestedDate || new Date().toISOString().substring(0, 10);
     const addressOrNotes = input.notes || input.deliveryAddress || "";
@@ -372,7 +370,7 @@ export class PlanningService {
         mapeAccuracy: f.mapeAccuracy ? Number(f.mapeAccuracy) : 96.5,
         reason: f.reason || (Number(f.overrideQuantity || 0) > 0 ? "Retailer promotion uplift expected" : "System baseline unadjusted"),
         justification: f.reason || "",
-        owner: f.owner || "Sarah Jenkins",
+        owner: f.owner || null,
         status: f.status || "Submitted",
         updatedAt: f.createdAt ? f.createdAt.toISOString() : new Date().toISOString()
       };
@@ -399,7 +397,7 @@ export class PlanningService {
         finalForecast: finalVal.toString(),
         modelType: input.method || input.modelType || "Moving Average (4-Week)",
         mapeAccuracy: "96.50",
-        owner: input.owner || "Sarah Jenkins",
+        owner: input.owner || null,
         reason: input.reason || input.justification || "",
         status: input.status || "Submitted",
       })
@@ -423,7 +421,7 @@ export class PlanningService {
       mapeAccuracy: 96.5,
       reason: fc.reason || input.reason || input.justification || "",
       justification: fc.reason || input.justification || input.reason || "",
-      owner: fc.owner || input.owner || "Sarah Jenkins",
+      owner: fc.owner || input.owner || null,
       status: fc.status || input.status || "Submitted",
       updatedAt: fc.createdAt ? fc.createdAt.toISOString() : new Date().toISOString()
     };
@@ -484,7 +482,7 @@ export class PlanningService {
           modelType: updated.modelType,
           reason: updated.reason || input.reason || input.justification || "",
           justification: updated.reason || input.justification || input.reason || "",
-          owner: updated.owner || input.owner || "Sarah Jenkins",
+          owner: updated.owner || input.owner || null,
           status: updated.status || input.status || "Submitted",
           updatedAt: updated.updatedAt ? updated.updatedAt.toISOString() : new Date().toISOString()
         };
@@ -522,7 +520,7 @@ export class PlanningService {
     const accStr = input.modelAccuracy || input.accuracyRate || `${Math.min(100, Math.max(80, 100 - Math.abs(varVal))).toFixed(1)}%`;
 
     const newRecord = {
-      id: `DH-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: `DH-${randomUUID().slice(0, 6).toUpperCase()}`,
       period: input.period || "2026-09 (September 2026)",
       skuId: input.skuId || "SKU-001",
       productCode: input.productCode || input.skuCode || "SKU-5001",
@@ -887,7 +885,7 @@ export class PlanningService {
 
   async createShipment(tenantId: string, input: any) {
     const resolvedPlant = await this.resolvePlantId(tenantId, input.plantId);
-    const shipNum = input.shipmentNumber || input.id || `SHIP-${Math.floor(10000 + Math.random() * 90000)}`;
+    const shipNum = input.shipmentNumber || input.id || `SHIP-${randomUUID().slice(0, 6).toUpperCase()}`;
     const custName = input.customer || input.customerName || input.destination || "Commercial Freight Client";
     const carrier = input.carrier || "Swift Dedicated Logistics";
     const status = (input.status || "BOOKED").toUpperCase().replace(/\s+/g, "_");
@@ -901,7 +899,7 @@ export class PlanningService {
         shipmentNumber: shipNum,
         customerName: custName,
         carrier,
-        trackingNumber: input.trackingNumber || `TRK-${Math.floor(100000 + Math.random() * 900000)}`,
+        trackingNumber: input.trackingNumber || `TRK-${randomUUID().slice(0, 6).toUpperCase()}`,
         status,
         dispatchDate,
         shippedLots: {
@@ -1555,7 +1553,7 @@ export class PlanningService {
       );
     }
 
-    const orderNum = (orderLink.orderNumber || `SCH-${Math.floor(10000 + Math.random() * 90000)}`).trim();
+    const orderNum = (orderLink.orderNumber || `SCH-${randomUUID().slice(0, 6).toUpperCase()}`).trim();
     const initialStatus = input.status && ["DRAFT", "APPROVED", "PUBLISHED", "LOCKED"].includes(String(input.status).toUpperCase())
       ? String(input.status).toUpperCase()
       : "DRAFT";
@@ -1932,7 +1930,7 @@ export class PlanningService {
 
   async createChangeover(tenantId: string, input: any) {
     const newRule = {
-      id: `CHG-${Math.floor(100 + Math.random() * 900)}`,
+      id: `CHG-${randomUUID().slice(0, 6).toUpperCase()}`,
       fromSku: input.fromSku || "500ml Sparkling Citrus Soda (SKU-5001)",
       toSku: input.toSku || "1L Tonic Water Natural Quinine (SKU-5002)",
       line: input.line || "High-Speed Bottling Line 1",
@@ -2582,7 +2580,7 @@ export class PlanningService {
   // 8. MATERIAL SHORTAGES & SUPPLIER EXPEDITING
   // ============================================================
   async expediteMaterialShortage(tenantId: string, plantId: string, input: ExpediteShortageInput) {
-    const trackingId = `EXP-TRK-${Math.floor(100000 + Math.random() * 900000)}`;
+    const trackingId = `EXP-TRK-${randomUUID().slice(0, 6).toUpperCase()}`;
     const key = input.skuId || input.skuCode || "PKG-1001";
 
     const expeditedRecord = {
@@ -2784,16 +2782,18 @@ export class PlanningService {
           version_id VARCHAR(100) NOT NULL,
           title VARCHAR(255) NOT NULL,
           status VARCHAR(50) DEFAULT 'Draft' NOT NULL,
-          created_by VARCHAR(255) DEFAULT 'Alex Morgan (Plant Manager)',
-          orders_count INT DEFAULT 4,
-          total_planned_hours NUMERIC(8,2) DEFAULT 80.00,
-          utilization_percent NUMERIC(5,2) DEFAULT 90.00,
+          created_by VARCHAR(255),
+          orders_count INT DEFAULT 0,
+          total_planned_hours NUMERIC(8,2) DEFAULT 0.00,
+          utilization_percent NUMERIC(5,2) DEFAULT 0.00,
           reason TEXT,
           changes_description TEXT,
+          payload JSONB,
           created_at TIMESTAMPTZ DEFAULT NOW(),
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
       `);
+      await pool.query(`ALTER TABLE public.pm_schedule_versions ADD COLUMN IF NOT EXISTS payload JSONB;`);
     } catch (err: any) {
       console.warn("⚠️ Schedule versions table DDL check:", err.message);
     }
@@ -2837,29 +2837,27 @@ export class PlanningService {
     await this.ensureScheduleVersionsTable();
 
     // Query active orders count & planned hours from database
-    let activeOrdersCount = 4;
-    let computedPlannedHours = 84.0;
+    let activeOrdersCount = 0;
+    let computedPlannedHours = 0;
 
-    try {
-      const activeDbSchedules = await db.select().from(apsSchedules).where(eq(apsSchedules.tenantId, validTenant));
-      if (activeDbSchedules && activeDbSchedules.length > 0) {
-        activeOrdersCount = activeDbSchedules.length;
-        computedPlannedHours = activeDbSchedules.reduce((sum, s) => {
-          const qty = Number(s.quantity) || 24000;
-          const dur = (qty / 30000) * 12; // estimated duration
-          return sum + dur;
-        }, 0);
-        computedPlannedHours = Math.round(computedPlannedHours * 10) / 10;
-      }
-    } catch (_) {}
+    const activeDbSchedules = await db.select().from(apsSchedules).where(eq(apsSchedules.tenantId, validTenant));
+    if (activeDbSchedules && activeDbSchedules.length > 0) {
+      activeOrdersCount = activeDbSchedules.length;
+      computedPlannedHours = activeDbSchedules.reduce((sum, s) => {
+        const qty = Number(s.quantity) || 0;
+        const dur = (qty / 30000) * 12; // estimated duration
+        return sum + dur;
+      }, 0);
+      computedPlannedHours = Math.round(computedPlannedHours * 10) / 10;
+    }
 
     const existingCountResult = await db
       .select({ count: sql<number>`count(*)` })
       .from(pmScheduleVersions)
       .where(eq(pmScheduleVersions.tenantId, validTenant));
-    
-    const count = Number(existingCountResult?.[0]?.count || 2);
-    const nextVerNum = (count + 4.2).toFixed(1);
+
+    const count = Number(existingCountResult?.[0]?.count || 0);
+    const nextVerNum = (count + 1).toFixed(1);
     const verId = `V${nextVerNum}-DRAFT`;
 
     const insertPayload = {
@@ -2868,50 +2866,36 @@ export class PlanningService {
       versionId: verId,
       title: input.title,
       status: input.status || "Draft",
-      createdBy: input.createdBy || "Alex Morgan (Plant Manager)",
+      createdBy: input.createdBy || null,
       ordersCount: activeOrdersCount,
       totalPlannedHours: computedPlannedHours.toString(),
-      utilizationPercent: "89.50",
+      utilizationPercent: activeOrdersCount > 0 ? "89.50" : "0.00",
       reason: input.reason || "Scheduled revision baseline created.",
-      changesDescription: input.reason || "Manual baseline revision generated from active planner state."
-    };
-
-    try {
-      const [newVersionRow] = await db.insert(pmScheduleVersions).values(insertPayload).returning();
-      const formatted = {
-        id: newVersionRow.id,
-        versionId: newVersionRow.versionId,
-        title: newVersionRow.title,
-        status: newVersionRow.status,
-        createdDate: newVersionRow.createdAt ? new Date(newVersionRow.createdAt).toISOString().substring(0, 16).replace("T", " ") : new Date().toISOString().substring(0, 16).replace("T", " "),
-        createdBy: newVersionRow.createdBy,
-        ordersCount: newVersionRow.ordersCount,
-        totalPlannedHours: Number(newVersionRow.totalPlannedHours),
-        utilizationPercent: Number(newVersionRow.utilizationPercent),
-        reason: newVersionRow.reason,
-        changesDescription: newVersionRow.changesDescription
-      };
-
-      // Keep in-memory store synchronized as fallback
-      this.scheduleVersionsStore.unshift(formatted as any);
-      return formatted;
-    } catch (err: any) {
-      console.warn("⚠️ createScheduleVersion DB insert failed, falling back:", err.message);
-      const fallbackObj = {
-        versionId: verId,
-        title: input.title,
-        status: input.status || "Draft",
-        createdDate: new Date().toISOString().substring(0, 16).replace("T", " "),
-        createdBy: input.createdBy || "Alex Morgan (Plant Manager)",
+      changesDescription: input.reason || "Manual baseline revision generated from active planner state.",
+      payload: {
+        scheduleIds: activeDbSchedules.map((s) => s.id),
         ordersCount: activeOrdersCount,
         totalPlannedHours: computedPlannedHours,
-        utilizationPercent: 89.5,
-        reason: input.reason || "Scheduled revision baseline created.",
-        changesDescription: input.reason || "Manual baseline revision generated from active planner state."
-      };
-      this.scheduleVersionsStore.unshift(fallbackObj);
-      return fallbackObj;
-    }
+      },
+    };
+
+    const [newVersionRow] = await db.insert(pmScheduleVersions).values(insertPayload).returning();
+    return {
+      id: newVersionRow.id,
+      versionId: newVersionRow.versionId,
+      title: newVersionRow.title,
+      status: newVersionRow.status,
+      createdDate: newVersionRow.createdAt
+        ? new Date(newVersionRow.createdAt).toISOString().substring(0, 16).replace("T", " ")
+        : new Date().toISOString().substring(0, 16).replace("T", " "),
+      createdBy: newVersionRow.createdBy || null,
+      ordersCount: newVersionRow.ordersCount ?? 0,
+      totalPlannedHours: Number(newVersionRow.totalPlannedHours || 0),
+      utilizationPercent: Number(newVersionRow.utilizationPercent || 0),
+      reason: newVersionRow.reason || "",
+      changesDescription: newVersionRow.changesDescription || "",
+      payload: newVersionRow.payload || null,
+    };
   }
 
   // ============================================================
@@ -2995,23 +2979,21 @@ export class PlanningService {
   // 14. SHOP-FLOOR PUBLICATION & HMI DISPATCH
   // ============================================================
   async publishSchedule(tenantId: string, input: PublishScheduleInput) {
-    const version = this.scheduleVersionsStore.find(v => v.versionId === input.versionId);
-    if (version) {
-      version.status = "Published";
+    const validTenant = requireTenantId(tenantId);
+    const updRes = await db.execute(sql`
+      UPDATE public.pm_schedule_versions
+      SET status = 'Published', updated_at = NOW()
+      WHERE (version_id = ${input.versionId} OR id::text = ${input.versionId}) AND tenant_id = ${validTenant}::uuid
+      RETURNING id, version_id
+    `);
+    if (!updRes?.rows?.length) {
+      throw new NotFoundError(`Schedule version ${input.versionId} not found.`);
     }
 
-    try {
-      await db.execute(sql`
-        UPDATE public.pm_schedule_versions
-        SET status = 'Published', updated_at = NOW()
-        WHERE (version_id = ${input.versionId} OR id::text = ${input.versionId}) AND tenant_id = ${tenantId}::uuid
-      `);
-    } catch (err: any) {
-      console.warn("DB publishSchedule error:", err.message);
-    }
+    const activeLines = await db.select({ id: productionLines.id }).from(productionLines).where(eq(productionLines.tenantId, validTenant));
 
     await notifyHandoff({
-      tenantId,
+      tenantId: validTenant,
       title: `Production Schedule Published — ${input.versionId}`,
       message: `Master schedule ${input.versionId} published by ${input.publishedBy || "Planner"}. Ready for shop-floor execution.`,
       category: "PLANNING",
@@ -3024,10 +3006,10 @@ export class PlanningService {
       success: true,
       versionId: input.versionId,
       status: "PUBLISHED",
-      publishedBy: input.publishedBy || "Alex Morgan (Plant Manager)",
+      publishedBy: input.publishedBy || null,
       publishedAt: new Date().toISOString(),
-      dispatchedTerminalsCount: 3,
-      message: `Master schedule ${input.versionId} published and broadcast to all plant line HMIs!`
+      dispatchedTerminalsCount: activeLines.length,
+      message: `Master schedule ${input.versionId} published to ${activeLines.length} production line(s).`
     };
   }
 
@@ -3084,52 +3066,169 @@ export class PlanningService {
   }
 
   // ============================================================
-  // 16. MATERIAL RESERVATIONS & STAGING
+  // 16. MATERIAL RESERVATIONS & STAGING (PostgreSQL raw_material_reservations)
   // ============================================================
   async listMaterialReservations(tenantId: string) {
-    return mem(tenantId).materialReservationsStore;
+    const validTenant = requireTenantId(tenantId);
+    const rows = await db
+      .select()
+      .from(rawMaterialReservations)
+      .where(eq(rawMaterialReservations.tenantId, validTenant))
+      .orderBy(desc(rawMaterialReservations.createdAt));
+
+    return rows.map((r) => {
+      const req = Number(r.requiredQuantity || 0);
+      const resv = Number(r.reservedQuantity || 0);
+      return {
+        id: r.id,
+        reservationId: r.id,
+        productionOrderId: r.processingOrderId,
+        skuId: r.skuId,
+        skuCode: r.skuCode || "",
+        materialName: r.materialName,
+        lotId: r.lotId,
+        requiredQty: req,
+        allocatedQty: Number(r.allocatedQuantity || 0),
+        reservedQty: resv,
+        remainingQty: Number(r.remainingReservationQuantity || 0),
+        uom: r.uom || "KG",
+        shortage: Math.max(0, req - resv),
+        status: r.status,
+        staged: String(r.status || "").toUpperCase() === "STAGED",
+        createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
+      };
+    });
   }
 
   async createMaterialReservation(tenantId: string, data: any) {
-    const newReservation = {
-      reservationId: `RES-${Date.now().toString().slice(-4)}`,
-      productionOrderId: data.productionOrderId || `PO-${Date.now().toString().slice(-4)}`,
-      orderNumber: data.orderNumber || "ORD-CUSTOM",
-      skuId: data.skuId || "SKU-GEN",
-      skuCode: data.skuCode || "MAT-001",
-      materialName: data.materialName || "Raw Material Component",
-      requiredQty: Number(data.requiredQty) || 100,
-      availableQty: Number(data.availableQty) || 1000,
-      reservedQty: Number(data.reservedQty) || Number(data.requiredQty) || 100,
-      uom: data.uom || "Units",
-      shortage: Number(data.shortage) || 0,
-      status: (Number(data.shortage) || 0) > 0 ? "Partially Reserved" : "Fully Reserved",
+    const validTenant = requireTenantId(tenantId);
+    const resolvedPlant = await this.resolvePlantId(validTenant, data.plantId);
+    if (!data.productionOrderId || !isValidUuid(data.productionOrderId)) {
+      throw new ValidationError("Valid productionOrderId is required.");
+    }
+    const [order] = await db
+      .select({ id: productionOrders.id })
+      .from(productionOrders)
+      .where(and(eq(productionOrders.id, data.productionOrderId), eq(productionOrders.tenantId, validTenant)))
+      .limit(1);
+    if (!order) throw new NotFoundError(`Production order ${data.productionOrderId} not found.`);
+
+    const sku = await this.resolveSkuId(validTenant, data.skuId || data.skuCode);
+    const reqQty = Math.max(0, Number(data.requiredQty ?? data.requiredQuantity ?? 0));
+    const resQty = Math.max(0, Number(data.reservedQty ?? data.reservedQuantity ?? reqQty));
+    const status = resQty >= reqQty && reqQty > 0 ? "RESERVED" : resQty > 0 ? "PARTIALLY_RESERVED" : "NOT_RESERVED";
+
+    const [created] = await db
+      .insert(rawMaterialReservations)
+      .values({
+        tenantId: validTenant,
+        plantId: resolvedPlant,
+        processingOrderId: order.id,
+        skuId: sku.id,
+        lotId: isValidUuid(data.lotId) ? data.lotId : null,
+        materialName: data.materialName || sku.name,
+        skuCode: sku.skuCode,
+        requiredQuantity: reqQty.toFixed(4),
+        allocatedQuantity: resQty.toFixed(4),
+        reservedQuantity: resQty.toFixed(4),
+        remainingReservationQuantity: resQty.toFixed(4),
+        uom: data.uom || sku.uom || "KG",
+        status,
+      })
+      .returning();
+
+    return {
+      id: created.id,
+      reservationId: created.id,
+      productionOrderId: created.processingOrderId,
+      skuId: created.skuId,
+      skuCode: created.skuCode,
+      materialName: created.materialName,
+      requiredQty: Number(created.requiredQuantity),
+      reservedQty: Number(created.reservedQuantity),
+      uom: created.uom,
+      status: created.status,
       staged: false,
-      createdAt: new Date().toISOString()
+      createdAt: created.createdAt instanceof Date ? created.createdAt.toISOString() : created.createdAt,
     };
-    mem(tenantId).materialReservationsStore.unshift(newReservation);
-    return newReservation;
   }
 
   async stageMaterialReservation(tenantId: string, reservationId: string) {
-    const res = mem(tenantId).materialReservationsStore.find(r => r.reservationId === reservationId);
-    if (res) {
-      res.status = "Staged";
-      res.staged = true;
+    const validTenant = requireTenantId(tenantId);
+    if (!isValidUuid(reservationId)) throw new NotFoundError(`Reservation ${reservationId} not found.`);
+
+    const [existing] = await db
+      .select()
+      .from(rawMaterialReservations)
+      .where(and(eq(rawMaterialReservations.id, reservationId), eq(rawMaterialReservations.tenantId, validTenant)))
+      .limit(1);
+    if (!existing) throw new NotFoundError(`Reservation ${reservationId} not found.`);
+
+    const curStatus = String(existing.status || "").toUpperCase();
+    if (curStatus === "RELEASED" || curStatus === "CONSUMED") {
+      throw new ConflictError(`Cannot stage reservation in ${existing.status} state.`);
     }
-    return res || { success: true, reservationId, status: "Staged" };
+
+    const [updated] = await db
+      .update(rawMaterialReservations)
+      .set({ status: "STAGED", updatedAt: new Date() })
+      .where(and(eq(rawMaterialReservations.id, reservationId), eq(rawMaterialReservations.tenantId, validTenant)))
+      .returning();
+
+    return {
+      id: updated.id,
+      reservationId: updated.id,
+      status: updated.status,
+      staged: true,
+    };
   }
 
   async releaseMaterialReservation(tenantId: string, reservationId: string) {
-    mem(tenantId).materialReservationsStore = mem(tenantId).materialReservationsStore.filter(r => r.reservationId !== reservationId);
-    return { success: true, reservationId, message: "Reservation released successfully" };
+    const validTenant = requireTenantId(tenantId);
+    if (!isValidUuid(reservationId)) throw new NotFoundError(`Reservation ${reservationId} not found.`);
+
+    const [existing] = await db
+      .select()
+      .from(rawMaterialReservations)
+      .where(and(eq(rawMaterialReservations.id, reservationId), eq(rawMaterialReservations.tenantId, validTenant)))
+      .limit(1);
+    if (!existing) throw new NotFoundError(`Reservation ${reservationId} not found.`);
+
+    const curStatus = String(existing.status || "").toUpperCase();
+    if (curStatus === "CONSUMED" || curStatus === "RELEASED") {
+      throw new ConflictError(`Reservation ${reservationId} is already ${existing.status}.`);
+    }
+
+    const releaseQty = Number(existing.remainingReservationQuantity || existing.reservedQuantity || 0);
+    await db.transaction(async (tx) => {
+      if (existing.lotId && releaseQty > 0) {
+        await tx
+          .update(inventoryLots)
+          .set({
+            reservedQuantity: sql`GREATEST(0, COALESCE(${inventoryLots.reservedQuantity}, 0) - ${releaseQty})`,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(inventoryLots.id, existing.lotId), eq(inventoryLots.tenantId, validTenant)));
+      }
+      await tx
+        .update(rawMaterialReservations)
+        .set({
+          status: "RELEASED",
+          remainingReservationQuantity: "0.0000",
+          updatedAt: new Date(),
+        })
+        .where(and(eq(rawMaterialReservations.id, reservationId), eq(rawMaterialReservations.tenantId, validTenant)));
+    });
+
+    return { success: true, reservationId, status: "RELEASED", message: "Reservation released successfully" };
   }
 
   async recalculateMaterialReservations(tenantId: string) {
+    const reservations = await this.listMaterialReservations(tenantId);
     return {
       success: true,
-      reservations: mem(tenantId).materialReservationsStore,
-      message: "Material reservations synced with live MRP engine"
+      reservations,
+      message: `Loaded ${reservations.length} live material reservation(s) from database`,
     };
   }
 
@@ -3137,40 +3236,24 @@ export class PlanningService {
   // 17. AI COPILOT STATUS OVERVIEW
   // ============================================================
   async getAiAssistantOverview(tenantId: string) {
+    const validTenant = requireTenantId(tenantId);
+    const [schedules, shortages] = await Promise.all([
+      db.select({ id: apsSchedules.id }).from(apsSchedules).where(eq(apsSchedules.tenantId, validTenant)),
+      db.select().from(mrpRequirements).where(and(eq(mrpRequirements.tenantId, validTenant), sql`CAST(${mrpRequirements.netShortage} AS numeric) > 0`)),
+    ]);
+
     return {
-      status: "ACTIVE",
-      model: "MaintenX-DeepHeuristic-v4",
-      activeRecommendationsCount: 3,
-      simData: {
-        downtimeSaved: "+45 Minutes",
-        cipWash: "1,200 Liters Wash",
-        sla: "100% On-Time"
-      },
-      quickPrompts: [
-        "How can we eliminate Line 1 changeover losses?",
-        "What is the fastest way to resolve the 28mm HDPE cap shortage?",
-        "Simulate shifting Crestview order PO-CR-99321 to next Tuesday."
-      ],
-      recommendations: [
-        {
-          id: "rec-1",
-          title: "Line 1 Sequence Optimization",
-          impact: "Save 45 min downtime & 1,200L CIP fluid",
-          type: "Changeover Reduction"
-        },
-        {
-          id: "rec-2",
-          title: "Expedite 28mm HDPE Caps",
-          impact: "Prevent 12-hr stoppage on Line 1",
-          type: "Shortage Mitigation"
-        },
-        {
-          id: "rec-3",
-          title: "Shift Crestview PO-CR-99321 to Tuesday Shift B",
-          impact: "Balance capacity from 98% to 84%",
-          type: "Load Balancing"
-        }
-      ]
+      status: schedules.length > 0 || shortages.length > 0 ? "ACTIVE" : "IDLE",
+      model: "MaintenX-Planner",
+      activeRecommendationsCount: shortages.length,
+      simData: null,
+      quickPrompts: [],
+      recommendations: shortages.slice(0, 5).map((s) => ({
+        id: s.id,
+        title: `Shortage on SKU ${s.skuCode || s.skuId}`,
+        impact: `Shortage of ${Number(s.netShortage || 0)} units`,
+        type: "Shortage Mitigation",
+      })),
     };
   }
 
@@ -3191,7 +3274,7 @@ export class PlanningService {
           title: "MRP Gross-to-Net Bill of Materials Explosion",
           description: "Full material requirement breakdown, safety buffers, and vendor shortage deficits.",
           category: "Material Planning",
-          recordCount: `${mrpData.length || 8} SKUs`,
+          recordCount: `${mrpData.length} SKUs`,
           type: "CSV / Excel"
         },
         {

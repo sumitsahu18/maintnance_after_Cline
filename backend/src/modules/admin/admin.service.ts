@@ -58,7 +58,7 @@ let inMemoryInvitations: InvitationRecord[] = [
     email: "clara.oswald@flowstate.io",
     role: "Quality Analyst",
     department: "Quality",
-    invitedBy: "Sarah Jenkins",
+    invitedBy: "",
     sentDate: "2026-08-30",
     status: "Pending",
   },
@@ -68,7 +68,7 @@ let inMemoryInvitations: InvitationRecord[] = [
     email: "james.holden@flowstate.io",
     role: "Controls Engineer",
     department: "Maintenance",
-    invitedBy: "Sarah Jenkins",
+    invitedBy: "",
     sentDate: "2026-08-31",
     status: "Pending",
   },
@@ -823,7 +823,7 @@ export class AdminService {
       throw new ConflictError(`Active invitation already exists for ${email}.`);
     }
 
-    const newId = `INV-${Math.floor(100 + Math.random() * 900)}`;
+    const newId = `INV-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const sentDate = new Date().toISOString().substring(0, 10);
 
     const memInvite: InvitationRecord = {
@@ -832,7 +832,7 @@ export class AdminService {
       email,
       role: input.role || "Quality Analyst",
       department: input.department || "Quality",
-      invitedBy: input.invitedBy || "Sarah Jenkins",
+      invitedBy: input.invitedBy || "",
       sentDate,
       status: "Pending",
     };
@@ -844,7 +844,7 @@ export class AdminService {
           email,
           role: input.role || "Quality Analyst",
           department: input.department || "Quality",
-          invitedBy: input.invitedBy || "Sarah Jenkins",
+          invitedBy: input.invitedBy || "",
           sentDate,
           status: "Pending",
         })
@@ -2085,7 +2085,7 @@ export class AdminService {
     } catch (err: any) {
       console.warn("scanDataHealth DB error:", err.message);
       return {
-        summary: { completeness: 98.4, totalAnomalies: 0, missingCount: 0, duplicatesCount: 0, staleCount: 0, invalidReferencesCount: 0, brokenRelationshipsCount: 0, autoFixRules: 12, integrityTarget: 100 },
+        summary: { completeness: null, totalAnomalies: 0, missingCount: 0, duplicatesCount: 0, staleCount: 0, invalidReferencesCount: 0, brokenRelationshipsCount: 0, autoFixRules: 0, integrityTarget: 100 },
         missingData: [], duplicates: [], staleRecords: [], invalidReferences: [], brokenRelationships: []
       };
     }
@@ -2395,7 +2395,7 @@ export class AdminService {
 
       logs = dbLogs.map((item, idx) => {
         const u = userList.find((usr) => usr.id === item.userId);
-        const userName = u ? `${u.firstName} ${u.lastName}` : "Sarah Jenkins";
+        const userName = u ? `${u.firstName} ${u.lastName}` : null;
         return {
           auditId: `AUD-${item.id.substring(0, 4).toUpperCase() || (3600 + idx)}`,
           id: item.id,
@@ -2439,7 +2439,7 @@ export class AdminService {
         tenantId: effectiveTenantId as any,
         action: (data.action || "CREATE").toUpperCase(),
         entityType: data.entityType || "General",
-        entityId: data.entityId || `REC-${Math.floor(1000 + Math.random() * 9000)}`,
+        entityId: data.entityId || `REC-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         oldValues: data.oldValue || null,
         newValues: data.newValue || null,
         userAgent: data.notes || "Master Data Transaction",
@@ -2521,7 +2521,7 @@ export class AdminService {
   }
 
   async createRemediationLog(tenantId: string | undefined, data: any) {
-    const id = data.id || `REM-${Math.floor(810 + Math.random() * 900)}`;
+    const id = data.id || `REM-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const rule = data.rule || "Automated Data Health Heuristic";
     const affectedTable = data.affectedTable || data.targetTable || "Item Master";
     const recordsHealed = Number(data.recordsHealed) || 1;
@@ -2562,7 +2562,7 @@ export class AdminService {
   }
 
   async executeRemediationEngine(tenantId?: string) {
-    const newRemId = `REM-${Math.floor(810 + Math.random() * 900)}`;
+    const newRemId = `REM-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const nowTime = formatAuditTime(new Date());
     try {
       await db.execute(sql`
@@ -2645,7 +2645,7 @@ export class AdminService {
   }
 
   async createMigrationBatch(tenantId: string | undefined, data: any) {
-    const batchId = data.id || `RUN-${new Date().toISOString().substring(0, 10).replace(/-/g, "")}-${Math.floor(10 + Math.random() * 90)}`;
+    const batchId = data.id || `RUN-${new Date().toISOString().substring(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     const newRecord = {
       id: batchId,
       tenantId: tenantId || null,
@@ -2701,7 +2701,7 @@ export class AdminService {
 
   async executeMigrationBatch(tenantId: string | undefined, batchData: any) {
     let activeTenantId = tenantId;
-    const batchRunId = `RUN-${new Date().toISOString().substring(0, 10).replace(/-/g, "")}-${Math.floor(10 + Math.random() * 90)}`;
+    const batchRunId = `RUN-${new Date().toISOString().substring(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     try {
       if (!activeTenantId) {
         const [demoTenant] = await db.select().from(tenants).limit(1);
@@ -2712,7 +2712,7 @@ export class AdminService {
         for (const item of batchData.records) {
           await db.insert(skus).values({
             tenantId: activeTenantId,
-            skuCode: item.skuCode || `SKU-MIG-${Math.floor(1000 + Math.random() * 9000)}`,
+            skuCode: item.skuCode || `SKU-MIG-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
             name: item.name || "Migrated SKU",
             category: item.category ? item.category.toUpperCase().replace(/\s+/g, "_") : "FINISHED_GOODS",
             uom: item.uom || "Units",
@@ -2855,7 +2855,7 @@ export class AdminService {
   }
 
   async createSystemReport(tenantId: string | undefined, data: any) {
-    const reportId = data.id || `REP-${new Date().toISOString().substring(0, 10)}-${Math.floor(10 + Math.random() * 90)}`;
+    const reportId = data.id || `REP-${new Date().toISOString().substring(0, 10)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     const newReport = {
       id: reportId,
       tenantId: tenantId || null,
@@ -2868,7 +2868,7 @@ export class AdminService {
       tier: data.tier || "ENTERPRISE TIER ACTIVE",
       edgeHealth: data.edgeHealth || "99.99% HEALTH",
       status: data.status || "PUBLISHED",
-      generatedBy: data.generatedBy || "Sarah Jenkins",
+      generatedBy: data.generatedBy || null,
       metrics: data.metrics || {},
     };
 
@@ -2913,7 +2913,7 @@ export class AdminService {
 
   async exportSystemReport(tenantId?: string) {
     const reports = await this.getSystemReports(tenantId);
-    const newReportId = `REP-${new Date().toISOString().substring(0, 10)}-${Math.floor(10 + Math.random() * 90)}`;
+    const newReportId = `REP-${new Date().toISOString().substring(0, 10)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     try {
       let activeTenantId = tenantId;
       if (!activeTenantId) {
@@ -2933,7 +2933,7 @@ export class AdminService {
         tier: reports.tenantTier,
         edgeHealth: reports.edgeTelemetryHealth,
         status: "AUDITED",
-        generatedBy: "Sarah Jenkins",
+        generatedBy: null,
         metrics: reports,
       }).onConflictDoNothing();
 
@@ -3130,7 +3130,7 @@ export class AdminService {
   async syncERP(tenantId?: string) {
     if (!isUuidString(tenantId)) throw new ValidationError("Authenticated organization is required.");
     const newEventId = `ERP-EVT-${Date.now().toString().slice(-4)}`;
-    const randomCount = Math.floor(100 + Math.random() * 80).toString();
+    const randomCount = "0";
     await db.execute(sql`
       UPDATE public.erp_connector_config
       SET sync_status = 'Synchronized (Just now)', updated_at = NOW()
@@ -3303,7 +3303,7 @@ export class AdminService {
   async createApiKey(tenantId: string | undefined, input: any) {
     const rawId = input.id || `KEY-0${Date.now().toString().slice(-3)}`;
     const nameVal = input.name || "Enterprise Integration Key";
-    const keyVal = `mfg_live_${Math.floor(1000 + Math.random() * 9000)}••••••••••••••••`;
+    const keyVal = `mfg_live_${crypto.randomUUID().slice(0, 8)}••••••••••••••••`;
     const rateVal = input.rateLimit || "500 req/min";
     const statVal = input.status || "Active";
 

@@ -64,7 +64,7 @@ import {
   Globe,
   Shuffle
 } from "lucide-react";
-import { getNavigationSection, NAVIGATION_SECTIONS, useRole } from "../../context/RoleContext";
+import { getNavigationSection, NAVIGATION_SECTIONS, TAB_GROUPS, useRole } from "../../context/RoleContext";
 import { useApp } from "../../context/AppContext";
 import { useCMMS } from "../../context/CMMSContext";
 import { useExceptions } from "../../context/ExceptionContext";
@@ -351,6 +351,29 @@ export function Sidebar() {
       }
     });
   }, [location.pathname, currentRole?.id, NAVIGATION_CONFIG]);
+
+  const isNavItemActive = (item, routerIsActive) => {
+    if (routerIsActive) return true;
+    const roleGroups = TAB_GROUPS[currentRole?.id] || [];
+    const matchedGroup = roleGroups.find((g) => g.tabs.some((t) => t.path === item.path));
+    if (
+      matchedGroup &&
+      matchedGroup.tabs.some(
+        (t) => location.pathname === t.path || location.pathname.startsWith(t.path + "/")
+      )
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(item.activePrefixes) &&
+      item.activePrefixes.some(
+        (p) => location.pathname === p || location.pathname.startsWith(p + "/")
+      )
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   const navItemStyle = ({ isActive }) => ({
     display: "flex",
@@ -955,14 +978,23 @@ export function Sidebar() {
 
                       const IconComp = iconMap[item.icon] || LayoutDashboard;
                       return (
-                        <NavLink key={item.path} to={item.path} end style={navItemStyle} title={item.label}>
-                          {({ isActive }) => (
-                            <>
-                              <IconComp size={18} color={isActive ? "#1A0F02" : "currentColor"} style={{ flexShrink: 0 }} />
-                              {!isCollapsed && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.label}</span>}
-                              {!isCollapsed && renderBadge(item.label)}
-                            </>
-                          )}
+                        <NavLink
+                          key={item.path}
+                          to={item.path}
+                          end
+                          style={({ isActive }) => navItemStyle({ isActive: isNavItemActive(item, isActive) })}
+                          title={item.label}
+                        >
+                          {({ isActive }) => {
+                            const active = isNavItemActive(item, isActive);
+                            return (
+                              <>
+                                <IconComp size={18} color={active ? "#1A0F02" : "currentColor"} style={{ flexShrink: 0 }} />
+                                {!isCollapsed && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.label}</span>}
+                                {!isCollapsed && renderBadge(item.label)}
+                              </>
+                            );
+                          }}
                         </NavLink>
                       );
                     })}

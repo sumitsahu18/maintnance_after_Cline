@@ -8,6 +8,7 @@ import { GlobalSearchModal } from "../common/GlobalSearchModal";
 import { QRModal } from "../common/QRModal";
 import { QuickActionDrawer } from "../common/QuickActionDrawer";
 import { ErrorBoundary } from "../common/ErrorBoundary";
+import { PageTabs } from "../common/PageTabs";
 import { useApp } from "../../context/AppContext";
 import { useRole } from "../../context/RoleContext";
 import { CheckCircle2, AlertTriangle, AlertOctagon, Info, X } from "lucide-react";
@@ -83,6 +84,7 @@ export function AppLayout() {
           {/* Dynamic Page Content wrapper */}
           <main className="page-content-wrapper" style={{ flex: 1, minWidth: 0, width: "100%", height: "100%", overflowY: "auto", overflowX: "hidden" }}>
             <ErrorBoundary>
+              <PageTabs />
               <Outlet />
             </ErrorBoundary>
           </main>

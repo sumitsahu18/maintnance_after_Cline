@@ -401,11 +401,11 @@ Author: ${authorName}
           <StatCard title="Quality holds" value={activeQualityHolds} icon={AlertTriangle} color={activeQualityHolds > 0 ? "#DC2626" : "#059669"} />
         </div>
 
-        <div onClick={() => navigate("/maintenance/work-orders")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
+        <div onClick={() => navigate("/executive/finance/machine")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
           <StatCard title="Active maintenance issues" value={activeMaintenanceIssues} icon={Wrench} color={activeMaintenanceIssues > 0 ? "#D97706" : "#059669"} />
         </div>
 
-        <div onClick={() => navigate("/maintenance/assets")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
+        <div onClick={() => navigate("/executive/finance/machine")} style={{ cursor: "pointer", transition: "transform 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={(e) => e.currentTarget.style.transform = "none"}>
           <StatCard title="Machine availability" value={machineAvailability || "—"} icon={Gauge} color="#0284C7" />
         </div>
       </div>

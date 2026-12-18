@@ -226,6 +226,24 @@ export function LineLeadDashboard() {
           icon={Factory}
           color={actual + pace * 60 * remainingHours >= target ? "#10B981" : "#EF4444"}
         />
+        <div onClick={() => navigate("/linelead/production-orders")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Today's Orders"
+            value={productionOrders?.length ?? 0}
+            description="View active production orders"
+            icon={Layers}
+            color="#B27E33"
+          />
+        </div>
+        <div onClick={() => navigate("/linelead/line-schedule")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Line Schedule"
+            value={changeoverData?.toSKU || "Schedule"}
+            description="View shift line schedule"
+            icon={Clock}
+            color="#6366F1"
+          />
+        </div>
       </div>
 
       {/* ─── SECTION 1: PROCESSING STAGE MODULES ───────────────────────────── */}

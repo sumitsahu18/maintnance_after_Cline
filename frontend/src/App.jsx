@@ -140,9 +140,6 @@ import { DowntimeLoss as LineLeadDowntimeLoss } from "./pages/linelead/DowntimeL
 import { Changeover as LineLeadChangeover } from "./pages/linelead/Changeover";
 import { Staffing as LineLeadStaffing } from "./pages/linelead/Staffing";
 import { ProductionPerformance as LineLeadProductionPerformance } from "./pages/linelead/ProductionPerformance";
-import { QualityEvents as LineLeadQualityEvents } from "./pages/linelead/QualityEvents";
-import { MaterialStatus as LineLeadMaterialStatus } from "./pages/linelead/MaterialStatus";
-import { MaintenanceIssues as LineLeadMaintenanceIssues } from "./pages/linelead/MaintenanceIssues";
 import { RecoveryManagement as LineLeadRecoveryManagement } from "./pages/linelead/RecoveryManagement";
 import { Escalations as LineLeadEscalations } from "./pages/linelead/Escalations";
 import { ShiftHandoff as LineLeadShiftHandoff } from "./pages/linelead/ShiftHandoff";
@@ -155,23 +152,18 @@ import { Profile as LineLeadProfile } from "./pages/linelead/Profile";
 import { SupervisorDashboard } from "./pages/supervisor/SupervisorDashboard";
 import { DeptSchedule as SupervisorDeptSchedule } from "./pages/supervisor/DeptSchedule";
 import { HBManagement as SupervisorHBManagement } from "./pages/supervisor/HBManagement";
-import { ProductionOrders as SupervisorProductionOrders } from "./pages/supervisor/ProductionOrders";
-import { Batches as SupervisorBatches } from "./pages/supervisor/Batches";
 import { ProductionPerformance as SupervisorProductionPerformance } from "./pages/supervisor/ProductionPerformance";
-import { DowntimeLoss as SupervisorDowntimeLoss } from "./pages/supervisor/DowntimeLoss";
 import { Workforce as SupervisorWorkforce } from "./pages/supervisor/Workforce";
 import { Staffing as SupervisorStaffing } from "./pages/supervisor/Staffing";
 import { LabourTime as SupervisorLabourTime } from "./pages/supervisor/LabourTime";
 import { SkillsTraining as SupervisorSkillsTraining } from "./pages/supervisor/SkillsTraining";
 import { Training as SupervisorTraining } from "./pages/supervisor/Training";
-import { QualityStatus as SupervisorQualityStatus } from "./pages/supervisor/QualityStatus";
 import { Holds as SupervisorHolds } from "./pages/supervisor/Holds";
 import { QualityEvents as SupervisorQualityEvents } from "./pages/supervisor/QualityEvents";
 import { Recovery as SupervisorRecovery } from "./pages/supervisor/Recovery";
 import { ShiftHandoff as SupervisorShiftHandoff } from "./pages/supervisor/ShiftHandoff";
 import { Approvals as SupervisorApprovals } from "./pages/supervisor/Approvals";
 import { Exceptions as SupervisorExceptions } from "./pages/supervisor/Exceptions";
-import { Reports as SupervisorReports } from "./pages/supervisor/Reports";
 import { Notifications as SupervisorNotifications } from "./pages/supervisor/Notifications";
 import { Profile as SupervisorProfile } from "./pages/supervisor/Profile";
 
@@ -222,7 +214,6 @@ import { InventoryStatus as WarehouseInventoryStatus } from "./pages/warehouse/i
 import { WarehousesList as WarehouseList } from "./pages/warehouse/locations/WarehousesList";
 import { BinsRacks as WarehouseBinsRacks } from "./pages/warehouse/locations/BinsRacks";
 import { Staging as WarehouseStaging } from "./pages/warehouse/locations/Staging";
-import { LocationTransfers as WarehouseLocationTransfers } from "./pages/warehouse/locations/LocationTransfers";
 import { MaterialMovements as WarehouseMaterialMovements } from "./pages/warehouse/ops/MaterialMovements";
 import { Transfers as WarehouseTransfers } from "./pages/warehouse/ops/Transfers";
 import { CycleCounts as WarehouseCycleCounts } from "./pages/warehouse/ops/CycleCounts";
@@ -232,9 +223,7 @@ import { PickingExecution as WarehousePickingExecution } from "./pages/warehouse
 import { PalletsContainers as WarehousePalletsContainers } from "./pages/warehouse/PalletsContainers";
 import { ShipmentOrders as WarehouseShipmentOrders } from "./pages/warehouse/shipping/ShipmentOrders";
 import { Dispatch as WarehouseDispatch } from "./pages/warehouse/shipping/Dispatch";
-import { ShipmentTracking as WarehouseShipmentTracking } from "./pages/warehouse/shipping/ShipmentTracking";
 import { Traceability as WarehouseTraceability } from "./pages/warehouse/Traceability";
-import { Reports as WarehouseReports } from "./pages/warehouse/Reports";
 import { Notifications as WarehouseNotifications } from "./pages/warehouse/Notifications";
 import { Profile as WarehouseProfile } from "./pages/warehouse/Profile";
 
@@ -291,12 +280,10 @@ import { QualityLoss as CIQualityLoss } from "./pages/ci/loss/QualityLoss";
 import { YieldLoss as CIYieldLoss } from "./pages/ci/loss/YieldLoss";
 import { ScrapReworkLoss as CIScrapReworkLoss } from "./pages/ci/loss/ScrapReworkLoss";
 import { CIProjects as CIProjectsList } from "./pages/ci/projects/CIProjects";
-import { ProjectActions as CIProjectActions } from "./pages/ci/projects/ProjectActions";
 import { Savings as CISavings } from "./pages/ci/projects/Savings";
 import { BenefitsVerification as CIBenefitsVerification } from "./pages/ci/projects/BenefitsVerification";
 import { Standards as CIStandards } from "./pages/ci/Standards";
 import { VerifiedSolutions as CIVerifiedSolutions } from "./pages/ci/VerifiedSolutions";
-import { Engineering as CIEngineering } from "./pages/ci/Engineering";
 import { ReliabilityInsights as CIReliabilityInsights } from "./pages/ci/ReliabilityInsights";
 import { Reports as CIReports } from "./pages/ci/Reports";
 import { Notifications as CINotifications } from "./pages/ci/Notifications";
@@ -307,10 +294,6 @@ import { Profile as CIProfile } from "./pages/ci/Profile";
 // ==========================================
 import { ExecutiveDashboard } from "./pages/executive/ExecutiveDashboard";
 import { MultiPlantKPIs as ExecMultiPlantKPIs } from "./pages/executive/enterprise/MultiPlantKPIs";
-import { OEE as ExecOEE } from "./pages/executive/enterprise/OEE";
-import { Production as ExecProduction } from "./pages/executive/enterprise/Production";
-import { Quality as ExecQuality } from "./pages/executive/enterprise/Quality";
-import { Delivery as ExecDelivery } from "./pages/executive/enterprise/Delivery";
 import { ManufacturingCost as ExecManufacturingCost } from "./pages/executive/finance/ManufacturingCost";
 import { CostVariance as ExecCostVariance } from "./pages/executive/finance/CostVariance";
 import { MaterialCost as ExecMaterialCost } from "./pages/executive/finance/MaterialCost";
@@ -318,18 +301,7 @@ import { LabourCost as ExecLabourCost } from "./pages/executive/finance/LabourCo
 import { MachineCost as ExecMachineCost } from "./pages/executive/finance/MachineCost";
 import { ScrapReworkCost as ExecScrapReworkCost } from "./pages/executive/finance/ScrapReworkCost";
 import { CISavings as ExecCISavings } from "./pages/executive/finance/CISavings";
-import { CustomerDemand as ExecCustomerDemand } from "./pages/executive/business/CustomerDemand";
-import { ServiceLevel as ExecServiceLevel } from "./pages/executive/business/ServiceLevel";
-import { ShipmentPerformance as ExecShipmentPerformance } from "./pages/executive/business/ShipmentPerformance";
 import { Trends as ExecTrends } from "./pages/executive/business/Trends";
-import { Risks as ExecRisks } from "./pages/executive/risk/Risks";
-import { Constraints as ExecConstraints } from "./pages/executive/risk/Constraints";
-import { Opportunities as ExecOpportunities } from "./pages/executive/risk/Opportunities";
-import { Recovery as ExecRecovery } from "./pages/executive/risk/Recovery";
-import { Briefing as ExecAIBriefing } from "./pages/executive/ai/Briefing";
-import { Recommendations as ExecAIRecommendations } from "./pages/executive/ai/Recommendations";
-import { Agents as ExecAIAgents } from "./pages/executive/ai/Agents";
-import { Reports as ExecReports } from "./pages/executive/Reports";
 import { Notifications as ExecNotifications } from "./pages/executive/Notifications";
 import { Profile as ExecProfile } from "./pages/executive/Profile";
 
@@ -351,11 +323,9 @@ import { SparePartsInventory } from "./pages/maintenance/SparePartsInventory";
 import { SparePartsBOMPage } from "./pages/spareparts/SparePartsBOMPage";
 import { PartsRequestsPage } from "./pages/spareparts/PartsRequestsPage";
 import { CalibrationCenter } from "./pages/maintenance/CalibrationCenter";
-import { FailureCodes } from "./pages/maintenance/FailureCodes";
 import { TroubleshootingWizard } from "./pages/maintenance/TroubleshootingWizard";
 import { ReliabilityAnalytics } from "./pages/maintenance/ReliabilityAnalytics";
 import { MachineIoTPage } from "./pages/iot/MachineIoTPage";
-import { MaintenanceLabourPage } from "./pages/labour/MaintenanceLabourPage";
 import { RepeatFailures } from "./pages/maintenance/RepeatFailures";
 import { VerifiedSolutions as MaintenanceVerifiedSolutions } from "./pages/maintenance/VerifiedSolutions";
 import { MaintenanceHistory } from "./pages/maintenance/MaintenanceHistory";
@@ -394,12 +364,10 @@ import { AssetHealthPage } from "./pages/maintenance/AssetHealthPage";
 import { WorkOrdersOverviewPage } from "./pages/maintenance/WorkOrdersOverviewPage";
 import { CreateWorkOrder } from "./pages/maintenance/CreateWorkOrder";
 import { BreakdownsOverviewPage } from "./pages/maintenance/BreakdownsOverviewPage";
-import { ReliabilityOverviewPage } from "./pages/maintenance/ReliabilityOverviewPage";
 import { StaffingPage } from "./pages/labour/StaffingPage";
 import { LabourPerformancePage } from "./pages/labour/LabourPerformancePage";
 import { LabourHoursPage } from "./pages/labour/LabourHoursPage";
 import { WarehouseInventoryPage } from "./pages/warehouse/WarehouseInventoryPage";
-import { MaterialShortagePage } from "./pages/warehouse/MaterialShortagePage";
 import { FinishedGoodsPage } from "./pages/warehouse/FinishedGoodsPage";
 
 function RoleProtectedRoute({ children }) {
@@ -661,9 +629,7 @@ export function AppContent() {
           {/* Auxiliary CMMS Utilities */}
           <Route path="/maintenance/spare-parts" element={<RoleProtectedRoute><SparePartsInventory /></RoleProtectedRoute>} />
           <Route path="/maintenance/calibration" element={<RoleProtectedRoute><CalibrationCenter /></RoleProtectedRoute>} />
-          <Route path="/maintenance/failure-codes" element={<RoleProtectedRoute><FailureCodes /></RoleProtectedRoute>} />
           <Route path="/machine-iot" element={<RoleProtectedRoute><MachineIoTPage /></RoleProtectedRoute>} />
-          <Route path="/maintenance-labour" element={<RoleProtectedRoute><MaintenanceLabourPage /></RoleProtectedRoute>} />
           <Route path="/repeat-failures" element={<RoleProtectedRoute><RepeatFailures /></RoleProtectedRoute>} />
           <Route path="/verified-solutions" element={<RoleProtectedRoute><MaintenanceVerifiedSolutions /></RoleProtectedRoute>} />
           <Route path="/troubleshooting" element={<Navigate to="/maintenance/troubleshooting" replace />} />
@@ -726,7 +692,6 @@ export function AppContent() {
           <Route path="/maintenance/asset-health" element={<RoleProtectedRoute><AssetHealthPage /></RoleProtectedRoute>} />
           <Route path="/maintenance/work-orders-overview" element={<RoleProtectedRoute><WorkOrdersOverviewPage /></RoleProtectedRoute>} />
           <Route path="/maintenance/breakdowns-overview" element={<RoleProtectedRoute><BreakdownsOverviewPage /></RoleProtectedRoute>} />
-          <Route path="/maintenance/reliability-overview" element={<RoleProtectedRoute><ReliabilityOverviewPage /></RoleProtectedRoute>} />
 
           <Route path="/labour" element={<RoleProtectedRoute><StaffingPage /></RoleProtectedRoute>} />
           <Route path="/labour/staffing" element={<RoleProtectedRoute><StaffingPage /></RoleProtectedRoute>} />
@@ -734,7 +699,6 @@ export function AppContent() {
           <Route path="/labour/hours" element={<RoleProtectedRoute><LabourHoursPage /></RoleProtectedRoute>} />
 
           <Route path="/inventory" element={<RoleProtectedRoute><WarehouseInventoryPage /></RoleProtectedRoute>} />
-          <Route path="/warehouse/material-shortage" element={<RoleProtectedRoute><MaterialShortagePage /></RoleProtectedRoute>} />
 
           <Route path="/reports" element={<RoleProtectedRoute><ReportsPage /></RoleProtectedRoute>} />
 
@@ -765,9 +729,6 @@ export function AppContent() {
           <Route path="/linelead/changeover" element={<RoleProtectedRoute><LineLeadChangeover /></RoleProtectedRoute>} />
           <Route path="/linelead/staffing" element={<RoleProtectedRoute><LineLeadStaffing /></RoleProtectedRoute>} />
           <Route path="/linelead/production-performance" element={<RoleProtectedRoute><LineLeadProductionPerformance /></RoleProtectedRoute>} />
-          <Route path="/linelead/quality-events" element={<RoleProtectedRoute><LineLeadQualityEvents /></RoleProtectedRoute>} />
-          <Route path="/linelead/material-status" element={<RoleProtectedRoute><LineLeadMaterialStatus /></RoleProtectedRoute>} />
-          <Route path="/linelead/maintenance-issues" element={<RoleProtectedRoute><LineLeadMaintenanceIssues /></RoleProtectedRoute>} />
           <Route path="/linelead/recovery-management" element={<RoleProtectedRoute><LineLeadRecoveryManagement /></RoleProtectedRoute>} />
           <Route path="/linelead/escalations" element={<RoleProtectedRoute><LineLeadEscalations /></RoleProtectedRoute>} />
           <Route path="/linelead/shift-handoff" element={<RoleProtectedRoute><LineLeadShiftHandoff /></RoleProtectedRoute>} />
@@ -780,16 +741,11 @@ export function AppContent() {
           <Route path="/supervisor/dashboard" element={<RoleProtectedRoute><SupervisorDashboard /></RoleProtectedRoute>} />
           <Route path="/supervisor/dept-schedule" element={<RoleProtectedRoute><SupervisorDeptSchedule /></RoleProtectedRoute>} />
           <Route path="/supervisor/hb-management" element={<RoleProtectedRoute><SupervisorHBManagement /></RoleProtectedRoute>} />
-          <Route path="/supervisor/production/orders" element={<RoleProtectedRoute><SupervisorProductionOrders /></RoleProtectedRoute>} />
-          <Route path="/supervisor/production/batches" element={<RoleProtectedRoute><SupervisorBatches /></RoleProtectedRoute>} />
           <Route path="/supervisor/production/performance" element={<RoleProtectedRoute><SupervisorProductionPerformance /></RoleProtectedRoute>} />
-          <Route path="/supervisor/production/downtime-loss" element={<RoleProtectedRoute><SupervisorDowntimeLoss /></RoleProtectedRoute>} />
           <Route path="/supervisor/labour/workforce" element={<RoleProtectedRoute><SupervisorWorkforce /></RoleProtectedRoute>} />
           <Route path="/supervisor/labour/staffing" element={<RoleProtectedRoute><SupervisorStaffing /></RoleProtectedRoute>} />
-          <Route path="/supervisor/labour/time" element={<RoleProtectedRoute><SupervisorLabourTime /></RoleProtectedRoute>} />
           <Route path="/supervisor/labour/skills" element={<RoleProtectedRoute><SupervisorSkillsTraining /></RoleProtectedRoute>} />
           <Route path="/supervisor/labour/training" element={<RoleProtectedRoute><SupervisorTraining /></RoleProtectedRoute>} />
-          <Route path="/supervisor/labour/performance" element={<RoleProtectedRoute><LabourPerformancePage /></RoleProtectedRoute>} />
           
           {/* Manage People Direct Aliases */}
           <Route path="/people/employees" element={<RoleProtectedRoute><SupervisorWorkforce /></RoleProtectedRoute>} />
@@ -800,14 +756,12 @@ export function AppContent() {
           <Route path="/people/productivity" element={<RoleProtectedRoute><LabourPerformancePage /></RoleProtectedRoute>} />
           <Route path="/people/shifts" element={<RoleProtectedRoute><SupervisorStaffing /></RoleProtectedRoute>} />
           <Route path="/labour/training" element={<RoleProtectedRoute><SupervisorTraining /></RoleProtectedRoute>} />
-          <Route path="/supervisor/quality/status" element={<RoleProtectedRoute><SupervisorQualityStatus /></RoleProtectedRoute>} />
           <Route path="/supervisor/quality/holds" element={<RoleProtectedRoute><SupervisorHolds /></RoleProtectedRoute>} />
           <Route path="/supervisor/quality/events" element={<RoleProtectedRoute><SupervisorQualityEvents /></RoleProtectedRoute>} />
           <Route path="/supervisor/recovery" element={<RoleProtectedRoute><SupervisorRecovery /></RoleProtectedRoute>} />
           <Route path="/supervisor/shift-handoff" element={<RoleProtectedRoute><SupervisorShiftHandoff /></RoleProtectedRoute>} />
           <Route path="/supervisor/approvals" element={<RoleProtectedRoute><SupervisorApprovals /></RoleProtectedRoute>} />
           <Route path="/supervisor/exceptions" element={<RoleProtectedRoute><SupervisorExceptions /></RoleProtectedRoute>} />
-          <Route path="/supervisor/reports" element={<RoleProtectedRoute><SupervisorReports /></RoleProtectedRoute>} />
           <Route path="/supervisor/notifications" element={<RoleProtectedRoute><SupervisorNotifications /></RoleProtectedRoute>} />
           <Route path="/supervisor/profile" element={<RoleProtectedRoute><SupervisorProfile /></RoleProtectedRoute>} />
 
@@ -858,12 +812,10 @@ export function AppContent() {
           <Route path="/warehouse/inventory/raw" element={<RoleProtectedRoute><WarehouseRawMaterials /></RoleProtectedRoute>} />
           <Route path="/warehouse/inventory/packaging" element={<RoleProtectedRoute><WarehousePackagingMaterials /></RoleProtectedRoute>} />
           <Route path="/warehouse/inventory/finished-goods" element={<RoleProtectedRoute><WarehouseFinishedGoods /></RoleProtectedRoute>} />
-          <Route path="/warehouse/finished-goods" element={<RoleProtectedRoute><WarehouseFinishedGoods /></RoleProtectedRoute>} />
           <Route path="/warehouse/inventory/lots" element={<RoleProtectedRoute><WarehouseLots /></RoleProtectedRoute>} />
           <Route path="/warehouse/inventory/status" element={<RoleProtectedRoute><WarehouseInventoryStatus /></RoleProtectedRoute>} />
           <Route path="/warehouse/locations/bins" element={<RoleProtectedRoute><WarehouseBinsRacks /></RoleProtectedRoute>} />
           <Route path="/warehouse/locations/staging" element={<RoleProtectedRoute><WarehouseStaging /></RoleProtectedRoute>} />
-          <Route path="/warehouse/locations/transfers" element={<RoleProtectedRoute><WarehouseLocationTransfers /></RoleProtectedRoute>} />
           <Route path="/warehouse/ops/movements" element={<RoleProtectedRoute><WarehouseMaterialMovements /></RoleProtectedRoute>} />
           <Route path="/warehouse/ops/transfers" element={<RoleProtectedRoute><WarehouseTransfers /></RoleProtectedRoute>} />
           <Route path="/warehouse/ops/cycle-counts" element={<RoleProtectedRoute><WarehouseCycleCounts /></RoleProtectedRoute>} />
@@ -874,9 +826,7 @@ export function AppContent() {
           <Route path="/warehouse/shipping" element={<RoleProtectedRoute><WarehouseShipmentOrders /></RoleProtectedRoute>} />
           <Route path="/warehouse/shipping/orders" element={<RoleProtectedRoute><WarehouseShipmentOrders /></RoleProtectedRoute>} />
           <Route path="/warehouse/shipping/dispatch" element={<RoleProtectedRoute><WarehouseDispatch /></RoleProtectedRoute>} />
-          <Route path="/warehouse/shipping/tracking" element={<RoleProtectedRoute><WarehouseShipmentTracking /></RoleProtectedRoute>} />
           <Route path="/warehouse/traceability" element={<RoleProtectedRoute><WarehouseTraceability /></RoleProtectedRoute>} />
-          <Route path="/warehouse/reports" element={<RoleProtectedRoute><WarehouseReports /></RoleProtectedRoute>} />
           <Route path="/warehouse/notifications" element={<RoleProtectedRoute><WarehouseNotifications /></RoleProtectedRoute>} />
           <Route path="/warehouse/profile" element={<RoleProtectedRoute><WarehouseProfile /></RoleProtectedRoute>} />
 
@@ -933,12 +883,10 @@ export function AppContent() {
           <Route path="/ci/loss/yield" element={<RoleProtectedRoute><CIYieldLoss /></RoleProtectedRoute>} />
           <Route path="/ci/loss/scrap" element={<RoleProtectedRoute><CIScrapReworkLoss /></RoleProtectedRoute>} />
           <Route path="/ci/projects/list" element={<RoleProtectedRoute><CIProjectsList /></RoleProtectedRoute>} />
-          <Route path="/ci/projects/actions" element={<RoleProtectedRoute><CIProjectActions /></RoleProtectedRoute>} />
           <Route path="/ci/projects/savings" element={<RoleProtectedRoute><CISavings /></RoleProtectedRoute>} />
           <Route path="/ci/projects/benefits" element={<RoleProtectedRoute><CIBenefitsVerification /></RoleProtectedRoute>} />
           <Route path="/ci/standards" element={<RoleProtectedRoute><CIStandards /></RoleProtectedRoute>} />
           <Route path="/ci/verified-solutions" element={<RoleProtectedRoute><CIVerifiedSolutions /></RoleProtectedRoute>} />
-          <Route path="/ci/engineering" element={<RoleProtectedRoute><CIEngineering /></RoleProtectedRoute>} />
           <Route path="/ci/reliability" element={<RoleProtectedRoute><CIReliabilityInsights /></RoleProtectedRoute>} />
           <Route path="/ci/reports" element={<RoleProtectedRoute><CIReports /></RoleProtectedRoute>} />
           <Route path="/ci/notifications" element={<RoleProtectedRoute><CINotifications /></RoleProtectedRoute>} />
@@ -949,10 +897,6 @@ export function AppContent() {
           {/* ========================================================= */}
           <Route path="/executive/dashboard" element={<RoleProtectedRoute><ExecutiveDashboard /></RoleProtectedRoute>} />
           <Route path="/executive/enterprise/kpis" element={<RoleProtectedRoute><ExecMultiPlantKPIs /></RoleProtectedRoute>} />
-          <Route path="/executive/enterprise/oee" element={<RoleProtectedRoute><ExecOEE /></RoleProtectedRoute>} />
-          <Route path="/executive/enterprise/production" element={<RoleProtectedRoute><ExecProduction /></RoleProtectedRoute>} />
-          <Route path="/executive/enterprise/quality" element={<RoleProtectedRoute><ExecQuality /></RoleProtectedRoute>} />
-          <Route path="/executive/enterprise/delivery" element={<RoleProtectedRoute><ExecDelivery /></RoleProtectedRoute>} />
           <Route path="/executive/finance/manufacturing" element={<RoleProtectedRoute><ExecManufacturingCost /></RoleProtectedRoute>} />
           <Route path="/executive/finance/variance" element={<RoleProtectedRoute><ExecCostVariance /></RoleProtectedRoute>} />
           <Route path="/executive/finance/material" element={<RoleProtectedRoute><ExecMaterialCost /></RoleProtectedRoute>} />
@@ -960,18 +904,7 @@ export function AppContent() {
           <Route path="/executive/finance/machine" element={<RoleProtectedRoute><ExecMachineCost /></RoleProtectedRoute>} />
           <Route path="/executive/finance/scrap" element={<RoleProtectedRoute><ExecScrapReworkCost /></RoleProtectedRoute>} />
           <Route path="/executive/finance/ci-savings" element={<RoleProtectedRoute><ExecCISavings /></RoleProtectedRoute>} />
-          <Route path="/executive/business/demand" element={<RoleProtectedRoute><ExecCustomerDemand /></RoleProtectedRoute>} />
-          <Route path="/executive/business/service-level" element={<RoleProtectedRoute><ExecServiceLevel /></RoleProtectedRoute>} />
-          <Route path="/executive/business/shipments" element={<RoleProtectedRoute><ExecShipmentPerformance /></RoleProtectedRoute>} />
           <Route path="/executive/business/trends" element={<RoleProtectedRoute><ExecTrends /></RoleProtectedRoute>} />
-          <Route path="/executive/risk/risks" element={<RoleProtectedRoute><ExecRisks /></RoleProtectedRoute>} />
-          <Route path="/executive/risk/constraints" element={<RoleProtectedRoute><ExecConstraints /></RoleProtectedRoute>} />
-          <Route path="/executive/risk/opportunities" element={<RoleProtectedRoute><ExecOpportunities /></RoleProtectedRoute>} />
-          <Route path="/executive/risk/recovery" element={<RoleProtectedRoute><ExecRecovery /></RoleProtectedRoute>} />
-          <Route path="/executive/ai/briefing" element={<RoleProtectedRoute><ExecAIBriefing /></RoleProtectedRoute>} />
-          <Route path="/executive/ai/recommendations" element={<RoleProtectedRoute><ExecAIRecommendations /></RoleProtectedRoute>} />
-          <Route path="/executive/ai/agents" element={<RoleProtectedRoute><ExecAIAgents /></RoleProtectedRoute>} />
-          <Route path="/executive/reports" element={<RoleProtectedRoute><ExecReports /></RoleProtectedRoute>} />
           <Route path="/executive/notifications" element={<RoleProtectedRoute><ExecNotifications /></RoleProtectedRoute>} />
           <Route path="/executive/profile" element={<RoleProtectedRoute><ExecProfile /></RoleProtectedRoute>} />
 
@@ -995,8 +928,6 @@ export function AppContent() {
           <Route path="/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
           <Route path="/linelead/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />
           <Route path="/linelead/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
-          <Route path="/supervisor/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />
-          <Route path="/supervisor/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
           <Route path="/planner/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />
           <Route path="/planner/profile" element={<RoleProtectedRoute><ProfilePage /></RoleProtectedRoute>} />
           <Route path="/costing/notifications" element={<RoleProtectedRoute><NotificationsPage /></RoleProtectedRoute>} />

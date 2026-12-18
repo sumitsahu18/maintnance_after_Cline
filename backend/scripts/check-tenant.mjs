@@ -47,6 +47,24 @@ const GLOBAL_LOOKUP_ALLOWLIST = {
   support_ticket_messages: "Child of support_tickets (ticket_id)",
   supportTicketMessages: "Child of support_tickets (ticket_id)",
   tenants: "Root tenant table itself (scoped by id = tenantId)",
+  routing_steps: "Child of routings (routing_id); parent routing verified for tenant before write",
+  routingSteps: "Child of routings (routing_id); parent routing verified for tenant before write",
+
+  // Legacy master-data lookup tables without a tenant_id column
+  companies: "Legacy table without tenant_id column",
+  lines: "Legacy mirror of production_lines without tenant_id column (scoped via production_lines id)",
+  operations: "Legacy master-data table without tenant_id column",
+  uoms: "Global UOM lookup table without tenant_id column",
+  packaging: "Legacy packaging lookup table without tenant_id column",
+  line_targets: "Legacy line targets table without tenant_id column",
+  changeover_rules: "Legacy changeover matrix table without tenant_id column",
+  sanitation_classes: "Legacy sanitation classes lookup without tenant_id column",
+  asset_types: "Global asset types lookup without tenant_id column",
+  criticality_levels: "Global criticality levels lookup without tenant_id column",
+  labour_standards: "Legacy labour standards table without tenant_id column",
+  employee_skills: "Legacy employee skills table without tenant_id column",
+  storage_resources: "Legacy storage resources table without tenant_id column",
+  storage_types: "Global storage types lookup without tenant_id column",
 };
 
 /**

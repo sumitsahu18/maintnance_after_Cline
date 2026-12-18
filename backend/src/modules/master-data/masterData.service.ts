@@ -1278,7 +1278,7 @@ export class MasterDataService {
           status = COALESCE(${input.status || null}, status),
           is_active = COALESCE(${input.status ? input.status === "Active" : null}, is_active),
           updated_at = NOW()
-        WHERE id::text = ${id} OR code = ${id}
+        WHERE (id::text = ${id} OR code = ${id}) AND tenant_id = ${requireTenantId(tenantId)}::uuid
       `);
       return { id, ...input };
     } catch (err: any) {
@@ -1291,7 +1291,7 @@ export class MasterDataService {
     try {
       await db.execute(sql`
         DELETE FROM public.work_centers
-        WHERE id::text = ${id} OR code = ${id} OR name = ${id}
+        WHERE (id::text = ${id} OR code = ${id} OR name = ${id}) AND tenant_id = ${requireTenantId(tenantId)}::uuid
       `);
       return { id, message: "Work Center deleted successfully" };
     } catch (err: any) {
@@ -1800,7 +1800,7 @@ export class MasterDataService {
     const [updated] = await db
       .update(routings)
       .set(updateData)
-      .where(eq(routings.id, existing.id))
+      .where(validTenant ? and(eq(routings.id, existing.id), eq(routings.tenantId, validTenant)) : eq(routings.id, existing.id))
       .returning();
 
     if (Array.isArray(input.steps)) {
@@ -1848,7 +1848,7 @@ export class MasterDataService {
       throw new BusinessRuleError("Approved routings cannot be deleted to preserve audit history.");
     }
 
-    await db.delete(routings).where(eq(routings.id, existing.id));
+    await db.delete(routings).where(validTenant ? and(eq(routings.id, existing.id), eq(routings.tenantId, validTenant)) : eq(routings.id, existing.id));
     return { id: existing.id, message: "Routing deleted" };
   }
 
@@ -2001,7 +2001,7 @@ export class MasterDataService {
           effective_from = COALESCE(${input.effectiveFrom || null}, effective_from),
           effective_to = COALESCE(${input.effectiveTo || null}, effective_to),
           updated_at = now()
-        WHERE id::text = ${id} OR code = ${id}
+        WHERE (id::text = ${id} OR code = ${id}) AND tenant_id = ${requireTenantId(tenantId)}::uuid
         RETURNING id, code, name, category, description, plant_id, allergen_risk, standard_margin, status, effective_from, effective_to
       `);
       const row = (res as any)?.rows?.[0] || (Array.isArray(res) ? res[0] : null);
@@ -2032,7 +2032,7 @@ export class MasterDataService {
     try {
       await db.execute(sql`
         DELETE FROM public.product_families
-        WHERE id::text = ${id} OR code = ${id} OR name = ${id}
+        WHERE (id::text = ${id} OR code = ${id} OR name = ${id}) AND tenant_id = ${requireTenantId(tenantId)}::uuid
       `);
       return { success: true, id, message: "Product Family deleted from database" };
     } catch (err: any) {
@@ -3201,9 +3201,9 @@ export class MasterDataService {
         // Try matching by UUID first, then by skuCode
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
         if (isUuid) {
-          await db.update(skus).set(updates).where(eq(skus.id, id));
+          await db.update(skus).set(updates).where(and(eq(skus.tenantId, requireTenantId(tenantId)), eq(skus.id, id)));
         } else {
-          await db.update(skus).set(updates).where(eq(skus.skuCode, id));
+          await db.update(skus).set(updates).where(and(eq(skus.tenantId, requireTenantId(tenantId)), eq(skus.skuCode, id)));
         }
       }
     } catch (err: any) {
@@ -3226,16 +3226,16 @@ export class MasterDataService {
         const found = await db.select({ id: skus.id }).from(skus).where(eq(skus.skuCode, id)).limit(1);
         if (found[0]?.id) targetSkuId = found[0].id;
       }
-      await db.execute(sql`DELETE FROM public.inventory_transactions WHERE lot_id IN (SELECT id FROM public.inventory_lots WHERE sku_id::text = ${targetSkuId})`);
-      await db.execute(sql`DELETE FROM public.inventory_lots WHERE sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.batches WHERE sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.customer_orders WHERE sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.forecasts WHERE sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.production_orders WHERE sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.quality_specs WHERE sku_id::text = ${targetSkuId}`);
+      await db.execute(sql`DELETE FROM public.inventory_transactions WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND lot_id IN (SELECT id FROM public.inventory_lots WHERE sku_id::text = ${targetSkuId})`);
+      await db.execute(sql`DELETE FROM public.inventory_lots WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
+      await db.execute(sql`DELETE FROM public.batches WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
+      await db.execute(sql`DELETE FROM public.customer_orders WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
+      await db.execute(sql`DELETE FROM public.forecasts WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
+      await db.execute(sql`DELETE FROM public.production_orders WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
+      await db.execute(sql`DELETE FROM public.quality_specs WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
       await db.execute(sql`DELETE FROM public.bom_items WHERE component_sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.boms WHERE sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.skus WHERE id::text = ${targetSkuId} OR sku_code = ${id}`);
+      await db.execute(sql`DELETE FROM public.boms WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
+      const skuRes = await db.execute(sql`DELETE FROM public.skus WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND (id::text = ${targetSkuId} OR sku_code = ${id}) RETURNING id`); if (!skuRes?.rows?.length) throw new NotFoundError(`SKU ${id} not found.`);
     } catch (err: any) {
       console.warn("DB delete sku error:", err.message);
     }
@@ -3681,7 +3681,7 @@ export class MasterDataService {
       }
     }
 
-    await db.update(boms).set(updates).where(eq(boms.id, foundBom.id));
+    await db.update(boms).set(updates).where(and(eq(boms.id, foundBom.id), eq(boms.tenantId, foundBom.tenantId)));
     return await this.getBomById(foundBom.tenantId, foundBom.id);
   }
 
@@ -3698,7 +3698,7 @@ export class MasterDataService {
     }
 
     await db.delete(bomItems).where(eq(bomItems.bomId, foundBom.id));
-    await db.delete(boms).where(eq(boms.id, foundBom.id));
+    await db.delete(boms).where(validTenant ? and(eq(boms.id, foundBom.id), eq(boms.tenantId, validTenant)) : eq(boms.id, foundBom.id));
     return { id: foundBom.id, message: "BOM deleted from public.boms" };
   }
 
@@ -4141,7 +4141,7 @@ export class MasterDataService {
       updateData.installDate = d && d !== "null" && d !== "" ? new Date(d) : null;
     }
 
-    const [updated] = await db.update(assets).set(updateData).where(eq(assets.id, target.id)).returning();
+    const [updated] = await db.update(assets).set(updateData).where(and(eq(assets.id, target.id), eq(assets.tenantId, requireTenantId(tenantId)))).returning();
 
     return {
       id: updated.assetCode,
@@ -4181,7 +4181,8 @@ export class MasterDataService {
       ? or(eq(assets.id, id), eq(assets.assetCode, id))
       : eq(assets.assetCode, id);
 
-    let existing = await db.select().from(assets).where(condition);
+    const tId = requireTenantId(tenantId);
+    let existing = await db.select().from(assets).where(and(eq(assets.tenantId, tId), condition));
     if (!existing[0]) {
       const fallback = await db.select().from(assets).where(or(ilike(assets.assetCode, id), ilike(assets.name, id)));
       if (!fallback[0]) {
@@ -4191,7 +4192,7 @@ export class MasterDataService {
     }
 
     const target = existing[0];
-    await db.delete(assets).where(eq(assets.id, target.id));
+    await db.delete(assets).where(and(eq(assets.id, target.id), eq(assets.tenantId, requireTenantId(tenantId))));
 
     return {
       success: true,
@@ -4337,7 +4338,7 @@ export class MasterDataService {
           skills = ${skills}::jsonb,
           certifications = ${certs}::jsonb,
           status = COALESCE(${input.status || null}, status)
-        WHERE ${condition}
+        WHERE (${condition}) AND tenant_id = ${requireTenantId(tenantId)}::uuid
       `);
       return { id, ...input };
     } catch (err: any) {
@@ -4350,7 +4351,7 @@ export class MasterDataService {
     try {
       const isUuid = id && id.length === 36 && id.includes("-");
       const condition = isUuid ? sql`id::text = ${id}` : sql`employee_code = ${id}`;
-      await db.execute(sql`DELETE FROM public.staff WHERE ${condition}`);
+      await db.execute(sql`DELETE FROM public.staff WHERE (${condition}) AND tenant_id = ${requireTenantId(tenantId)}::uuid`);
       return { id, message: "Staff member deleted" };
     } catch (err: any) {
       console.warn("DB deleteStaff error:", err.message);
@@ -4449,9 +4450,7 @@ export class MasterDataService {
           is_ccp = COALESCE(${isCcp !== undefined ? isCcp : null}, is_ccp),
           approval_status = COALESCE(${input.approvalStatus || null}, approval_status),
           updated_at = NOW()
-        WHERE id::text = ${id}
-           OR id::text LIKE '%' || ${id}
-           OR lower(COALESCE(parameter_name, '')) = lower(${id})
+        WHERE (id::text = ${id} OR id::text LIKE '%' || ${id} OR lower(COALESCE(parameter_name, '')) = lower(${id})) AND tenant_id = ${requireTenantId(tenantId)}::uuid
       `);
       return { id, ...input };
     } catch (err: any) {
@@ -4464,9 +4463,7 @@ export class MasterDataService {
     try {
       await db.execute(sql`
         DELETE FROM public.quality_specs
-        WHERE id::text = ${id}
-           OR id::text LIKE '%' || ${id}
-           OR lower(COALESCE(parameter_name, '')) = lower(${id})
+        WHERE (id::text = ${id} OR id::text LIKE '%' || ${id} OR lower(COALESCE(parameter_name, '')) = lower(${id})) AND tenant_id = ${requireTenantId(tenantId)}::uuid
       `);
       return { id, message: "Quality specification deleted" };
     } catch (err: any) {

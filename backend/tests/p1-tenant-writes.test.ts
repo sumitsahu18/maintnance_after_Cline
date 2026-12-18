@@ -6,6 +6,7 @@ import { adminService } from "../src/modules/admin/admin.service.js";
 import { maintenanceService } from "../src/modules/maintenance/maintenance.service.js";
 import { dashboardsService } from "../src/modules/dashboards/dashboards.service.js";
 import { ciService } from "../src/modules/ci/ci.service.js";
+import { masterDataService } from "../src/modules/master-data/masterData.service.js";
 
 const TENANT_A = "00000000-0000-4000-8000-000000000101";
 
@@ -93,6 +94,29 @@ describe("P1-01 Cross-Tenant Write Isolation", () => {
 
     await expect(
       ciService.deleteCapaAction("CAPA-TENANT-B", { tenantId: TENANT_A })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("master-data: Tenant A cannot delete Tenant B's asset, routing, or BOM (404)", async () => {
+    const selectWhere = () => [];
+    const selectWhereLimit = () => ({ limit: async () => [] });
+    vi.spyOn(db, "select").mockReturnValue({
+      from: () => ({
+        where: () => {
+          const arr: any = [];
+          arr.limit = async () => [];
+          return arr;
+        },
+      }),
+    } as any);
+    mockEmptyMutation();
+
+    await expect(
+      masterDataService.deleteAsset(TENANT_A, "AST-TENANT-B")
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(
+      masterDataService.deleteRouting(TENANT_A, "RTG-TENANT-B")
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

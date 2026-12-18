@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const createLotSchema = z.object({
   skuId: z.string().uuid(),
-  lotNumber: z.string().min(2),
+  lotNumber: z.string().min(2).optional(),
   lotType: z.enum(["RAW_MATERIAL", "PACKAGING", "FINISHED_GOOD"]),
   supplierName: z.string().optional(),
   supplierLotNumber: z.string().optional(),

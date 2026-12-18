@@ -720,7 +720,7 @@ export class ProductionService {
       const finalRoutingCode = routingResult.routingCode;
 
       // 10. Order Number & uniqueness check per company/tenant
-      const orderNumber = (input.orderNumber || input.order_number || `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+      const orderNumber = (input.orderNumber || input.order_number || `PO-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`).trim();
       const duplicateCheck = await client.query(
         `SELECT id FROM public.production_orders WHERE tenant_id = $1 AND LOWER(order_number) = LOWER($2);`,
         [tenantId, orderNumber]

@@ -3118,9 +3118,26 @@ export class PlanningService {
     if (!order) throw new NotFoundError(`Production order ${data.productionOrderId} not found.`);
 
     const sku = await this.resolveSkuId(validTenant, data.skuId || data.skuCode);
-    const reqQty = Math.max(0, Number(data.requiredQty ?? data.requiredQuantity ?? 0));
-    const resQty = Math.max(0, Number(data.reservedQty ?? data.reservedQuantity ?? reqQty));
-    const status = resQty >= reqQty && reqQty > 0 ? "RESERVED" : resQty > 0 ? "PARTIALLY_RESERVED" : "NOT_RESERVED";
+    const reqQty = Math.max(0, Number(data.requiredQty ?? data.requiredQuantity ?? data.quantity ?? 0));
+    if (!(reqQty > 0)) throw new ValidationError("Required quantity must be greater than zero.");
+
+    // Reserve only what really exists: released stock of this SKU minus what is already reserved/staged.
+    const [stock] = await db
+      .select({ qty: sql<string>`coalesce(sum(${inventoryLots.currentQuantity}), 0)` })
+      .from(inventoryLots)
+      .where(and(eq(inventoryLots.tenantId, validTenant), eq(inventoryLots.skuId, sku.id), eq(inventoryLots.status, "RELEASED")));
+    const [held] = await db
+      .select({ qty: sql<string>`coalesce(sum(${rawMaterialReservations.remainingReservationQuantity}), 0)` })
+      .from(rawMaterialReservations)
+      .where(and(
+        eq(rawMaterialReservations.tenantId, validTenant),
+        eq(rawMaterialReservations.skuId, sku.id),
+        inArray(rawMaterialReservations.status, ["RESERVED", "PARTIALLY_RESERVED", "STAGED"]),
+      ));
+    const available = Math.max(0, Number(stock?.qty || 0) - Number(held?.qty || 0));
+    const requestedRes = Math.max(0, Number(data.reservedQty ?? data.reservedQuantity ?? reqQty));
+    const resQty = Math.min(requestedRes, reqQty, available);
+    const status = resQty >= reqQty ? "RESERVED" : resQty > 0 ? "PARTIALLY_RESERVED" : "NOT_RESERVED";
 
     const [created] = await db
       .insert(rawMaterialReservations)

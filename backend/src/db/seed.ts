@@ -37,9 +37,19 @@ import {
 export async function runDatabaseSeed() {
   console.log("🌱 Starting MaintenX OS Comprehensive Database Seed...");
 
+  // Legacy sample seed: never for production, and no built-in password or PIN.
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("runDatabaseSeed is a sample-data seed and must not run in production.");
+  }
+  const seedPassword = process.env.SEED_USER_PASSWORD;
+  const seedPin = process.env.SEED_USER_PIN;
+  if (!seedPassword || seedPassword.length < 10 || !seedPin || !/^[0-9]{4,8}$/.test(seedPin) || /^(\d)\1+$/.test(seedPin) || seedPin === "1234") {
+    throw new Error("Set SEED_USER_PASSWORD (10+ chars) and SEED_USER_PIN (4-8 digits, not 1234 or repeated digits) before running the seed.");
+  }
+
   try {
-    const passwordHash = await bcrypt.hash("Password@123", 10);
-    const pinHash = await bcrypt.hash("1234", 10);
+    const passwordHash = await bcrypt.hash(seedPassword, 10);
+    const pinHash = await bcrypt.hash(seedPin, 10);
 
     // 1. Seed Tenant
     let [demoTenant] = await db.select().from(tenants).where(eq(tenants.slug, "beverage-corp")).limit(1);

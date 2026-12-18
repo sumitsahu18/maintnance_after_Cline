@@ -8,6 +8,14 @@ async function start() {
   // Check database connection (migrations are run via `npm run db:migrate`, never at server boot)
   await checkDatabaseConnection();
 
+  // New roles get the default permission matrix; roles that already have permissions are left untouched.
+  try {
+    const { adminService } = await import("./modules/admin/admin.service.js");
+    await adminService.ensurePermissionsSeeded();
+  } catch (err: any) {
+    console.warn("Default permission bootstrap skipped:", err?.message);
+  }
+
   try {
     const address = await app.listen({
       port: env.PORT,

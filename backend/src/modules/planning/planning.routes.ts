@@ -19,7 +19,8 @@ export async function planningRoutes(fastify: FastifyInstance) {
   fastify.addHook("preHandler", requireModule("plan"));
   fastify.addHook("preHandler", async (request, reply) => {
     const url = (request.routeOptions?.url || request.url || "").split("?")[0];
-    if (url.includes("/material-reservations")) {
+    // Singular and plural reservation routes share the reservation role list (D12: warehouse stages).
+    if (url.includes("/material-reservation")) {
       return reservationRoles(request, reply);
     }
     return planningRoles(request, reply);

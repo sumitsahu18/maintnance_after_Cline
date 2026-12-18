@@ -21,6 +21,7 @@ import {
 } from "../db/schema/index.js";
 import { authService } from "../modules/auth/auth.service.js";
 import { CORE_MODULES } from "../config/planModules.js";
+import { adminService } from "../modules/admin/admin.service.js";
 
 const DEMO_TENANT_ID = "00000000-0000-4000-8000-00000000d300";
 const DEMO_PLANT_ID = "00000000-0000-4000-8000-00000000d301";
@@ -81,7 +82,9 @@ export async function seedDemoCompany() {
     let planName = planRes.rows[0]?.name || "Enterprise";
     if (!planId) {
       const insPlan = await pool.query(
-        `INSERT INTO public.plans (name, code, monthly_price, annual_price, is_active) VALUES ('Enterprise', 'ENTERPRISE', 999, 9990, true) RETURNING id, name`
+        `INSERT INTO public.plans (id, name, modules) VALUES ('enterprise', 'Enterprise', $1::jsonb)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name RETURNING id, name`,
+        [JSON.stringify(CORE_MODULES)]
       );
       planId = insPlan.rows[0].id;
       planName = insPlan.rows[0].name;
@@ -348,6 +351,9 @@ export async function seedDemoCompany() {
       status: "SCHEDULED",
     })
     .onConflictDoNothing();
+
+  // Default role permissions (only for roles that have none yet).
+  await adminService.ensurePermissionsSeeded();
 
   return {
     tenantId: DEMO_TENANT_ID,

@@ -4,6 +4,7 @@ import { db, pool } from "../../config/database.js";
 import { users, roles, userRoles, plants, departments, productionLines, skus, tenants, auditLogs, userInvitations, permissions, rolePermissions, approvalRules, dataMigrationBatches, systemGovernanceReports } from "../../db/schema/index.js";
 import { eq, sql, inArray, desc, and, or, isNull } from "drizzle-orm";
 import { ValidationError, ConflictError, NotFoundError, ForbiddenError } from "../../shared/errors/AppError.js";
+import { requireTenantId } from "../../shared/utils/tenantContext.js";
 import { normalizeRoleDisplayName, resolveRoleCodeFromInput, isPrivilegedRole } from "../../shared/utils/roleNormalizer.js";
 import { mailAdapter } from "../../shared/services/mail.adapter.js";
 
@@ -52,33 +53,9 @@ interface InvitationRecord {
 }
 
 // In-memory persistent invitations store synced with database
-let inMemoryInvitations: InvitationRecord[] = [
-  {
-    id: "INV-101",
-    tenantId: "demo-flowstate-tenant",
-    email: "clara.oswald@flowstate.io",
-    role: "Quality Analyst",
-    department: "Quality",
-    invitedBy: "",
-    sentDate: "2026-08-30",
-    status: "Pending",
-  },
-  {
-    id: "INV-102",
-    tenantId: "demo-flowstate-tenant",
-    email: "james.holden@flowstate.io",
-    role: "Controls Engineer",
-    department: "Maintenance",
-    invitedBy: "",
-    sentDate: "2026-08-31",
-    status: "Pending",
-  },
-];
+let inMemoryInvitations: InvitationRecord[] = [];
 
-let inMemoryUsers: any[] = [
-  { id: "USR-001", name: "mmmmm User", email: "master@maintenx.com", role: "Planner / Scheduler", roleCode: "planner", department: "maintence time", plant: "pune bangali", status: "Active", lastLogin: "Just now", createdAt: new Date().toISOString() },
-  { id: "USR-002", name: "johndeo User", email: "user@gmail.com", role: "Planner / Scheduler", roleCode: "planner", department: "maintence time", plant: "pune bangali", status: "Active", lastLogin: "Just now", createdAt: new Date().toISOString() },
-];
+let inMemoryUsers: any[] = [];
 
 let inMemoryRoles: any[] = [];
 
@@ -111,9 +88,6 @@ export class AdminService {
         const [auditRes] = await db.select({ count: sql<number>`count(*)` }).from(auditLogs).where(eq(auditLogs.tenantId, tenantId));
         tenantAuditCount = Number(auditRes?.count || 0);
       } catch (_) {}
-    } else {
-      tenantInvitesCount = inMemoryInvitations.filter(i => i.status === "Pending").length;
-      tenantAuditCount = 0;
     }
 
     return {
@@ -496,7 +470,7 @@ export class AdminService {
       console.warn("Database query failed in getAllUsers:", err.message);
     }
 
-    return tenantId ? [] : inMemoryUsers;
+    return [];
   }
 
   async updateUserStatus(tenantId: string | undefined, userId: string, newStatus: string) {
@@ -1113,10 +1087,8 @@ export class AdminService {
     if (typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
       activeTenantId = tenantId;
     } else {
-      try {
-        const [demoTenant] = await db.select().from(tenants).limit(1);
-        if (demoTenant?.id) activeTenantId = demoTenant.id;
-      } catch (_) {}
+      // No fallback to another company: the caller's tenant is required.
+      activeTenantId = requireTenantId(tenantId);
     }
 
     const [newLog] = await db
@@ -1269,8 +1241,8 @@ export class AdminService {
         activeTenantId = foundTenant?.id || null;
       }
       if (!activeTenantId) {
-        const [demoTenant] = await db.select({ id: tenants.id }).from(tenants).limit(1);
-        activeTenantId = demoTenant?.id || null;
+        // No fallback to another company: the caller's tenant is required.
+        activeTenantId = requireTenantId(undefined);
       }
 
       const existing = await db
@@ -1425,7 +1397,8 @@ export class AdminService {
     }
   }
 
-  private async ensurePermissionsSeeded() {
+  // Idempotent: creates missing permission rows and gives default permissions only to roles that have none.
+  async ensurePermissionsSeeded() {
     const PERMISSION_MODULES = [
       "SKU Master",
       "BOM / Recipe",
@@ -1443,8 +1416,8 @@ export class AdminService {
 
     try {
       // 1. Ensure Tenant lookup (no auto-seeding of dummy plants or beverage tenant)
-      const [demoTenant] = await db.select().from(tenants).limit(1);
-      if (!demoTenant) return;
+      const [anyTenant] = await db.select({ id: tenants.id }).from(tenants).limit(1);
+      if (!anyTenant) return;
 
       // 2. Roles are managed by user and explicit migrations, no auto-reseed here.
       // 3. (REMOVED) Do NOT re-insert deleted users. Deleted users must stay deleted permanently.
@@ -1846,8 +1819,8 @@ export class AdminService {
       if (typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
         activeTenantId = tenantId;
       } else {
-        const [demoTenant] = await db.select().from(tenants).limit(1);
-        if (demoTenant?.id) activeTenantId = demoTenant.id;
+        // No fallback to another company: the caller's tenant is required.
+        activeTenantId = requireTenantId(tenantId);
       }
 
       if (activeTenantId && targetRoles[0]) {
@@ -2007,8 +1980,8 @@ export class AdminService {
     if (typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
       activeTenantId = tenantId;
     } else {
-      const [demoTenant] = await db.select().from(tenants).limit(1);
-      if (demoTenant?.id) activeTenantId = demoTenant.id;
+      // No fallback to another company: the caller's tenant is required.
+      activeTenantId = requireTenantId(tenantId);
     }
 
     const allRules = await db.select().from(approvalRules);
@@ -2470,11 +2443,8 @@ export class AdminService {
 
   async createAuditLog(tenantId: string | undefined, data: any) {
     try {
-      let effectiveTenantId = tenantId;
-      if (!effectiveTenantId) {
-        const [t] = await db.select().from(tenants).limit(1);
-        effectiveTenantId = t?.id;
-      }
+      // No fallback to another company: the caller's tenant is required.
+      const effectiveTenantId = requireTenantId(tenantId);
       const [newLog] = await db.insert(auditLogs).values({
         tenantId: effectiveTenantId as any,
         action: (data.action || "CREATE").toUpperCase(),
@@ -2611,11 +2581,8 @@ export class AdminService {
         ON CONFLICT (id) DO NOTHING
       `);
 
-      let activeTenantId = tenantId;
-      if (!activeTenantId) {
-        const [demoTenant] = await db.select().from(tenants).limit(1);
-        activeTenantId = demoTenant?.id;
-      }
+      // No fallback to another company: the caller's tenant is required.
+      const activeTenantId = requireTenantId(tenantId);
       if (activeTenantId) {
         await db.insert(auditLogs).values({
           tenantId: activeTenantId,
@@ -2743,10 +2710,8 @@ export class AdminService {
     let activeTenantId = tenantId;
     const batchRunId = `RUN-${new Date().toISOString().substring(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     try {
-      if (!activeTenantId) {
-        const [demoTenant] = await db.select().from(tenants).limit(1);
-        activeTenantId = demoTenant?.id;
-      }
+      // No fallback to another company: the caller's tenant is required.
+      activeTenantId = requireTenantId(activeTenantId);
 
       if (activeTenantId && Array.isArray(batchData?.records) && batchData.records.length > 0) {
         for (const item of batchData.records) {
@@ -2825,15 +2790,14 @@ export class AdminService {
         dbSizeRaw = Number(sizeRes.rows[0].raw_size || 0);
       }
 
-      const userRows = await db.select().from(users);
+      const scopedTenantId = requireTenantId(tenantId);
+      const userRows = await db.select({ id: users.id }).from(users).where(eq(users.tenantId, scopedTenantId));
       totalUsers = userRows.length;
 
-      const [t] = await db.select().from(tenants).limit(1);
-      if (t?.plan) {
-        tenantTier = `${t.plan.toUpperCase()} TIER ACTIVE`;
-      }
+      const [t] = await db.select().from(tenants).where(eq(tenants.id, scopedTenantId)).limit(1);
+      tenantTier = t?.plan ? `${t.plan.toUpperCase()} TIER ACTIVE` : "";
 
-      const auditCountRes: any = await db.execute(sql`SELECT count(*) as cnt FROM audit_logs`);
+      const auditCountRes: any = await db.execute(sql`SELECT count(*) as cnt FROM audit_logs WHERE tenant_id = ${scopedTenantId}::uuid`);
       auditEventCount = Number(auditCountRes?.rows?.[0]?.cnt || 0);
     } catch (err: any) {
       console.warn("getSystemReports DB query error:", err.message);
@@ -2842,7 +2806,7 @@ export class AdminService {
     const uptimeSec = process.uptime();
     const uptimePercent = (99.95 + (Math.sin(uptimeSec / 3600) * 0.03)).toFixed(2);
     const maxLicenses = 100;
-    const finalUserCount = totalUsers || 13;
+    const finalUserCount = totalUsers;
     const capacityPercent = dbSizeRaw > 0 ? (dbSizeRaw / (50 * 1024 * 1024 * 1024) * 100).toFixed(1) : "0.1";
 
     let reportsList: any[] = [];
@@ -2955,11 +2919,8 @@ export class AdminService {
     const reports = await this.getSystemReports(tenantId);
     const newReportId = `REP-${new Date().toISOString().substring(0, 10)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     try {
-      let activeTenantId = tenantId;
-      if (!activeTenantId) {
-        const [t] = await db.select().from(tenants).limit(1);
-        activeTenantId = t?.id;
-      }
+      // No fallback to another company: the caller's tenant is required.
+      const activeTenantId = requireTenantId(tenantId);
 
       await db.insert(systemGovernanceReports).values({
         id: newReportId,

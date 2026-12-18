@@ -821,10 +821,7 @@ export class MasterAdminService {
       const [t] = await db.select().from(tenants).where(eq(tenants.name, input.company)).limit(1);
       tenant = t;
     }
-    if (!tenant) {
-      const [firstTenant] = await db.select().from(tenants).limit(1);
-      tenant = firstTenant;
-    }
+    // Never attach a company admin to some other company.
     if (!tenant) {
       throw new ValidationError("No tenant company found to associate administrator with");
     }

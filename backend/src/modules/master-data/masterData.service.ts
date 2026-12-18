@@ -330,7 +330,6 @@ let inMemorySanitationClasses: SanitationClassEntity[] = [];
 let inMemoryAllergenRules: AllergenRuleEntity[] = [];
 let inMemoryLabourStandards: LabourStandardEntity[] = [];
 let inMemoryEmployeeSkills: any[] = [];
-let inMemorySkus: any[] = [];
 
 function matchKey(entity: any, keyVal: string, candidateProps: string[] = ["id", "code", "companyId", "plantId", "departmentId", "lineId", "workCenterId", "operationId", "routingId", "familyId", "uomId", "configId", "targetId", "ruleId", "classId", "name"]): boolean {
   if (!keyVal || !entity) return false;
@@ -1223,11 +1222,8 @@ export class MasterDataService {
 
   async createWorkCenter(tenantId: string | undefined, input: any) {
     try {
-      let resolvedTenantId = tenantId;
-      if (!resolvedTenantId) {
-        const [t] = await db.select({ id: tenants.id }).from(tenants).limit(1);
-        resolvedTenantId = t?.id;
-      }
+      // No fallback to another company: the caller's tenant is required.
+      const resolvedTenantId = requireTenantId(tenantId);
       const code = input.code ? String(input.code).trim().toUpperCase() : `WC-${Date.now().toString().slice(-4)}`;
       const name = String(input.name || "Work Center").trim();
       const category = input.category || "PACKAGING";
@@ -1917,10 +1913,8 @@ export class MasterDataService {
     if (typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
       activeTenantId = tenantId;
     } else {
-      try {
-        const [demoTenant] = await db.select().from(tenants).limit(1);
-        if (demoTenant?.id) activeTenantId = demoTenant.id;
-      } catch (_) {}
+      // No fallback to another company: the caller's tenant is required.
+      activeTenantId = requireTenantId(tenantId);
     }
 
     try {
@@ -3111,11 +3105,8 @@ export class MasterDataService {
   }
 
   async createSku(tenantId: string | undefined, input: any) {
-    let tId = isUuidValue(tenantId) ? tenantId : undefined;
-    if (!tId) {
-      const [firstTenant] = await db.select({ id: tenants.id }).from(tenants).limit(1);
-      tId = firstTenant?.id;
-    }
+    // No fallback to another company: the caller's tenant is required.
+    const tId: string | undefined = requireTenantId(tenantId);
     if (!tId) throw new ValidationError("Tenant context is required to create an Item.");
 
     const skuCode = String(input.skuCode || input.code || `SKU-${Date.now().toString().slice(-5)}`).trim();
@@ -3133,6 +3124,11 @@ export class MasterDataService {
     }
 
     const cat = input.category || "Finished Goods";
+    // Shelf life drives expiry dates: it must be entered, never assumed.
+    const shelfLifeDays = Number(input.shelfLifeDays);
+    if (!Number.isInteger(shelfLifeDays) || shelfLifeDays <= 0) {
+      throw new ValidationError("Shelf life (days) is required and must be a positive whole number.");
+    }
     const costRaw = String(input.stdCost ?? input.standardCost ?? "0").replace(/[^\d.]/g, "");
     const uom = String(input.uom || "Units").trim();
     const plantId = (input.plantId && isUuidValue(input.plantId)) ? input.plantId : null;
@@ -3146,7 +3142,7 @@ export class MasterDataService {
       category: cat,
       uom,
       standardCost: isNaN(Number(costRaw)) ? "0" : costRaw,
-      shelfLifeDays: Number(input.shelfLifeDays) || 365,
+      shelfLifeDays,
       familyId,
       isActive: (input.status || "Active") !== "Inactive",
     }).returning();
@@ -3167,79 +3163,69 @@ export class MasterDataService {
       revision: input.revision || "R1",
       status: insertedSku.isActive ? "Active" : "Inactive",
       approvalStatus: input.approvalStatus || "Approved",
-      shelfLifeDays: insertedSku.shelfLifeDays || 365,
+      shelfLifeDays: insertedSku.shelfLifeDays,
     };
-    inMemorySkus.unshift(newSku);
     return newSku;
   }
 
   async updateSku(tenantId: string | undefined, id: string, input: any) {
-    const idx = inMemorySkus.findIndex((s) => matchKey(s, id, ["id", "skuId", "skuCode", "code", "name"]));
-    if (idx !== -1) {
-      inMemorySkus[idx] = { ...inMemorySkus[idx], ...input, lastUpdated: new Date().toISOString().substring(0, 10) };
+    const tId = requireTenantId(tenantId);
+    const updates: Record<string, any> = {};
+    if (input.name) updates.name = input.name;
+    if (input.skuCode || input.code) updates.skuCode = input.skuCode || input.code;
+    if (input.category !== undefined && input.category) updates.category = input.category;
+    if (input.uom) updates.uom = input.uom;
+    if (input.familyId !== undefined) updates.familyId = isUuidValue(input.familyId) ? input.familyId : null;
+    if (input.plantId && isUuidValue(input.plantId)) updates.plantId = input.plantId;
+    if (input.description !== undefined) updates.description = input.description;
+    if (input.shelfLifeDays !== undefined) {
+      const days = Number(input.shelfLifeDays);
+      if (!Number.isInteger(days) || days <= 0) throw new ValidationError("Shelf life (days) must be a positive whole number.");
+      updates.shelfLifeDays = days;
     }
-    // Persist to PostgreSQL by matching on skuCode or id
-    try {
-      const cat = input.category !== undefined ? input.category : undefined;
-      const updates: Record<string, any> = {};
-      if (input.name) updates.name = input.name;
-      if (input.skuCode || input.code) updates.skuCode = input.skuCode || input.code;
-      if (cat) updates.category = cat;
+    if (input.stdCost !== undefined || input.standardCost !== undefined) {
+      const raw = String(input.stdCost ?? input.standardCost ?? "0").replace(/[^\d.]/g, "");
+      updates.standardCost = isNaN(Number(raw)) ? "0" : raw;
+    }
+    // DB skus table has no 'status' column — map to is_active boolean
+    if (input.status !== undefined) updates.isActive = (input.status === "Active" || input.status === "ACTIVE" || input.status === true);
+    if (input.isActive !== undefined) updates.isActive = Boolean(input.isActive);
+    if (Object.keys(updates).length === 0) throw new ValidationError("No SKU fields to update.");
 
-      if (input.uom) updates.uom = input.uom;
-      if (input.familyId !== undefined) updates.familyId = isUuidValue(input.familyId) ? input.familyId : null;
-      if (input.plantId && input.plantId.includes("-") && input.plantId.length > 20) updates.plantId = input.plantId;
-      if (input.description !== undefined) updates.description = input.description;
-      if (input.stdCost !== undefined || input.standardCost !== undefined) {
-        const raw = String(input.stdCost || input.standardCost || "0").replace(/[^\d.]/g, "");
-        updates.standardCost = isNaN(Number(raw)) ? "0" : raw;
-      }
-      // DB skus table has no 'status' column — map to is_active boolean
-      if (input.status !== undefined) updates.isActive = (input.status === "Active" || input.status === "ACTIVE" || input.status === true);
-      if (input.isActive !== undefined) updates.isActive = Boolean(input.isActive);
-      if (Object.keys(updates).length > 0) {
-        // Try matching by UUID first, then by skuCode
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-        if (isUuid) {
-          await db.update(skus).set(updates).where(and(eq(skus.tenantId, requireTenantId(tenantId)), eq(skus.id, id)));
-        } else {
-          await db.update(skus).set(updates).where(and(eq(skus.tenantId, requireTenantId(tenantId)), eq(skus.skuCode, id)));
-        }
-      }
-    } catch (err: any) {
-      console.warn("DB update sku error:", err.message);
-    }
-    return idx !== -1 ? inMemorySkus[idx] : { id, ...input };
+    const match = isUuidValue(id) ? eq(skus.id, id) : eq(skus.skuCode, id);
+    const [updated] = await db.update(skus).set(updates).where(and(eq(skus.tenantId, tId), match)).returning();
+    if (!updated) throw new NotFoundError(`SKU ${id} not found.`);
+    return updated;
   }
 
   async deleteSku(tenantId: string | undefined, id: string) {
-    const idx = inMemorySkus.findIndex((s) => matchKey(s, id, ["id", "skuId", "skuCode", "code", "name"]));
-    let deleted: any = { id, message: "SKU deleted" };
-    if (idx !== -1) {
-      deleted = inMemorySkus.splice(idx, 1)[0];
+    const tId = requireTenantId(tenantId);
+    const match = isUuidValue(id) ? eq(skus.id, id) : eq(skus.skuCode, id);
+    const [target] = await db.select({ id: skus.id, skuCode: skus.skuCode }).from(skus).where(and(eq(skus.tenantId, tId), match)).limit(1);
+    if (!target) throw new NotFoundError(`SKU ${id} not found.`);
+
+    // Traceability: an SKU with any lot, batch, order, spec or BOM history is never deleted
+    // (that would erase recall records). Deactivate it instead.
+    const usage: any = await db.execute(sql`
+      SELECT
+        (SELECT count(*) FROM public.inventory_lots WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.batches WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.production_orders WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.customer_orders WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.forecasts WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.quality_specs WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.boms WHERE tenant_id = ${tId}::uuid AND sku_id = ${target.id}::uuid)
+      + (SELECT count(*) FROM public.bom_items bi JOIN public.boms b ON b.id = bi.bom_id
+           WHERE b.tenant_id = ${tId}::uuid AND bi.component_sku_id = ${target.id}::uuid) AS refs
+    `);
+    const refs = Number(usage?.rows?.[0]?.refs || 0);
+    if (refs > 0) {
+      throw new ConflictError(`SKU ${target.skuCode} is used in ${refs} record(s) (lots, batches, orders, specs or BOMs). Deactivate it instead of deleting.`);
     }
-    // Persist delete to PostgreSQL
-    try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      let targetSkuId = id;
-      if (!isUuid) {
-        const found = await db.select({ id: skus.id }).from(skus).where(eq(skus.skuCode, id)).limit(1);
-        if (found[0]?.id) targetSkuId = found[0].id;
-      }
-      await db.execute(sql`DELETE FROM public.inventory_transactions WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND lot_id IN (SELECT id FROM public.inventory_lots WHERE sku_id::text = ${targetSkuId})`);
-      await db.execute(sql`DELETE FROM public.inventory_lots WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.batches WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.customer_orders WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.forecasts WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.production_orders WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.quality_specs WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.bom_items WHERE component_sku_id::text = ${targetSkuId}`);
-      await db.execute(sql`DELETE FROM public.boms WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND sku_id::text = ${targetSkuId}`);
-      const skuRes = await db.execute(sql`DELETE FROM public.skus WHERE tenant_id = ${requireTenantId(tenantId)}::uuid AND (id::text = ${targetSkuId} OR sku_code = ${id}) RETURNING id`); if (!skuRes?.rows?.length) throw new NotFoundError(`SKU ${id} not found.`);
-    } catch (err: any) {
-      console.warn("DB delete sku error:", err.message);
-    }
-    return deleted;
+
+    const [deleted] = await db.delete(skus).where(and(eq(skus.tenantId, tId), eq(skus.id, target.id))).returning({ id: skus.id, skuCode: skus.skuCode });
+    if (!deleted) throw new NotFoundError(`SKU ${id} not found.`);
+    return { ...deleted, message: "SKU deleted" };
   }
 
   private async detectCircularBomDependency(
@@ -3499,11 +3485,8 @@ export class MasterDataService {
   }
 
   async createBom(tenantId: string | undefined, input: any) {
-    let resolvedTenantId = isUuidValue(tenantId) ? tenantId : undefined;
-    if (!resolvedTenantId) {
-      const [firstTenant] = await db.select({ id: tenants.id }).from(tenants).limit(1);
-      resolvedTenantId = firstTenant?.id;
-    }
+    // No fallback to another company: the caller's tenant is required.
+    const resolvedTenantId: string | undefined = requireTenantId(tenantId);
     if (!resolvedTenantId) throw new ValidationError("Tenant context is required to create a BOM.");
 
     // 1. Validate Finished Product SKU strictly (must exist in Item Master)
@@ -3934,7 +3917,7 @@ export class MasterDataService {
         const matchedPlant = await db
           .select({ id: plants.id, name: plants.name })
           .from(plants)
-          .where(or(eq(plants.code, resolvedPlantName), ilike(plants.name, `%${resolvedPlantName}%`)))
+          .where(and(eq(plants.tenantId, tId), or(eq(plants.code, resolvedPlantName), ilike(plants.name, `%${resolvedPlantName}%`))))
           .limit(1);
         if (matchedPlant[0]) {
           plantId = matchedPlant[0].id;
@@ -3942,7 +3925,7 @@ export class MasterDataService {
         }
       }
       if (!plantId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(plantId)) {
-        const p = await db.select({ id: plants.id, name: plants.name }).from(plants).limit(1);
+        const p = await db.select({ id: plants.id, name: plants.name }).from(plants).where(eq(plants.tenantId, tId)).limit(1);
         plantId = requirePlantRef(p[0]?.id);
         if (!resolvedPlantName && p[0]?.name) resolvedPlantName = p[0].name;
       }
@@ -3955,7 +3938,7 @@ export class MasterDataService {
       const pl = await db
         .select({ id: productionLines.id, name: productionLines.name })
         .from(productionLines)
-        .where(or(eq(productionLines.name, rawLineLookup), eq(productionLines.code, rawLineLookup), ilike(productionLines.name, `%${rawLineLookup}%`)))
+        .where(and(eq(productionLines.tenantId, tId), or(eq(productionLines.name, rawLineLookup), eq(productionLines.code, rawLineLookup), ilike(productionLines.name, `%${rawLineLookup}%`))))
         .limit(1);
       lineId = pl[0]?.id || null;
       if (pl[0]?.name && !resolvedLineName) resolvedLineName = pl[0].name;
@@ -3976,7 +3959,7 @@ export class MasterDataService {
     }
     if (needsAutoCode) {
       try {
-        const existingRes = await db.execute(sql`SELECT asset_code FROM public.assets`);
+        const existingRes = await db.execute(sql`SELECT asset_code FROM public.assets WHERE tenant_id = ${tId}::uuid`);
         const rows = ((existingRes as any)?.rows || (Array.isArray(existingRes) ? existingRes : []));
         let maxNum = 0;
         for (const r of rows) {
@@ -4247,11 +4230,8 @@ export class MasterDataService {
 
   async createStaff(tenantId: string | undefined, input: any) {
     try {
-      let resolvedTenantId = tenantId;
-      if (!resolvedTenantId) {
-        const [t] = await db.select({ id: tenants.id }).from(tenants).limit(1);
-        resolvedTenantId = t?.id;
-      }
+      // No fallback to another company: the caller's tenant is required.
+      const resolvedTenantId = requireTenantId(tenantId);
 
       // Auto-increment code: EMP-001, EMP-002, EMP-003...
       let code = input.employeeCode || input.employeeId;

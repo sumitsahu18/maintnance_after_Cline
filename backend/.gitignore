@@ -60,3 +60,8 @@ query.ts
 seed-suppliers.ts
 check_roles.ts
 test_del_*.ts
+
+# Keep real project files that the patterns above would hide
+!drizzle/migrations/*.sql
+!scripts/*.mjs
+!vitest.config.mjs

@@ -45,7 +45,7 @@ export const inventoryLots = pgTable("inventory_lots", {
   mfgDate: timestamp("mfg_date"),
   receivedDate: timestamp("received_date"),
   expiryDate: timestamp("expiry_date"),
-  status: varchar("status", { length: 50 }).default("RELEASED").notNull(), // "RELEASED", "QUARANTINED", "DEPLETED", "EXPIRED"
+  status: varchar("status", { length: 50 }).default("QUARANTINED").notNull(), // D3: new stock waits for QA. "RELEASED", "QUARANTINED", "DEPLETED", "EXPIRED"
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -102,7 +102,7 @@ export const shipmentOrders = pgTable("shipment_orders", {
   plantId: uuid("plant_id"),
   shipmentNumber: varchar("shipment_number", { length: 100 }),
   customerName: varchar("customer_name", { length: 255 }).notNull(),
-  carrier: varchar("carrier", { length: 100 }).default("Swift Freight Logistics"),
+  carrier: varchar("carrier", { length: 100 }),
   trackingNumber: varchar("tracking_number", { length: 100 }),
   status: varchar("status", { length: 50 }).default("Scheduled").notNull(),
   dispatchDate: timestamp("dispatch_date").defaultNow(),
@@ -181,7 +181,7 @@ export const wmsReceiving = pgTable("wms_receiving", {
   item: varchar("item", { length: 255 }).notNull(),
   qty: varchar("qty", { length: 100 }).notNull(),
   dock: varchar("dock", { length: 100 }).default("Dock Bay 01"),
-  carrier: varchar("carrier", { length: 100 }).default("Titan Freight Lines"),
+  carrier: varchar("carrier", { length: 100 }),
   trailerNo: varchar("trailer_no", { length: 100 }),
   tempCheck: varchar("temp_check", { length: 50 }).default("Ambient"),
   bolNumber: varchar("bol_number", { length: 100 }),
@@ -203,7 +203,7 @@ export const finishedGoods = pgTable("finished_goods", {
   storageLocation: varchar("storage_location", { length: 255 }).notNull(),
   productionDate: date("production_date").defaultNow(),
   expiryDate: date("expiry_date"),
-  qaStatus: varchar("qa_status", { length: 50 }).default("QA Released"),
+  qaStatus: varchar("qa_status", { length: 50 }).default("QA Pending"),
   palletSerial: varchar("pallet_serial", { length: 150 }),
   shipmentStatus: varchar("shipment_status", { length: 50 }).default("Ready to Ship"),
   destination: varchar("destination", { length: 255 }),

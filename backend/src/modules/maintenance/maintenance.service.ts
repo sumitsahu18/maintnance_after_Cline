@@ -721,7 +721,7 @@ export class MaintenanceService {
         date: dStr,
         time: tStr,
         assetId: ast?.assetCode || "—",
-        assetName: ast?.name || "Equipment Machine",
+        assetName: ast?.name || "—",
         stage: detectEquipmentStage(ast?.name, ast?.type, ast?.lineName),
         type: wo.type === "PREVENTIVE" ? "Preventive Maintenance" : (wo.type === "CALIBRATION" ? "Calibration" : "Breakdown Repair"),
         taskTitle: wo.title,
@@ -729,11 +729,12 @@ export class MaintenanceService {
         downtimeMinutes: wo.actualHours ? Math.round(Number(wo.actualHours) * 60) : 0,
         partsUsed: partsUsedStr,
         costUSD: partsCost,
-        status: "Verified & Closed",
-        rootCause: wo.description || "Operational intervention",
-        actionTaken: wo.description || "Work order completed and verified.",
-        signoffBy: wo.reportedBy || "Maintenance Lead",
-        complianceRef: "ISO-55001 / GMP"
+        status: wo.status,
+        rootCause: wo.description || null,
+        actionTaken: wo.description || null,
+        // Only a recorded person counts as sign-off; no placeholder titles or compliance references.
+        signoffBy: wo.reportedBy || null,
+        complianceRef: null
       });
     }
 
@@ -743,7 +744,7 @@ export class MaintenanceService {
       if (dt.assetId && emergencyWoAssets.has(dt.assetId)) continue;
       const ast = dt.assetId ? assetMap.get(dt.assetId) : null;
       const loggedUser = dt.loggedBy ? userMap.get(dt.loggedBy) : null;
-      const tech = loggedUser ? `${loggedUser.firstName} ${loggedUser.lastName}` : "Maintenance Team";
+      const tech = loggedUser ? `${loggedUser.firstName} ${loggedUser.lastName}` : null;
       const dateObj = dt.endTime || dt.startTime;
       const dStr = dateObj ? new Date(dateObj).toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
       const tStr = dateObj ? new Date(dateObj).toTimeString().slice(0, 5) : "00:00";
@@ -753,7 +754,7 @@ export class MaintenanceService {
         date: dStr,
         time: tStr,
         assetId: ast?.assetCode || "—",
-        assetName: ast?.name || "Equipment Machine",
+        assetName: ast?.name || "—",
         stage: detectEquipmentStage(ast?.name, ast?.type, ast?.lineName),
         type: "Breakdown Repair",
         taskTitle: dt.comments || `Breakdown Repair: ${dt.reasonCode}`,
@@ -761,11 +762,11 @@ export class MaintenanceService {
         downtimeMinutes: dt.durationMinutes || 0,
         partsUsed: "—",
         costUSD: 0,
-        status: "Verified & Closed",
-        rootCause: `${dt.category || "Mechanical"}: ${dt.reasonCode || "Stoppage"}`,
-        actionTaken: dt.comments || "Resolved and restored to service.",
-        signoffBy: "Shift Supervisor",
-        complianceRef: "GMP-SOP-M04"
+        status: "RESOLVED",
+        rootCause: [dt.category, dt.reasonCode].filter(Boolean).join(": ") || null,
+        actionTaken: dt.comments || null,
+        signoffBy: tech,
+        complianceRef: null
       });
     }
 
@@ -787,19 +788,19 @@ export class MaintenanceService {
         date: dStr,
         time: tStr,
         assetId: ast?.assetCode || "—",
-        assetName: ast?.name || "Equipment Machine",
+        assetName: ast?.name || "—",
         stage: detectEquipmentStage(ast?.name, ast?.type, ast?.lineName),
         type: "Preventive Maintenance",
         taskTitle: pm.title,
-        technician: tpl.technician || tpl.assignedTo || "Maintenance Team",
+        technician: tpl.technician || tpl.assignedTo || null,
         downtimeMinutes: Number(tpl.estimatedMinutes || 0),
-        partsUsed: "PM Inspection Checklist",
+        partsUsed: "—",
         costUSD: 0,
-        status: pm.status === "Failed" ? "Passed with Exceptions" : "Verified & Closed",
-        rootCause: `Scheduled ${pm.frequency || "Routine"} Preventive Maintenance`,
-        actionTaken: tpl.technicianNotes || "PM checklist executed and signed off.",
-        signoffBy: tpl.technician || "Maintenance Lead",
-        complianceRef: "PM-GMP-SOP"
+        status: pm.status,
+        rootCause: pm.frequency ? `Scheduled ${pm.frequency} preventive maintenance` : "Scheduled preventive maintenance",
+        actionTaken: tpl.technicianNotes || null,
+        signoffBy: tpl.technician || null,
+        complianceRef: null
       });
     }
 
@@ -813,21 +814,24 @@ export class MaintenanceService {
       historyItems.push({
         id: `HIST-CAL-${(cal.certificateNumber || cal.id).slice(0, 8).toUpperCase()}`,
         date: dStr,
-        time: "09:00",
+        time: dateObj ? new Date(dateObj).toTimeString().slice(0, 5) : null,
         assetId: ast?.assetCode || "—",
-        assetName: ast?.name || "Instrument",
+        assetName: ast?.name || "—",
         stage: detectEquipmentStage(ast?.name, ast?.type, ast?.lineName),
         type: "Calibration",
         taskTitle: `Calibration: ${cal.instrumentName}`,
-        technician: "Metrology / QA Calibration",
+        technician: null,
         downtimeMinutes: 0,
-        partsUsed: "Calibration Standard",
+        partsUsed: "—",
         costUSD: 0,
-        status: cal.status || "VALID",
-        rootCause: "Scheduled Metrology & Sensor Calibration",
-        actionTaken: `Certificate: ${cal.certificateNumber || "N/A"} • Error: ${cal.accuracyError || "0.02"}`,
-        signoffBy: "QA / Maintenance Lead",
-        complianceRef: cal.certificateNumber || "ISO-17025"
+        status: cal.status || null,
+        rootCause: "Instrument calibration",
+        actionTaken: [
+          cal.certificateNumber ? `Certificate: ${cal.certificateNumber}` : null,
+          (cal as any).accuracyError != null ? `Error: ${(cal as any).accuracyError}` : null,
+        ].filter(Boolean).join(" • ") || null,
+        signoffBy: null,
+        complianceRef: cal.certificateNumber || null
       });
     }
 
@@ -835,9 +839,11 @@ export class MaintenanceService {
   }
 
   async exportHistoryDossier(tenantId: string, id: string) {
-    // Generate an audit trail / dossier acknowledgement for the given record ID
-    // Since it's mostly mock data on the frontend for history, we just acknowledge the export action
-    return { id, status: "Exported", acknowledged: true, exportTime: new Date() };
+    // Returns the real history record (tenant-scoped) so the client can download it.
+    const items = await this.listHistory(tenantId);
+    const record = items.find((h: any) => h.id === id);
+    if (!record) throw new NotFoundError(`Maintenance history record '${id}' not found`);
+    return { record, exportedAt: new Date().toISOString() };
   }
 
   async updateAsset(tenantId: string, id: string, input: any) {
@@ -2070,10 +2076,8 @@ export class MaintenanceService {
       ? await db.select().from(assets).where(and(eq(assets.tenantId, tenantId), or(eq(assets.id, input.assetId), eq(assets.assetCode, input.assetId)))).limit(1)
       : await db.select().from(assets).where(and(eq(assets.tenantId, tenantId), eq(assets.assetCode, input.assetId))).limit(1);
     
-    if (!targetAsset[0]) {
-      const [fallback] = await db.select().from(assets).where(eq(assets.tenantId, tenantId)).limit(1);
-      if (fallback) targetAsset = [fallback];
-    }
+    // Never attach a calibration to some other asset: the instrument must exist in this company.
+    if (!targetAsset[0]) throw new NotFoundError(`Asset '${input.assetId || ""}' not found`);
     const aId = targetAsset[0]?.id || null;
     const pId = targetAsset[0]?.plantId || null;
     const resolvedCode = targetAsset[0]?.assetCode || input.assetId;
@@ -2082,11 +2086,12 @@ export class MaintenanceService {
       tenantId,
       plantId: pId as any,
       assetId: aId as any,
-      instrumentName: input.name || input.instrumentName || "Precision Instrument",
-      certificateNumber: input.certificate || input.certificateNumber || `CERT-${randomUUID().slice(0, 6).toUpperCase()}`,
+      instrumentName: input.name || input.instrumentName || targetAsset[0].name,
+      // The certificate number is the calibration provider's document number: stored only when supplied.
+      certificateNumber: String(input.certificate || input.certificateNumber || "").trim() || null,
       calibrationDate: input.lastCalibration ? new Date(input.lastCalibration) : new Date(),
       nextDueDate: input.nextDueDate ? new Date(input.nextDueDate) : new Date(Date.now() + 90 * 86400000),
-      status: input.status || "VALID"
+      status: String(input.status || "VALID").toUpperCase()
     } as any).returning();
 
     return {
@@ -2101,7 +2106,7 @@ export class MaintenanceService {
       lastCalibration: created.calibrationDate ? new Date(created.calibrationDate).toISOString().substring(0, 10) : null,
       nextDueDate: created.nextDueDate ? new Date(created.nextDueDate).toISOString().substring(0, 10) : null,
       status: created.status,
-      result: input.result || "PASS - Within Tolerance",
+      result: input.result || null,
       isUserCreated: true
     };
   }

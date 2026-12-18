@@ -49,7 +49,7 @@ export class WarehouseController {
   }
 
   async getBins(request: FastifyRequest<{ Querystring: { warehouseId?: string } }>, reply: FastifyReply) {
-    const data = await warehouseService.listBins(request.query.warehouseId);
+    const data = await warehouseService.listBins(request.user.tenantId, request.query.warehouseId);
     return reply.send(formatSuccess(data));
   }
 

@@ -129,8 +129,11 @@ export function SupervisorDashboard() {
         <div style={{ minWidth: "240px", flex: 1 }}>
           <div style={{ color: "#B27E33", fontSize: "11px", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "5px" }}>Operations Supervisor</div>
           <h1 style={{ fontSize: "clamp(22px, 4vw, 30px)", lineHeight: 1.15, margin: 0, fontWeight: 850, color: "var(--text-primary)", letterSpacing: "-0.5px" }}>
-            Operations Overview
+            Dashboard
           </h1>
+          <p style={{ fontSize: "12px", color: "var(--text-muted)", margin: "4px 0 0 0" }}>
+            Oversee shift lines, approvals, quality holds, and exceptions.
+          </p>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "8px", color: "var(--text-secondary)", fontSize: "12px" }}>
             <span>{selectedPlant?.name || "Selected plant"}</span>
             <span style={{ color: "var(--text-muted)" }}>•</span>
@@ -147,32 +150,100 @@ export function SupervisorDashboard() {
         </div>
       </div>
 
-      {loadError && <div role="status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>}
+      {loadError && (
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "10px 14px", borderRadius: "10px", backgroundColor: "rgba(217, 119, 6, 0.08)", color: "#92400E", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><AlertTriangle size={15} /><span>{loadError}</span></div>
+          <Button variant="secondary" size="sm" onClick={fetchTelemetry}>Retry</Button>
+        </div>
+      )}
 
-      {/* KPI Stats Grid */}
+      {/* KPI Stats Grid (max 6, clickable) */}
       <div className="grid-3">
-        <StatCard
-          title="Machine / line status"
-          value={`${telemetry.activeLines} / ${telemetry.totalLines} Lines`}
-          description={telemetry.activeLines > 0 ? `${telemetry.activeLines} Production Lines Active` : "No Lines Currently Running"}
-          icon={Factory}
-          color="#38BDF8"
-        />
-        <StatCard
-          title="Downtime & alerts"
-          value={`${telemetry.criticalAlarmsP1} Active P1s`}
-          description={telemetry.criticalAlarmsP1 > 0 ? "Requires supervisor sign-off" : "All lines cleared"}
-          icon={AlertTriangle}
-          color={telemetry.criticalAlarmsP1 > 0 ? "#EF4444" : "#10B981"}
-        />
-        <StatCard
-          title="Quality holds & tasks"
-          value={`${telemetry.activeHolds} Holds / ${telemetry.pendingApprovals} Appr`}
-          description={telemetry.pendingApprovals > 0 ? "PM check sign-offs & rework releases" : "All CCP checks cleared"}
-          icon={FileCheck}
-          color="#F59E0B"
-        />
+        <div onClick={() => navigate("/supervisor/production/performance")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Machine / line status"
+            value={`${telemetry.activeLines} / ${telemetry.totalLines} Lines`}
+            description={telemetry.activeLines > 0 ? `${telemetry.activeLines} Production Lines Active` : "No Lines Currently Running"}
+            icon={Factory}
+            color="#38BDF8"
+          />
+        </div>
+        <div onClick={() => navigate("/supervisor/exceptions")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Downtime & alerts"
+            value={`${telemetry.criticalAlarmsP1} Active P1s`}
+            description={telemetry.criticalAlarmsP1 > 0 ? "Requires supervisor sign-off" : "All lines cleared"}
+            icon={AlertTriangle}
+            color={telemetry.criticalAlarmsP1 > 0 ? "#EF4444" : "#10B981"}
+          />
+        </div>
+        <div onClick={() => navigate("/supervisor/quality/holds")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Quality holds"
+            value={`${telemetry.activeHolds} Holds`}
+            description="Review active holds"
+            icon={ShieldCheck}
+            color={telemetry.activeHolds > 0 ? "#EF4444" : "#10B981"}
+          />
+        </div>
+        <div onClick={() => navigate("/supervisor/approvals")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Pending approvals"
+            value={telemetry.pendingApprovals}
+            description={telemetry.pendingApprovals > 0 ? "PM & shift sign-offs waiting" : "No pending sign-offs"}
+            icon={FileCheck}
+            color="#F59E0B"
+          />
+        </div>
+        <div onClick={() => navigate("/supervisor/labour/staffing")} style={{ cursor: "pointer" }}>
+          <StatCard
+            title="Shift crew"
+            value={telemetry.laborStageAllocation?.totalCrewCount || 0}
+            description="Manage staffing & allocations"
+            icon={Users}
+            color="#8B5CF6"
+          />
+        </div>
       </div>
+
+      {/* Needs Your Action */}
+      <Card style={{ padding: "16px", backgroundColor: "#FFFFFF", border: "1px solid var(--border-subtle)" }}>
+        <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 10px 0" }}>
+          Needs your action
+        </h3>
+        {(() => {
+          const actions = [];
+          (telemetry.stageExceptions || []).slice(0, 3).forEach((ex, i) => {
+            actions.push({ label: ex.title || ex.message || `Exception #${i + 1}`, path: "/supervisor/exceptions" });
+          });
+          if (telemetry.pendingApprovals > 0) {
+            actions.push({ label: `${telemetry.pendingApprovals} approval(s) waiting for sign-off`, path: "/supervisor/approvals" });
+          }
+          if (telemetry.activeHolds > 0) {
+            actions.push({ label: `${telemetry.activeHolds} active quality hold(s) on floor`, path: "/supervisor/quality/holds" });
+          }
+          if ((telemetry.handoffStatus || "").toUpperCase() === "PENDING") {
+            actions.push({ label: "Shift handoff pending review", path: "/supervisor/shift-handoff" });
+          }
+          if (actions.length === 0) {
+            return <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>No pending actions right now.</div>;
+          }
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {actions.map((a, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => navigate(a.path)}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "8px", backgroundColor: "#FAF8F5", border: "1px solid var(--border-subtle)", cursor: "pointer", fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}
+                >
+                  <span>{a.label}</span>
+                  <span style={{ fontSize: "12px", color: "#B27E33", fontWeight: 700 }}>Open →</span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </Card>
 
       {/* Processing-to-packaging traceability */}
       {telemetry.processingBatches.length > 0 && (

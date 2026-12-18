@@ -14,7 +14,9 @@ import {
   Clock,
   AlertTriangle,
   Trash2,
-  Wrench
+  Wrench,
+  CheckCircle,
+  FileCheck
 } from "lucide-react";
 import { Card } from "../../components/common/Card";
 import { StatCard } from "../../components/common/StatCard";
@@ -41,7 +43,7 @@ export function CIDashboard() {
   const { addToast } = useApp();
   const { currentPlant } = useMasterData();
 
-  const [selectedStage] = useState("ALL"); // "ALL" | "PROCESSING" | "PACKAGING"
+  const [selectedStage, setSelectedStage] = useState("ALL"); // "ALL" | "PROCESSING" | "PACKAGING"
   const [summaryData, setSummaryData] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -82,8 +84,10 @@ export function CIDashboard() {
     badActorsCount,
     openRcaCount,
     activeProjectsCount,
+    pendingBenefitsCount = 0,
     overdueCapaCount,
     capaActions = [],
+    ciProjects = [],
     investigations = [],
     lossRecords = [],
     initiateRCA,

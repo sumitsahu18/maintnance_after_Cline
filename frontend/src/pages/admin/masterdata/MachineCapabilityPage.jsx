@@ -344,13 +344,6 @@ export function MachineCapabilityPage() {
       addToast(`Asset ${editingAsset.assetId || editingAsset.name} updated!`, "success");
       setEditingAsset(null);
       await fetchLiveAssets();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.assetId || created?.id,
-          code: created?.assetCode || created?.assetId,
-          name: created?.name || newAsset.name.trim(),
-        });
-      }
     } catch (err) {
       addToast(`Failed to update asset: ${err.message}`, "error");
     }
@@ -367,13 +360,6 @@ export function MachineCapabilityPage() {
       }
       addToast(`Asset ${asset.assetId || asset.name} status changed to ${next}!`, "info");
       await fetchLiveAssets();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.assetId || created?.id,
-          code: created?.assetCode || created?.assetId,
-          name: created?.name || newAsset.name.trim(),
-        });
-      }
     } catch (err) {
       addToast(`Failed to update status: ${err.message}`, "error");
     }
@@ -391,13 +377,6 @@ export function MachineCapabilityPage() {
       }
       addToast(`Asset "${asset.name}" (${asset.assetId}) deleted!`, "info");
       await fetchLiveAssets();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.assetId || created?.id,
-          code: created?.assetCode || created?.assetId,
-          name: created?.name || newAsset.name.trim(),
-        });
-      }
     } catch (err) {
       addToast(`Failed to delete asset: ${err.message}`, "error");
     }

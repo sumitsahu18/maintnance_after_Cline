@@ -23,7 +23,7 @@ import { useNavigate } from "react-router-dom";
 import maintenanceService from "../../services/maintenanceService";
 
 export function ReliabilityPage() {
-  const { reliabilityMetrics, assets } = useCMMS();
+  const { reliabilityMetrics, assets, repeatFailures = [] } = useCMMS();
   const { addToast } = useApp();
   const navigate = useNavigate();
 

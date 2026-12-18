@@ -22,6 +22,7 @@ import { StatCard } from "../../../components/common/StatCard";
 import { useMasterData } from "../../../context/MasterDataContext";
 import { useApp } from "../../../context/AppContext";
 import masterDataService from "../../../services/masterDataService";
+import { useNavigate, useLocation } from "react-router-dom";
 
 export function PackagingMasterPage() {
   const { packConfigs = [], setPackConfigs, addPackConfig, updatePackConfig, deletePackConfig, skus = [] } = useMasterData();

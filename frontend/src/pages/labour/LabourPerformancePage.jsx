@@ -362,7 +362,7 @@ export function LabourPerformancePage() {
                   </td>
 
                   <td style={{ padding: "8px 14px", fontFamily: "var(--font-mono)", fontWeight: 700, color: "var(--text-primary)", fontSize: "13px", whiteSpace: "nowrap" }}>
-                    {Number(emp.monthlyOutput ?? ((emp.unitsPerHour || 0) * (emp.hoursWorkedMonth || 0)) || 0).toLocaleString()} units
+                    {Number((emp.monthlyOutput ?? ((emp.unitsPerHour || 0) * (emp.hoursWorkedMonth || 0))) || 0).toLocaleString()} units
                   </td>
 
                   <td style={{ padding: "8px 14px", textAlign: "right", whiteSpace: "nowrap" }}>

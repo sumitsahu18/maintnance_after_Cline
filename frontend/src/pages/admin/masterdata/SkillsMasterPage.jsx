@@ -327,13 +327,6 @@ export function SkillsMasterPage() {
       addToast(`Employee ${editingEmp.employeeId || editingEmp.name} qualifications & profile updated!`, "success");
       setEditingEmp(null);
       await fetchLiveStaff();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.employeeId || created?.id,
-          code: created?.employeeCode || created?.employeeId,
-          name: created?.name || newEmp.name.trim(),
-        });
-      }
     } catch (err) {
       console.error("Update staff error:", err);
       addToast(err?.response?.data?.message || err?.message || "Failed to update employee", "error");
@@ -357,13 +350,6 @@ export function SkillsMasterPage() {
       }
       addToast(`Employee ${emp.employeeId || emp.name} deleted successfully.`, "success");
       await fetchLiveStaff();
-      if (quickCreateCtx) {
-        completeQuickCreateAndReturn(navigate, {
-          id: created?.employeeId || created?.id,
-          code: created?.employeeCode || created?.employeeId,
-          name: created?.name || newEmp.name.trim(),
-        });
-      }
     } catch (err) {
       console.error("Delete staff error:", err);
       addToast(err?.response?.data?.message || err?.message || "Failed to delete employee", "error");
@@ -1393,7 +1379,7 @@ export function SkillsMasterPage() {
                     await deleteEmployee(deletingEmp.employeeId || deletingEmp.id);
                     addToast(`Employee "${deletingEmp.name}" deleted from database.`, "info");
                     setDeletingEmp(null);
-                    fetchLiveEmployees();
+                    fetchLiveStaff();
                   } catch (err) {
                     addToast("Failed to delete employee: " + err.message, "error");
                   }

@@ -124,7 +124,9 @@ function scanFile(filePath, noTenantSchemaTables) {
   const modName = modMatch ? modMatch[1] : "unknown";
   if (ALLOWED_MODULES.has(modName)) return [];
 
-  const text = fs.readFileSync(filePath, "utf8");
+  const rawText = fs.readFileSync(filePath, "utf8");
+  // Strip single-line comments while preserving newlines so apostrophes in comments don't break string matching
+  const text = rawText.replace(/\/\/[^\n]*/g, "");
   const findings = [];
 
   // 1. Drizzle db.update(table) / db.delete(table) / tx.update(table) / tx.delete(table)

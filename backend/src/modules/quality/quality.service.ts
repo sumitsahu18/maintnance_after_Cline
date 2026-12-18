@@ -169,7 +169,10 @@ export class QualityService {
             lotUpdate.currentQuantity = "0.0000";
           }
 
-          await db.update(inventoryLots).set(lotUpdate).where(eq(inventoryLots.id, lot.id));
+          await db
+            .update(inventoryLots)
+            .set(lotUpdate)
+            .where(and(eq(inventoryLots.id, lot.id), eq(inventoryLots.tenantId, tenantId)));
 
           if (opts.holdStatus === "SCRAP" && Number(lot.currentQuantity || 0) > 0) {
             await db.insert(inventoryTransactions).values({
@@ -1164,9 +1167,11 @@ export class QualityService {
     const invId = input.invNumber || `INV-${randomUUID().slice(0, 8).toUpperCase()}`;
     
     // Update deviation in DB if exists
-    await db.update(deviations)
-      .set({ status: "Under Investigation" })
-      .where(eq(deviations.deviationNumber, devId));
+    if (isValidUuid(tenantId) && devId) {
+      await db.update(deviations)
+        .set({ status: "Under Investigation" })
+        .where(and(eq(deviations.tenantId, tenantId), eq(deviations.deviationNumber, devId)));
+    }
 
     const [inv] = await db
       .insert(qualityInvestigations)
@@ -1225,14 +1230,19 @@ export class QualityService {
 
   async saveInvestigationFinding(tenantId: string, plantId: string, input: any, userId: string) {
     const invIdentifier = input.invId || input.id || "";
-    await db.update(qualityInvestigations)
+    const updatedInv = await db.update(qualityInvestigations)
       .set({
         finding: input.finding,
         rootCauseCategory: input.rootCauseCategory || "MECHANICAL",
         status: "In Progress",
         updatedAt: new Date()
       })
-      .where(eq(qualityInvestigations.invNumber, invIdentifier));
+      .where(and(eq(qualityInvestigations.tenantId, tenantId), eq(qualityInvestigations.invNumber, invIdentifier)))
+      .returning();
+
+    if (updatedInv.length === 0) {
+      throw new NotFoundError(`Investigation ${invIdentifier} not found.`);
+    }
 
     return {
       success: true,
@@ -1247,17 +1257,22 @@ export class QualityService {
 
   async completeInvestigation(tenantId: string, plantId: string, input: any, userId: string) {
     const invIdentifier = input.invId || input.id || "";
-    await db.update(qualityInvestigations)
+    const updatedInv = await db.update(qualityInvestigations)
       .set({
         status: "Completed",
         updatedAt: new Date()
       })
-      .where(eq(qualityInvestigations.invNumber, invIdentifier));
+      .where(and(eq(qualityInvestigations.tenantId, tenantId), eq(qualityInvestigations.invNumber, invIdentifier)))
+      .returning();
+
+    if (updatedInv.length === 0) {
+      throw new NotFoundError(`Investigation ${invIdentifier} not found.`);
+    }
 
     if (input.devId) {
       await db.update(deviations)
         .set({ status: "Resolved & Closed" })
-        .where(eq(deviations.deviationNumber, input.devId));
+        .where(and(eq(deviations.tenantId, tenantId), eq(deviations.deviationNumber, input.devId)));
     }
 
     return {
@@ -1414,8 +1429,12 @@ export class QualityService {
         disposition: nextDisposition,
         updatedAt: new Date()
       })
-      .where(eq(ncrs.ncrNumber, ncrIdentifier))
+      .where(and(eq(ncrs.tenantId, tenantId), eq(ncrs.ncrNumber, ncrIdentifier)))
       .returning();
+
+    if (!updated) {
+      throw new NotFoundError(`NCR ${ncrIdentifier} not found.`);
+    }
 
     if (updated?.part && isValidUuid(tenantId)) {
       const lotMatch = String(updated.part).match(/\(([^)]+)\)/)?.[1] || String(updated.part);
@@ -1463,7 +1482,7 @@ export class QualityService {
           releasedAt: isRelease ? new Date() : undefined,
           updatedAt: new Date()
         })
-        .where(eq(qualityHolds.id, holdIdentifier))
+        .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.id, holdIdentifier)))
         .returning();
       updatedHold = u;
     } else {
@@ -1474,9 +1493,12 @@ export class QualityService {
           releasedAt: isRelease ? new Date() : undefined,
           updatedAt: new Date()
         })
-        .where(eq(qualityHolds.holdId, holdIdentifier))
+        .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.holdId, holdIdentifier)))
         .returning();
       updatedHold = u;
+    }
+    if (!updatedHold) {
+      throw new NotFoundError(`Quality hold ${holdIdentifier} not found.`);
     }
 
     if (updatedHold) {
@@ -1640,13 +1662,18 @@ export class QualityService {
 
   async reviewBatchDossier(tenantId: string, plantId: string, input: any, userId: string) {
     const batchId = input.batchId || input.id;
-    await db
+    const updated = await db
       .update(batchQualityReviews)
       .set({
         qaStatus: "DOSSIER_VERIFIED",
         updatedAt: new Date()
       })
-      .where(eq(batchQualityReviews.batchNumber, batchId));
+      .where(and(eq(batchQualityReviews.tenantId, tenantId), eq(batchQualityReviews.batchNumber, batchId)))
+      .returning();
+
+    if (updated.length === 0) {
+      throw new NotFoundError(`Batch quality dossier for ${batchId} not found.`);
+    }
 
     return {
       success: true,
@@ -1820,13 +1847,14 @@ export class QualityService {
 
     const client = await pool.connect();
     try {
-      await client.query(`
+      const updRes = await client.query(`
         UPDATE public.allergen_audits
         SET status = 'AUDIT CLEARED', timestamp_str = $1, updated_at = NOW()
-        WHERE id = $2 OR name = $3;
-      `, [timeStr, isNaN(auditId) ? -1 : auditId, runName]);
-    } catch (err: any) {
-      console.warn("DB clearAllergenAudit error:", err.message);
+        WHERE (id = $2 OR name = $3) AND tenant_id = $4;
+      `, [timeStr, isNaN(auditId) ? -1 : auditId, runName, tenantId]);
+      if ((updRes.rowCount ?? 0) === 0) {
+        throw new NotFoundError(`Allergen audit not found.`);
+      }
     } finally {
       client.release();
     }
@@ -2014,8 +2042,8 @@ export class QualityService {
         await client.query(
           `UPDATE public.line_readiness 
            SET status = $1, safety = $2, sanitation = $3, mechanical = $4, last_inspection = $5, updated_at = NOW() 
-           WHERE id = $6;`,
-          [newStatus, safety, sanitation, mechanical, lastInspection, check.rows[0].id]
+           WHERE id = $6 AND tenant_id = $7;`,
+          [newStatus, safety, sanitation, mechanical, lastInspection, check.rows[0].id, tenantId]
         );
       } else {
         await client.query(
@@ -2186,8 +2214,8 @@ export class QualityService {
         await client.query(
           `UPDATE public.cleaning_verifications 
            SET verified = TRUE, status = 'VERIFIED', notes = $1, verified_by = $2, verified_at = $3, atp_test_result = $4, loop = $5, updated_at = NOW() 
-           WHERE id = $6;`,
-          [notes, verifiedBy, now, atpResult, loop, existing.rows[0].id]
+           WHERE id = $6 AND tenant_id = $7;`,
+          [notes, verifiedBy, now, atpResult, loop, existing.rows[0].id, tenantId]
         );
       } else {
         await client.query(
@@ -2429,7 +2457,7 @@ export class QualityService {
         const [updated] = await db
           .update(productChecks)
           .set(updateData)
-          .where(eq(productChecks.id, existingRecord.id))
+          .where(and(eq(productChecks.tenantId, tenantId), eq(productChecks.id, existingRecord.id)))
           .returning();
         savedRecord = updated;
       } else {
@@ -2841,7 +2869,9 @@ export class QualityService {
       await db
         .update(qaApprovedReleases)
         .set({ status: nextStatus, updatedAt: new Date() })
-        .where(eq(qaApprovedReleases.id, existing.id));
+        .where(and(eq(qaApprovedReleases.tenantId, tenantId), eq(qaApprovedReleases.id, existing.id)));
+    } else {
+      throw new NotFoundError(`Approved release ${id} not found.`);
     }
 
     const updatedList = await this.listApprovedReleases(tenantId);
@@ -2896,9 +2926,12 @@ export class QualityService {
       .select()
       .from(qualityHolds)
       .where(
-        or(
-          eq(qualityHolds.holdId, id),
-          eq(qualityHolds.batch, input.batch || id)
+        and(
+          eq(qualityHolds.tenantId, tenantId),
+          or(
+            eq(qualityHolds.holdId, id),
+            eq(qualityHolds.batch, input.batch || id)
+          )
         )
       )
       .limit(1);
@@ -2913,7 +2946,9 @@ export class QualityService {
           releasedAt: nextStatus === "RELEASED" ? new Date() : null,
           updatedAt: new Date()
         })
-        .where(eq(qualityHolds.id, existing.id));
+        .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.id, existing.id)));
+    } else {
+      throw new NotFoundError(`Blocked batch / quality hold ${id} not found.`);
     }
 
     const updatedList = await this.listBlockedBatches(tenantId);
@@ -3066,9 +3101,12 @@ export class QualityService {
           updatedAt: new Date()
         })
         .where(
-          or(
-            eq(qualityHolds.holdId, holdId),
-            eq(qualityHolds.batch, batchId)
+          and(
+            eq(qualityHolds.tenantId, tenantId),
+            or(
+              eq(qualityHolds.holdId, holdId),
+              eq(qualityHolds.batch, batchId)
+            )
           )
         );
     } catch (e: any) {
@@ -3213,7 +3251,7 @@ export class QualityService {
             status: "REWORK_SCHEDULED",
             updatedAt: new Date()
           })
-          .where(eq(qualityHolds.id, input.recordId));
+          .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.id, input.recordId)));
       } else {
         await db
           .update(qualityHolds)
@@ -3221,7 +3259,7 @@ export class QualityService {
             status: "REWORK_SCHEDULED",
             updatedAt: new Date()
           })
-          .where(eq(qualityHolds.batch, batchId));
+          .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.batch, batchId)));
       }
     } catch (e: any) {
       console.warn("Update quality_holds rework error:", e.message);
@@ -3310,7 +3348,7 @@ export class QualityService {
           status: "DESTROYED",
           updatedAt: new Date()
         })
-        .where(eq(qualityHolds.batch, batchId));
+        .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.batch, batchId)));
     } catch (e: any) {
       console.warn("Update quality_holds reject error:", e.message);
     }
@@ -3410,7 +3448,7 @@ export class QualityService {
           status: "DOWNGRADED",
           updatedAt: new Date()
         })
-        .where(eq(qualityHolds.batch, batchId));
+        .where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.batch, batchId)));
     } catch (e: any) {
       console.warn("Update quality_holds downgrade error:", e.message);
     }
@@ -3523,7 +3561,7 @@ export class QualityService {
           action: correctiveAction,
           updatedAt: new Date()
         })
-        .where(eq(qualityInvestigations.invNumber, invId));
+        .where(and(eq(qualityInvestigations.tenantId, tenantId), eq(qualityInvestigations.invNumber, invId)));
     } catch (e: any) {
       console.warn("Update qualityInvestigations on CAPA save warning:", e.message);
     }
@@ -3935,13 +3973,17 @@ export class QualityService {
   async verifyQualityCert(tenantId: string, input: any, userId: string) {
     const certId = input.certId;
     if (certId) {
-      await db
+      const updated = await db
         .update(qaCertifications)
         .set({
           status: "ACTIVE",
           verifiedAt: new Date()
         })
-        .where(eq(qaCertifications.id, Number(certId)));
+        .where(and(eq(qaCertifications.tenantId, tenantId), eq(qaCertifications.id, Number(certId))))
+        .returning();
+      if (updated.length === 0) {
+        throw new NotFoundError(`Quality certification ${certId} not found.`);
+      }
     }
 
     return {
@@ -4288,8 +4330,8 @@ export class QualityService {
             await client.query(`
               UPDATE public.sanitation_cip_steps
               SET completed = $1, log_value = $2, updated_at = NOW()
-              WHERE id = $3;
-            `, [completedVal, s.logValue || '', s.id]);
+              WHERE id = $3 AND tenant_id = $4;
+            `, [completedVal, s.logValue || '', s.id, tenantId]);
           }
         }
 
@@ -4405,17 +4447,19 @@ export class QualityService {
     const [found] = await db
       .select()
       .from(batchHistory)
-      .where(eq(batchHistory.batchId, id))
+      .where(and(eq(batchHistory.tenantId, tenantId), eq(batchHistory.batchId, id)))
       .limit(1);
 
-    const nextStatus = found?.status === "RELEASED" ? "ARCHIVED" : "RELEASED";
-
-    if (found) {
-      await db
-        .update(batchHistory)
-        .set({ status: nextStatus, updatedAt: new Date() })
-        .where(eq(batchHistory.id, found.id));
+    if (!found) {
+      throw new NotFoundError(`Batch history ${id} not found.`);
     }
+
+    const nextStatus = found.status === "RELEASED" ? "ARCHIVED" : "RELEASED";
+
+    await db
+      .update(batchHistory)
+      .set({ status: nextStatus, updatedAt: new Date() })
+      .where(and(eq(batchHistory.tenantId, tenantId), eq(batchHistory.id, found.id)));
 
     const updatedList = await this.listBatchHistory(tenantId);
 
@@ -4507,28 +4551,31 @@ export class QualityService {
   }
 
   async deleteQualityHold(tenantId: string, id: string) {
-    if (isValidUuid(id)) {
-      await db.delete(qualityHolds).where(eq(qualityHolds.id, id));
-    } else {
-      await db.delete(qualityHolds).where(or(eq(qualityHolds.holdId, id), eq(qualityHolds.id, id as any)));
+    const deleted = isValidUuid(id)
+      ? await db.delete(qualityHolds).where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.id, id))).returning()
+      : await db.delete(qualityHolds).where(and(eq(qualityHolds.tenantId, tenantId), eq(qualityHolds.holdId, id))).returning();
+    if (deleted.length === 0) {
+      throw new NotFoundError(`Quality hold ${id} not found.`);
     }
     return { success: true, message: `Quality hold ${id} deleted successfully` };
   }
 
   async deleteDeviation(tenantId: string, id: string) {
-    if (isValidUuid(id)) {
-      await db.delete(deviations).where(eq(deviations.id, id));
-    } else {
-      await db.delete(deviations).where(eq(deviations.deviationNumber, id));
+    const deleted = isValidUuid(id)
+      ? await db.delete(deviations).where(and(eq(deviations.tenantId, tenantId), eq(deviations.id, id))).returning()
+      : await db.delete(deviations).where(and(eq(deviations.tenantId, tenantId), eq(deviations.deviationNumber, id))).returning();
+    if (deleted.length === 0) {
+      throw new NotFoundError(`Deviation ${id} not found.`);
     }
     return { success: true, message: `Deviation ${id} deleted successfully` };
   }
 
   async updateDeviationStatus(tenantId: string, id: string, status: string) {
-    if (isValidUuid(id)) {
-      await db.update(deviations).set({ status }).where(eq(deviations.id, id));
-    } else {
-      await db.update(deviations).set({ status }).where(eq(deviations.deviationNumber, id));
+    const updated = isValidUuid(id)
+      ? await db.update(deviations).set({ status }).where(and(eq(deviations.tenantId, tenantId), eq(deviations.id, id))).returning()
+      : await db.update(deviations).set({ status }).where(and(eq(deviations.tenantId, tenantId), eq(deviations.deviationNumber, id))).returning();
+    if (updated.length === 0) {
+      throw new NotFoundError(`Deviation ${id} not found.`);
     }
     return { success: true, message: `Deviation ${id} updated to ${status}` };
   }

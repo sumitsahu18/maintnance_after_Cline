@@ -16,7 +16,8 @@ export class AuthController {
     const adminEmail = (input.adminEmail || input.email || "").trim().toLowerCase();
     const adminPhone = (input.adminPhone || input.phone || "").trim();
     const password = input.password.trim();
-    const subscription = (input.subscription || input.plan || "Plant Pilot").trim();
+    // Rule D1: Public self-registration always provisions on the TRIAL plan ("Plant Pilot"), ignoring client-supplied plan/subscription.
+    const subscription = "Plant Pilot";
 
     const company = await masterAdminService.createCompany({
       name,

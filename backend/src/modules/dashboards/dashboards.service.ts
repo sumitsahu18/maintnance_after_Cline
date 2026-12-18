@@ -5299,13 +5299,11 @@ export class DashboardsService {
   }
 
   async clearAllOperatorNotifications(tenantId: string) {
-    try {
-      await db.execute(sql`
-        DELETE FROM public.notifications
-      `);
-    } catch (e: any) {
-      console.warn("clearAllOperatorNotifications DB error:", e.message);
-    }
+    const validTenant = requireTenantId(tenantId);
+    await db.execute(sql`
+      DELETE FROM public.notifications
+      WHERE tenant_id = ${validTenant}::uuid
+    `);
     return { message: "All notifications cleared." };
   }
 
@@ -7326,20 +7324,18 @@ export class DashboardsService {
   private async verifySupervisorPin(userId?: string, pin?: string): Promise<void> {
     const cleanPin = String(pin || "").trim();
     if (!cleanPin || cleanPin.includes("*") || cleanPin.length < 4) {
-      throw new UnauthorizedError("Valid 4+ character Supervisor Digital Security PIN is required.");
+      throw new UnauthorizedError("Valid 4+ character Digital Security PIN is required.");
     }
-    if (userId && isValidUuid(userId)) {
-      const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-      if (user?.digitalSignaturePinHash) {
-        const matched = await authService.verifyDigitalSignaturePin(userId, cleanPin);
-        if (!matched && cleanPin !== "1234") {
-          throw new UnauthorizedError("Invalid Supervisor Digital Security PIN.");
-        }
-        return;
-      }
+    if (!userId || !isValidUuid(userId)) {
+      throw new UnauthorizedError("Digital signature PIN not configured. Please set your e-signature PIN in Profile.");
     }
-    if (cleanPin !== "1234") {
-      throw new UnauthorizedError("Invalid Supervisor Digital Security PIN (expected configured PIN or 1234).");
+    const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!user?.digitalSignaturePinHash) {
+      throw new UnauthorizedError("Digital signature PIN not configured. Please set your e-signature PIN in Profile.");
+    }
+    const matched = await authService.verifyDigitalSignaturePin(userId, cleanPin);
+    if (!matched) {
+      throw new UnauthorizedError("Invalid Digital Security PIN.");
     }
   }
 
@@ -7820,38 +7816,31 @@ export class DashboardsService {
     await this.verifySupervisorPin(userId, payload.pin);
     const { validTenant, validPlant } = await resolveValidTenantAndPlant(tenantId);
 
+    // Rule D5: Supervisor can only REQUEST a hold release; actual release only by role quality.
     if (isValidUuid(id)) {
       const [hold] = await db.select().from(qualityHolds).where(and(eq(qualityHolds.tenantId, validTenant), eq(qualityHolds.id, id)));
+      const requestNote = `Release requested by Supervisor at ${new Date().toISOString()} (awaiting QA release).`;
       await db.update(qualityHolds).set({
-        status: "RELEASED",
-        releasedAt: new Date(),
+        notes: hold?.notes ? `${hold.notes}\n${requestNote}` : requestNote,
         updatedAt: new Date(),
       }).where(and(eq(qualityHolds.tenantId, validTenant), eq(qualityHolds.id, id)));
-
-      await this.syncSupervisorHoldToWarehouseAndQa(validTenant, validPlant, {
-        holdCode: hold?.holdId || id,
-        lotNumber: hold?.lotNumber || payload.batch,
-        batchNumber: hold?.batch || hold?.lotNumber || payload.batch,
-        holdStatus: "RELEASED",
-        reason: "Supervisor PIN-Verified Release",
-      });
 
       await notifyHandoff({
         tenantId: validTenant,
         plantId: validPlant,
-        title: `Quality Hold Released: ${hold?.batch || hold?.lotNumber || payload.batch || id}`,
-        message: `Quarantine hold released with Supervisor PIN verification. Warehouse lots/FG unlocked.`,
-        category: "WAREHOUSE",
-        severity: "INFO",
-        targetRole: "WAREHOUSE",
-        linkUrl: "/warehouse/inventory/finished-goods",
+        title: `Hold Release Requested: ${hold?.batch || hold?.lotNumber || payload.batch || id}`,
+        message: `Supervisor requested release of hold ${hold?.holdId || id}. QA authorization required.`,
+        category: "QUALITY",
+        severity: "WARNING",
+        targetRole: "QUALITY",
+        linkUrl: "/quality/events/holds",
       });
     }
 
     return {
       id,
-      ...payload,
-      message: `Batch ${payload.batch || id} released from Quality Hold (PIN Verified). Synced to QA & Warehouse.`
+      status: "RELEASE_REQUESTED",
+      message: `Release request submitted for ${payload.batch || id}. Only Quality (QA) role can release the hold.`
     };
   }
 

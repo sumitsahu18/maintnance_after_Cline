@@ -172,12 +172,17 @@ export function LandingPage() {
         login("admin");
       }
 
-      addToast(`Account created for ${ownerName}! Welcome to MaintenX OS.`, "success");
+      addToast(
+        selectedPlan?.isFree
+          ? `Account created for ${ownerName}! Welcome to MaintenX OS.`
+          : `Account created on Trial for ${ownerName}. Complete payment to activate ${selectedPlan.name}.`,
+        "success"
+      );
       setIsPlanModalOpen(false);
       setPlanModalError("");
       setPlanForm({ name: "", email: "", phone: "", password: "", company: "", planId: "pilot" });
       setShowPlanPassword(false);
-      navigate("/admin/console");
+      navigate(selectedPlan?.isFree ? "/admin/console" : "/pricing");
     } catch (err) {
       console.error("Registration error:", err);
       const errMsg = err?.response?.data?.message || err?.message || "Failed to register company. Please try again.";

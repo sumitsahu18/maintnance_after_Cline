@@ -97,22 +97,6 @@ export function MasterAuditLogs() {
           </h1>
         </div>
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <Button 
-            variant="ghost" 
-            icon={Trash2} 
-            onClick={() => setIsClearModalOpen(true)} 
-            disabled={auditLogs.length === 0}
-            style={{ 
-              fontSize: "13px", 
-              padding: "8px 14px", 
-              fontWeight: 600, 
-              color: "#DC2626", 
-              border: "1px solid rgba(220, 38, 38, 0.3)",
-              backgroundColor: "rgba(220, 38, 38, 0.05)"
-            }}
-          >
-            Clear All Logs
-          </Button>
           <Button variant="outline" icon={Download} onClick={handleExport} style={{ fontSize: "13px", padding: "8px 14px", fontWeight: 600 }}>
             Export Logs
           </Button>

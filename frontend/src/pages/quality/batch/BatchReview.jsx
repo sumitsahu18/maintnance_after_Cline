@@ -21,7 +21,7 @@ export function BatchReview() {
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [showDossierModal, setShowDossierModal] = useState(false);
   const [showSignModal, setShowSignModal] = useState(false);
-  const [signaturePin, setSignaturePin] = useState("1234");
+  const [signaturePin, setSignaturePin] = useState("");
   const [signing, setSigning] = useState(false);
 
   const fetchBatches = async () => {
@@ -57,12 +57,16 @@ export function BatchReview() {
     e.preventDefault();
     if (!selectedBatch) return;
 
+    if (!signaturePin || !signaturePin.trim()) {
+      addToast("Please enter your e-signature PIN.", "warning");
+      return;
+    }
     setSigning(true);
     try {
       await qualityService.authorizeRelease({
         batchId: selectedBatch.id || selectedBatch.batchNumber,
         disposition: "RELEASED",
-        signaturePin: signaturePin || "1234",
+        signaturePin: signaturePin.trim(),
         comments: "Authorized batch disposition in compliance with 21 CFR Part 11"
       });
 

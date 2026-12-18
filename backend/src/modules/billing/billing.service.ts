@@ -1,8 +1,9 @@
 import { db, pool } from "../../config/database.js";
 import { subscriptions, payments, paymentWebhooks, tenants } from "../../db/schema/index.js";
-import { eq, desc } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { razorpayAdapter } from "./razorpay.adapter.js";
-import { ValidationError, NotFoundError } from "../../shared/errors/AppError.js";
+import { ValidationError, NotFoundError, BusinessRuleError } from "../../shared/errors/AppError.js";
 
 export const SUBSCRIPTION_PLANS: Record<string, { id: string; name: string; price: number; currency: string; interval: string }> = {
   pilot: { id: "pilot", name: "Plant Pilot (7-Day Trial)", price: 0, currency: "INR", interval: "7_days" },
@@ -36,7 +37,7 @@ export class BillingService {
       };
     }
 
-    const receipt = `REC-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    const receipt = `REC-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 6).toUpperCase()}`;
 
     // 1. Create order through Razorpay Adapter
     const rzpOrder = await razorpayAdapter.createOrder({
@@ -117,15 +118,17 @@ export class BillingService {
     return modulesMap;
   }
 
-  async upgradePlan(params: { tenantId: string; planId: string }) {
-    const { tenantId, planId } = params;
+  private async activatePlanForTenant(tenantId: string, planId: string, amountOverride?: string | number) {
     const planKey = (planId || "").toLowerCase().trim();
-    const plan = SUBSCRIPTION_PLANS[planKey] || SUBSCRIPTION_PLANS.standard;
+    const plan = SUBSCRIPTION_PLANS[planKey];
+    if (!plan) {
+      throw new ValidationError(`Invalid subscription plan: '${planId}'`);
+    }
 
     const now = new Date();
-    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days active
+    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const amountStr = amountOverride !== undefined ? String(amountOverride) : String(plan.price);
 
-    // 1. Update/Upsert active subscription
     const existingSubs = await db
       .select()
       .from(subscriptions)
@@ -142,13 +145,13 @@ export class BillingService {
           planName: plan.name,
           status: "ACTIVE",
           billingCycle: "MONTHLY",
-          amount: String(plan.price),
-          currency: plan.currency || "CAD",
+          amount: amountStr,
+          currency: plan.currency,
           currentPeriodStart: now,
           currentPeriodEnd: periodEnd,
           updatedAt: now,
         })
-        .where(eq(subscriptions.id, existingSubs[0].id))
+        .where(and(eq(subscriptions.id, existingSubs[0].id), eq(subscriptions.tenantId, tenantId)))
         .returning();
       subRecord = updatedSub;
     } else {
@@ -160,16 +163,16 @@ export class BillingService {
           planName: plan.name,
           status: "ACTIVE",
           billingCycle: "MONTHLY",
-          amount: String(plan.price),
-          currency: plan.currency || "CAD",
+          amount: amountStr,
+          currency: plan.currency,
           currentPeriodStart: now,
           currentPeriodEnd: periodEnd,
+          razorpayCustomerId: `cust_${tenantId.substring(0, 8)}`,
         })
         .returning();
       subRecord = newSub;
     }
 
-    // 2. Update tenant organization plan in tenants table
     const [updatedTenant] = await db
       .update(tenants)
       .set({
@@ -180,22 +183,24 @@ export class BillingService {
       .where(eq(tenants.id, tenantId))
       .returning();
 
-    // 3. Synchronize tenant_modules table
     const modulesMap = await this.syncTenantModules(tenantId, plan.id);
+    return { plan, subRecord, updatedTenant, modulesMap, periodEnd };
+  }
 
+  async upgradePlan(params: { tenantId: string; planId: string; currency?: string }) {
+    const { tenantId, planId, currency = "INR" } = params;
+    const planKey = (planId || "").toLowerCase().trim();
+    const plan = SUBSCRIPTION_PLANS[planKey];
+    if (!plan) {
+      throw new ValidationError(`Invalid subscription plan: '${planId}'`);
+    }
+
+    // Never activate directly from /billing/upgrade: only create a PENDING Razorpay order.
+    const order = await this.createOrder({ planId: plan.id, tenantId, currency });
     return {
-      success: true,
-      message: `Successfully upgraded to ${plan.name}! All entitled modules have been unlocked.`,
-      tenant: {
-        id: updatedTenant.id,
-        name: updatedTenant.name,
-        plan: updatedTenant.plan,
-        modules: modulesMap,
-        hasSubscription: true,
-        subscriptionStatus: "ACTIVE",
-        subscriptionExpiryDate: periodEnd.toISOString(),
-      },
-      subscription: subRecord,
+      ...order,
+      status: "PENDING",
+      message: "Payment order created. Complete payment verification to activate plan.",
     };
   }
 
@@ -204,27 +209,56 @@ export class BillingService {
     orderId: string;
     paymentId: string;
     signature: string;
-    planId: string;
+    planId?: string;
   }) {
-    const { tenantId, orderId, paymentId, signature, planId } = params;
+    const { tenantId, orderId, paymentId, signature } = params;
 
-    // 1. Verify Cryptographic HMAC SHA-256 Signature
+    // 1. Order must exist and belong to this tenant
+    const [existingPayment] = await db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.orderId, orderId), eq(payments.tenantId, tenantId)))
+      .limit(1);
+
+    if (!existingPayment) {
+      throw new NotFoundError(`Payment order '${orderId}' not found for this tenant.`);
+    }
+
+    // 2. Idempotency: if already captured, return success without double activation
+    if (existingPayment.status === "CAPTURED") {
+      return {
+        success: true,
+        alreadyActivated: true,
+        message: "Payment already verified and subscription is active.",
+        orderId,
+        paymentId: existingPayment.paymentId || paymentId,
+        status: "ACTIVE",
+      };
+    }
+
+    if (existingPayment.status !== "CREATED" && existingPayment.status !== "PENDING") {
+      throw new BusinessRuleError(`Payment order '${orderId}' is not pending (status: ${existingPayment.status}).`);
+    }
+
+    // 3. Verify Cryptographic HMAC SHA-256 Signature
     const isValid = razorpayAdapter.verifyPaymentSignature(orderId, paymentId, signature);
     if (!isValid) {
-      // Record tampering/failed attempt in payments table
       await db
         .update(payments)
         .set({ status: "FAILED", updatedAt: new Date() })
-        .where(eq(payments.orderId, orderId));
+        .where(and(eq(payments.orderId, orderId), eq(payments.tenantId, tenantId)));
 
       throw new ValidationError("Cryptographic payment signature verification failed. Possible payload tampering.");
     }
 
-    const plan = SUBSCRIPTION_PLANS[planId.toLowerCase()] || SUBSCRIPTION_PLANS.standard;
-    const now = new Date();
-    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days renewal
+    // 4. Derive planId and amount strictly from the stored order (never from request body)
+    const storedNotes = (existingPayment.notes as any) || {};
+    const storedPlanId = String(storedNotes.planId || "");
+    if (!storedPlanId || !SUBSCRIPTION_PLANS[storedPlanId.toLowerCase()]) {
+      throw new BusinessRuleError(`Stored payment order '${orderId}' has no valid planId.`);
+    }
 
-    // 2. Update Payment Record to CAPTURED
+    const now = new Date();
     await db
       .update(payments)
       .set({
@@ -233,37 +267,13 @@ export class BillingService {
         status: "CAPTURED",
         updatedAt: now,
       })
-      .where(eq(payments.orderId, orderId));
+      .where(and(eq(payments.orderId, orderId), eq(payments.tenantId, tenantId)));
 
-    // 3. Upsert Active Subscription in PostgreSQL
-    const [subRecord] = await db
-      .insert(subscriptions)
-      .values({
-        tenantId,
-        planId: plan.id,
-        planName: plan.name,
-        status: "ACTIVE",
-        billingCycle: "MONTHLY",
-        amount: String(plan.price),
-        currency: plan.currency,
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-        razorpayCustomerId: `cust_${tenantId.substring(0, 8)}`,
-      })
-      .returning();
-
-    // 4. Update tenant organization plan in tenants table
-    await db
-      .update(tenants)
-      .set({
-        plan: plan.name,
-        status: "ACTIVE",
-        updatedAt: now,
-      })
-      .where(eq(tenants.id, tenantId));
-
-    // 5. Synchronize tenant_modules table
-    const modulesMap = await this.syncTenantModules(tenantId, plan.id);
+    const { plan, subRecord, modulesMap, periodEnd } = await this.activatePlanForTenant(
+      tenantId,
+      storedPlanId,
+      existingPayment.amount
+    );
 
     return {
       success: true,
@@ -313,14 +323,27 @@ export class BillingService {
       const orderId = entity.order_id;
       const paymentId = entity.id;
       if (orderId) {
-        await db
-          .update(payments)
-          .set({
-            paymentId,
-            status: "CAPTURED",
-            updatedAt: new Date(),
-          })
-          .where(eq(payments.orderId, orderId));
+        const [existingPayment] = await db
+          .select()
+          .from(payments)
+          .where(eq(payments.orderId, orderId))
+          .limit(1);
+
+        if (existingPayment && existingPayment.status !== "CAPTURED") {
+          await db
+            .update(payments)
+            .set({
+              paymentId,
+              status: "CAPTURED",
+              updatedAt: new Date(),
+            })
+            .where(and(eq(payments.orderId, orderId), eq(payments.tenantId, existingPayment.tenantId)));
+
+          const storedPlanId = String((existingPayment.notes as any)?.planId || "");
+          if (storedPlanId && SUBSCRIPTION_PLANS[storedPlanId.toLowerCase()]) {
+            await this.activatePlanForTenant(existingPayment.tenantId, storedPlanId, existingPayment.amount);
+          }
+        }
       }
     } else if (eventType === "payment.failed" && entity) {
       const orderId = entity.order_id;

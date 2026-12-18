@@ -24,7 +24,7 @@ export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
   subscriptionId: uuid("subscription_id").references(() => subscriptions.id, { onDelete: "set null" }),
-  orderId: varchar("order_id", { length: 100 }).notNull(), // Razorpay order_xxx
+  orderId: varchar("order_id", { length: 100 }).notNull().unique(), // Razorpay order_xxx
   paymentId: varchar("payment_id", { length: 100 }),       // Razorpay pay_xxx
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   currency: varchar("currency", { length: 10 }).default("INR").notNull(),

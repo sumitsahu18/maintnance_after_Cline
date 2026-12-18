@@ -15,17 +15,28 @@ export async function billingRoutes(fastify: FastifyInstance) {
     billingController.getPlans.bind(billingController)
   );
 
-  // Webhook endpoint (unauthenticated by JWT, cryptographically verified by HMAC header)
-  fastify.post(
-    "/webhook",
-    {
-      schema: {
-        tags: ["Billing & Subscriptions (Razorpay)"],
-        summary: "Razorpay Asynchronous Webhook Processor (Idempotent)",
+  // Webhook endpoint (isolated scope with raw-body parser for exact HMAC verification)
+  fastify.register(async (webhookScope) => {
+    webhookScope.removeContentTypeParser("application/json");
+    webhookScope.addContentTypeParser(
+      "application/json",
+      { parseAs: "buffer" },
+      (_req, body, done) => {
+        done(null, body);
+      }
+    );
+
+    webhookScope.post(
+      "/webhook",
+      {
+        schema: {
+          tags: ["Billing & Subscriptions (Razorpay)"],
+          summary: "Razorpay Asynchronous Webhook Processor (Idempotent)",
+        },
       },
-    },
-    billingController.handleWebhook.bind(billingController)
-  );
+      billingController.handleWebhook.bind(billingController)
+    );
+  });
 
   // Authenticated Endpoints
   fastify.register(async (authScope) => {

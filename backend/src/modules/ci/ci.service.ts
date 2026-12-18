@@ -1430,8 +1430,13 @@ export class CIService {
       params.push(evidenceNotes);
     }
 
-    query += ` WHERE id = $${idx} RETURNING *`;
-    params.push(id);
+    if (userContext?.tenantId) {
+      query += ` WHERE id = $${idx} AND tenant_id = $${idx + 1} RETURNING *`;
+      params.push(id, userContext.tenantId);
+    } else {
+      query += ` WHERE id = $${idx} RETURNING *`;
+      params.push(id);
+    }
 
     const res = await pool.query(query, params);
     if (res.rows.length === 0) throw new Error(`CAPA Action ${id} not found`);

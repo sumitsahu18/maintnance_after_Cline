@@ -636,47 +636,69 @@ export function RoleProvider({ children }) {
   };
 
   const upgradePlan = async (planId) => {
-    try {
-      const res = await apiClient.post("/billing/upgrade", { planId });
-      const data = res?.data || res;
-      if (data?.tenant) {
-        const t = data.tenant;
-        if (t.name) localStorage.setItem("maintenx_tenant_name", t.name);
-        if (t.id) localStorage.setItem("maintenx_tenant_id", t.id);
-        if (t.plan) localStorage.setItem("maintenx_tenant_plan", t.plan);
-        if (t.modules) localStorage.setItem("maintenx_tenant_modules", JSON.stringify(t.modules));
-        if (data.subscription?.currentPeriodEnd) {
-          localStorage.setItem("maintenx_trial_end", data.subscription.currentPeriodEnd);
-        }
-        if (data.subscription?.status) {
-          localStorage.setItem("maintenx_subscription_status", data.subscription.status);
-        }
+    const res = await apiClient.post("/billing/upgrade", { planId });
+    const orderData = res?.data || res;
 
-        setCurrentRole(prev => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            user: {
-              ...prev.user,
-              tenant: {
-                ...prev.user?.tenant,
-                ...t,
-                modules: t.modules,
-                subscription: data.subscription,
-                hasSubscription: true,
-                subscriptionStatus: "ACTIVE",
-              },
-            },
-          };
-        });
-
-        window.dispatchEvent(new CustomEvent("maintenx:plan_upgraded", { detail: data }));
-      }
-      return data;
-    } catch (err) {
-      console.error("Failed to upgrade plan:", err);
-      throw err;
+    if (orderData?.isFree) {
+      return orderData;
     }
+
+    if (!orderData?.orderId) {
+      throw new Error("Could not create payment order.");
+    }
+
+    if (typeof window === "undefined" || typeof window.Razorpay !== "function") {
+      throw new Error("Razorpay Checkout is not loaded in this browser. Complete payment via billing checkout.");
+    }
+
+    return new Promise((resolve, reject) => {
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: Math.round(Number(orderData.amount || 0) * 100),
+        currency: orderData.currency || "INR",
+        name: "MaintenX OS",
+        description: orderData.planName || "Plan Upgrade",
+        order_id: orderData.orderId,
+        handler: async (rzpRes) => {
+          try {
+            const verifyRes = await apiClient.post("/billing/verify", {
+              orderId: rzpRes.razorpay_order_id || orderData.orderId,
+              paymentId: rzpRes.razorpay_payment_id,
+              signature: rzpRes.razorpay_signature,
+            });
+            const verified = verifyRes?.data || verifyRes;
+            localStorage.setItem("maintenx_tenant_plan", orderData.planName || planId);
+            if (verified?.modules) localStorage.setItem("maintenx_tenant_modules", JSON.stringify(verified.modules));
+            if (verified?.currentPeriodEnd) localStorage.setItem("maintenx_trial_end", verified.currentPeriodEnd);
+            localStorage.setItem("maintenx_subscription_status", "ACTIVE");
+            setCurrentRole((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                user: {
+                  ...prev.user,
+                  tenant: {
+                    ...prev.user?.tenant,
+                    plan: orderData.planName || planId,
+                    modules: verified?.modules || prev.user?.tenant?.modules,
+                    subscriptionStatus: "ACTIVE",
+                    hasSubscription: true,
+                  },
+                },
+              };
+            });
+            window.dispatchEvent(new CustomEvent("maintenx:plan_upgraded", { detail: verified }));
+            resolve(verified);
+          } catch (err) {
+            reject(err);
+          }
+        },
+        modal: {
+          ondismiss: () => reject(new Error("Payment cancelled before completion.")),
+        },
+      });
+      rzp.open();
+    });
   };
 
   const getPathModule = (path) => {

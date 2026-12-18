@@ -1139,19 +1139,8 @@ export class AdminService {
     }
   }
 
-  async clearActivityLogs(tenantId?: string) {
-    try {
-      const isTenantUuid = typeof tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId);
-      if (isTenantUuid) {
-        await db.delete(auditLogs).where(eq(auditLogs.tenantId, tenantId));
-      } else {
-        await db.delete(auditLogs);
-      }
-      return { success: true, message: "Activity stream and audit logs cleared successfully." };
-    } catch (err: any) {
-      console.warn("clearActivityLogs error:", err.message);
-      return { success: false, message: err.message };
-    }
+  async clearActivityLogs(_tenantId?: string) {
+    throw new ForbiddenError("Audit logs cannot be deleted");
   }
 
   // ==========================================

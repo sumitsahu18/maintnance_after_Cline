@@ -6,10 +6,16 @@ export async function authRoutes(fastify: FastifyInstance) {
   fastify.post(
     "/register",
     {
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: "1 hour",
+        },
+      },
       schema: {
         tags: ["Authentication"],
         summary: "Tenant public self-registration",
-        description: "Register a new tenant company and company owner with chosen subscription plan",
+        description: "Register a new tenant company and company owner (always provisioned on TRIAL plan)",
       },
     },
     authController.register.bind(authController)

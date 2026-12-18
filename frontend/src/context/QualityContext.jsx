@@ -126,7 +126,6 @@ export function QualityProvider({ children }) {
       await qualityService.authorizeRelease({
         batchId: batchId,
         disposition: "RELEASED",
-        digitalPin: "1234",
         comments: comments || "Approved by QA Director",
       });
     } catch (err) {
